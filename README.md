@@ -19,6 +19,18 @@
 > official release yet; test builds are on the [Releases](../../releases)
 > page as pre-releases. Expect bugs, and report them in [Issues](../../issues).
 
+## Screenshots
+
+<p align="center"><img src="docs/images/menu_2p.jpg" alt="The in-game SPLITSCREEN CO-OP setup screen with two players joined" width="100%"><br><em>The in-game setup screen: pads join with A.</em></p>
+
+| 2 players, top/bottom | 2 players, side by side |
+|---|---|
+| ![2 players top/bottom](docs/images/shot_2p_horizontal.jpg) | ![2 players side by side](docs/images/shot_2p_vertical.jpg) |
+
+| 3 players | 4 players |
+|---|---|
+| ![3 players](docs/images/shot_3p.jpg) | ![4 players](docs/images/shot_4p.jpg) |
+
 ## Features
 
 - **Full campaign co-op**: all 11 chapters from Contact to Reckoning, with the
