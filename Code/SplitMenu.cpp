@@ -463,6 +463,21 @@ void CSplitMenu::OnPostUpdate(float)
 {
     if (!m_framework || !gEnv->pRenderer) return;
     if (m_open) { Draw(); return; }
+    if (SplitScreen::LobbyWaiting())
+    {
+        const int index = SplitScreen::Player() - 1;
+        const float* c = index >= 0 && index < MaxPlayers ? kPlayerColor[index] : kAccent;
+        DrawRect(0, 0, 800, 600, 0.02f, 0.03f, 0.03f, 1);
+        char title[32];
+        sprintf_s(title, "PLAYER %d", SplitScreen::Player());
+        DrawLabel(400, 250, title, 28, c[0], c[1], c[2], 1, true);
+        DrawRect(300, 290, 200, 2, c[0], c[1], c[2], 0.8f);
+        const int dots = int(gEnv->pTimer->GetAsyncTime().GetSeconds() * 2) % 4;
+        char text[64];
+        sprintf_s(text, "WAITING FOR THE OTHER PLAYERS%.*s", dots, "...");
+        DrawLabel(400, 305, text, 14, 0.85f, 0.85f, 0.85f, 1, true);
+        return;
+    }
     CFlashMenuObject* menu = g_pGame ? g_pGame->GetMenu() : nullptr;
     if (OnMainMenu() && menu->IsOnScreen(CFlashMenuObject::MENUSCREEN_FRONTENDSTART) && !SplitScreen::MenuVideo())
     {

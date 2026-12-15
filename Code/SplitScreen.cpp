@@ -350,3 +350,14 @@ void SplitScreen::SetMenuOpen(bool open) { g_menuOpen = open; }
 namespace { bool g_menuVideo = false; }
 void SplitScreen::SetMenuVideo(bool playing) { g_menuVideo = playing; }
 bool SplitScreen::MenuVideo() { return g_menuVideo; }
+
+namespace { bool g_lobbyWaiting = false; }
+void SplitScreen::SetLobbyWaiting(bool waiting)
+{
+    if (g_lobbyWaiting == waiting) return;
+    g_lobbyWaiting = waiting;
+    // The player cannot walk around the level while the others still load.
+    if (IActionMapManager* maps = g_pGame->GetIGameFramework()->GetIActionMapManager())
+        maps->EnableActionMap("player", !waiting);
+}
+bool SplitScreen::LobbyWaiting() { return g_lobbyWaiting; }

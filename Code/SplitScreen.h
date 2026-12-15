@@ -36,4 +36,7 @@ void SetMenuOpen(bool open);
 // The intro movies are still playing: no menu hint then.
 void SetMenuVideo(bool playing);
 bool MenuVideo();
+// This window has loaded and waits for the others before the game starts.
+void SetLobbyWaiting(bool waiting);
+bool LobbyWaiting();
 }

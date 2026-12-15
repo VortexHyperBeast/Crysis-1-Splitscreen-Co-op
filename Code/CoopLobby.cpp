@@ -113,6 +113,7 @@ void CCoopLobby::UpdateClient(CCoopRules& rules)
     if (!m_known || !menu || !gEnv->bClient) return;
     if (m_done)
     {
+        SplitScreen::SetLobbyWaiting(false);
         CFlashMenuScreen* screen = menu->GetMenuScreen(CFlashMenuObject::MENUSCREEN_FRONTENDINGAME);
         IFlashPlayer* player = screen && screen->IsLoaded() ? screen->GetFlashPlayer() : nullptr;
         if (player)
@@ -149,6 +150,13 @@ void CCoopLobby::UpdateClient(CCoopRules& rules)
             CryLogAlways("[SplitScreen] Lobby: ready (loaded %.1f s)", now - m_loadedSince);
             rules.SendLobbyReady(true);
         }
+    }
+    // Split-screen: no Flash lobby (it is built for a LAN host and shows its setup
+    // page while it opens); the split menu draws a waiting screen instead.
+    if (SplitScreen::Enabled())
+    {
+        SplitScreen::SetLobbyWaiting(true);
+        return;
     }
     // The lobby stays on screen until the game starts.
     if (!menu->IsActive())
