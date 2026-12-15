@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "SplitScreen.h"
 #include "CoopRules.h"
 #include "CoopEntityUpdate.h"
 #include "CoopGrunt.h"
@@ -592,6 +593,7 @@ IMPLEMENT_RMI(CCoopRules, ClSkipVoteState)
 
 void CCoopRules::DrawCutsceneVote()
 {
+    if (m_voteActive) SplitScreen::NoteSkipVote();
     if (!m_voteActive || !gEnv->pRenderer) return;
     float color[] = { 1, 1, 1, 1 };
     if (m_skipHeldSince >= 0)

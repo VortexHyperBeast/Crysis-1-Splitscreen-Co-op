@@ -145,6 +145,11 @@ foreach(unit HUD/HUD HUD/HUDRadar HUD/HUDMissionObjectiveSystem HUD/HUDTextEvent
         coop_objective_replace(source
             "else if(action == rGameActions.hud_show_multiplayer_scoreboard && activationMode == eIS_Pressed)"
             "else if(CoopObjectives::Active() && action == rGameActions.hud_show_multiplayer_scoreboard)\n\t{\n\t\tif (activationMode == eIS_Pressed && (m_pModalHUD == NULL || m_pModalHUD == &m_animPDA)) ShowObjectives(!m_animObjectivesTab.GetVisible());\n\t\tfilterOut = false;\n\t}\n\telse if(action == rGameActions.hud_show_multiplayer_scoreboard && activationMode == eIS_Pressed)")
+        # Split-screen: Back also votes to skip cutscenes; a tap on it during or
+        # just after a skip vote must not open the menu.
+        coop_objective_replace(source "if(m_fBackPressedTime && (now-m_fBackPressedTime)<0.2f)"
+            "if(m_fBackPressedTime && (now-m_fBackPressedTime)<0.2f && !SplitScreen::BackReserved())")
+        coop_objective_replace(source "#include \"CoopObjectives.h\"" "#include \"CoopObjectives.h\"\n#include \"SplitScreen.h\"")
     endif()
     set(output "${CMAKE_BINARY_DIR}/generated/${unit}.cpp")
     get_filename_component(directory "${output}" DIRECTORY)

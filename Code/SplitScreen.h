@@ -26,4 +26,8 @@ int Player();
 int AutoStartPlayers();
 // Pad turning speed: split-screen views count as 16:9 whatever their shape.
 void AspectViewport(int& width, int& height);
+// A cutscene skip vote is on screen (called every frame while it is).
+void NoteSkipVote();
+// Back belongs to the skip vote: during it and for 2 s after.
+bool BackReserved();
 }

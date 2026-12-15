@@ -282,6 +282,9 @@ void SplitScreen::Update()
     {
         g_nextWindowCheck = now + 0.5f;
         ApplyWindow();
+        // Profiles and level starts can bring the cutscene bars back; keep them off.
+        if (ICVar* bars = gEnv->pConsole->GetCVar("hud_panoramicHeight"))
+            if (bars->GetIVal() != 0) bars->Set(0);
         // "+name" on the command line runs before the player exists; name the
         // player once they have spawned so the team sees Player1, Player2...
         IActor* actor = g_pGame ? g_pGame->GetIGameFramework()->GetClientActor() : nullptr;
@@ -313,4 +316,12 @@ void SplitScreen::AspectViewport(int& width, int& height)
     if (!g_player) return;
     width = 1600;
     height = 900;
+}
+
+namespace { float g_skipVoteSeen = -100; }
+void SplitScreen::NoteSkipVote() { g_skipVoteSeen = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0; }
+bool SplitScreen::BackReserved()
+{
+    const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    return now - g_skipVoteSeen < 2.0f;
 }
