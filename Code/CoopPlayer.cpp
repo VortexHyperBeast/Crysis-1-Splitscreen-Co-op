@@ -476,7 +476,29 @@ IEntity* CCoopPlayer::LinkToVehicle(EntityId vehicleId)
 {
     const EntityId before = GetLinkedVehicle() ? GetLinkedVehicle()->GetEntityId() : 0;
     IEntity* linked = CPlayer::LinkToVehicle(vehicleId);
-    const Vec3 pos = GetEntity()->GetWorldPos();
+    Vec3 pos = GetEntity()->GetWorldPos();
+    // Split-screen: the vehicle's exit point may already hold a teammate who left before;
+    // two bodies in one spot fill each other's view. Step aside (server, which owns it).
+    if (gEnv->bServer && before && !vehicleId && SplitScreen::AutoStartPlayers() > 1)
+    {
+        IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+        while (IActor* other = actors->Next())
+        {
+            if (other == this || !other->IsPlayer() || other->GetLinkedVehicle()) continue;
+            const Vec3 delta = pos - other->GetEntity()->GetWorldPos();
+            if (delta.GetLengthSquared2D() > 0.8f * 0.8f || fabsf(delta.z) > 1.5f) continue;
+            IEntity* vehicle = gEnv->pEntitySystem->GetEntity(before);
+            Vec3 side = vehicle ? (pos - vehicle->GetWorldPos()) : delta;
+            side.z = 0;
+            side = side.GetLengthSquared() > 0.01f ? side.GetNormalized().Cross(Vec3(0, 0, 1)) : Vec3(1, 0, 0);
+            pos += side * 1.2f;
+            Matrix34 tm = GetEntity()->GetWorldTM();
+            tm.SetTranslation(pos);
+            GetEntity()->SetWorldTM(tm);
+            CryLogAlways("[CrysisCoop] VEHICLE exit moved aside from %s", other->GetEntity()->GetName());
+            break;
+        }
+    }
     CryLogAlways("[CrysisCoop] VEHICLE link player=%s local=%d server=%d from=%u to=%u linked=%d pos=%.2f,%.2f,%.2f",
         GetEntity()->GetName(), IsClient() ? 1 : 0, gEnv->bServer ? 1 : 0, before, vehicleId, linked ? 1 : 0, pos.x, pos.y, pos.z);
     // Tell the owner's window, which may not have let its player out (CCoopRules, eFlow_VehicleLeave).
