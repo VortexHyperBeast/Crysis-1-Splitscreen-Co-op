@@ -27,7 +27,8 @@ param(
     # Subtitles in every window: 0 off, 1 on, 2 cutscenes only.
     [ValidateRange(0, 2)][int]$Subtitles = 1,
     [ValidateRange(1024, 65533)][int]$Port = 64087,
-    [string]$ExtraArgs = ''
+    [string]$ExtraArgs = '',
+    [string]$ServerExtraArgs = ''
 )
 $ErrorActionPreference = 'Stop'
 $gameRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
@@ -158,6 +159,7 @@ try {
         '+con_restricted', '0', '+g_startFirstTime', '0', '+sv_port', "$Port", '+sv_bind', '127.0.0.1', '+sv_lanonly', '1', '+sv_cheatprotection', '0',
         '+sv_gamerules', 'InstantAction', '+sv_maxplayers', '4', '+g_timelimit', '0', '+coop_upnp', '0', '+coop_nat', '0',
         '+map', ('"' + $start[1] + ' x"'))
+    if ($ServerExtraArgs) { $serverArgs = @($ServerExtraArgs -split ' ') + $serverArgs }
     Say "Starting the server: $($start[0]) ($($start[1]))..." 'Cyan'
     $server = Start-Process -FilePath (Join-Path $bin 'CrysisHeadlessServer.exe') -ArgumentList $serverArgs -WorkingDirectory $gameRoot -WindowStyle Hidden -PassThru
     $deadline = [DateTime]::UtcNow.AddSeconds(240)

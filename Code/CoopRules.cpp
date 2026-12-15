@@ -4186,8 +4186,52 @@ void CCoopRules::ProcessServerHit(HitInfo& hit)
         }
         if (hit.type != GetHitTypeId("repair")) hit.damage *= ratio;
         if (hit.targetId && hit.damage > 0) CoopCombat::OnServerHit(hit.shooterId, hit.targetId, hit.pos);
+        if (ratio < 1 && SplitScreen::AutoStartPlayers() > 1)
+            if (IActor* target = g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(hit.targetId))
+                if (!target->IsPlayer())
+                {
+                    const int before = target->GetHealth();
+                    CGameRules::ProcessServerHit(hit);
+                    CryLogAlways("[SplitScreen] enemy hit target=%s raw=%.1f scaled=%.1f health=%d->%d",
+                        target->GetEntity()->GetName(), hit.damage / ratio, hit.damage, before, target->GetHealth());
+                    return;
+                }
     }
     CGameRules::ProcessServerHit(hit);
+}
+
+void CCoopRules::UpdateSplitHitTest()
+{
+    // -split_hittest (server): once the game runs, the first player hits the nearest
+    // enemy every 2 s with a rifle-sized bullet, to check enemy health scaling unattended.
+    static const bool test = gEnv->pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "split_hittest") != nullptr;
+    static float next = 0;
+    static int kills = 0;
+    if (!test || !gEnv->bServer || kills >= 3 || !m_lobby.Started()) return;
+    const float now = gEnv->pTimer->GetCurrTime();
+    if (next == 0) next = now + 20;
+    if (now < next) return;
+    next = now + 2;
+    IActor* player = nullptr;
+    for (int channel : Channels())
+        if ((player = GetActorByChannelId(channel)) && player->GetHealth() > 0) break;
+    if (!player) return;
+    IActor* nearest = nullptr;
+    float best = 200 * 200;
+    IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+    while (IActor* actor = actors->Next())
+    {
+        if (actor->IsPlayer() || actor->GetHealth() <= 0 || !CoopCombat::IsAutoAimTarget(actor->GetEntity(), player)) continue;
+        const float distance = actor->GetEntity()->GetWorldPos().GetSquaredDistance(player->GetEntity()->GetWorldPos());
+        if (distance < best) { best = distance; nearest = actor; }
+    }
+    if (!nearest) return;
+    HitInfo hit(player->GetEntityId(), nearest->GetEntityId(), 0, -1, 0.0f, -1, -1, GetHitTypeId("bullet"),
+        nearest->GetEntity()->GetWorldPos() + Vec3(0, 0, 1.2f));
+    hit.damage = 120;
+    CryLogAlways("[SplitScreen] hittest target=%s distance=%.1f", nearest->GetEntity()->GetName(), sqrtf(best));
+    ProcessServerHit(hit);
+    if (nearest->GetHealth() <= 0) CryLogAlways("[SplitScreen] hittest kill %d target=%s", ++kills, nearest->GetEntity()->GetName());
 }
 
 void CCoopRules::ClientHit(const HitInfo& hit)
@@ -4999,6 +5043,7 @@ void CCoopRules::UpdateClientTimeOfDay(float frameTime)
 void CCoopRules::Update(float frameTime)
 {
     DrawFade(frameTime);
+    UpdateSplitHitTest();
     // Split-screen overlays: drawn here, as the fade, so they land in this frame's scene.
     if (gEnv->bClient) static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawInGame();
     if (!static_cast<CCoopGame*>(g_pGame)->Intro().BlocksGameplay()) DrawCutsceneVote();
