@@ -136,4 +136,8 @@ coop_replace_menu_fragment(coop_flash_menu_source
 coop_replace_menu_fragment(coop_flash_menu_source
     "#include \"CoopMenu.h\"\n"
     "#include \"CoopMenu.h\"\n#include \"SplitScreen.h\"\n")
+# Split windows are wider than the 4:3 loading screen: clear its sides to black, not grey.
+coop_replace_menu_fragment(coop_flash_menu_source
+    "\t\tif(m_pCurrentFlashMenuScreen != m_apFlashMenuScreens[MENUSCREEN_FRONTENDINGAME])\n\t\t{\n\t\t\tif(m_pVideoPlayer)"
+    "\t\tif(SplitScreen::Enabled() && m_pCurrentFlashMenuScreen == m_apFlashMenuScreens[MENUSCREEN_FRONTENDLOADING])\n\t\t{\n\t\t\tColorF cSplitBlack(Col_Black);\n\t\t\tgEnv->pRenderer->ClearBuffer(FRT_CLEAR | FRT_CLEAR_IMMEDIATE, &cSplitBlack);\n\t\t}\n\t\tif(m_pCurrentFlashMenuScreen != m_apFlashMenuScreens[MENUSCREEN_FRONTENDINGAME])\n\t\t{\n\t\t\tif(m_pVideoPlayer)")
 coop_write_menu(FlashMenuObject.cpp "${coop_flash_menu_source}" COOP_FLASHMENUOBJECT)
