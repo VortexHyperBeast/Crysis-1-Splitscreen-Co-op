@@ -1789,7 +1789,11 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         const int index = atoi(params.arg.c_str());
         // NanoSuit:NanoSuit: the client owns its suit's mode (ASPECT_NANO_SUIT_SETTING).
         if (suit && params.text == "Select" && index >= 0 && index < NANOMODE_LAST) suit->SetMode(ENanoMode(index));
-        else if (suit && params.text == "Energy") suit->SetSuitEnergy((float)atof(params.arg.c_str()));
+        else if (suit && params.text == "Energy")
+        {
+            CryLogAlways("[CrysisCoop] FLOW suit energy=%s (client)", params.arg.c_str());
+            suit->SetSuitEnergy((float)atof(params.arg.c_str()));
+        }
         else if (suit && params.text == "CloakLevel") suit->SetCloakLevel(ENanoCloakMode(index));
         else if (suit && index >= 0 && index < 4)
         {

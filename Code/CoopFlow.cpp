@@ -926,6 +926,15 @@ public:
         {
             value.Format("%f", GetPortFloat(info, 4));
             Rules()->SendFlowEvent(CCoopRules::eFlow_SuitMode, "Energy", value);
+            // The server owns the energy (ASPECT_NANO_SUIT_ENERGY) and recharges it. Set only on
+            // the clients, a full suit stays full on the server, which then never sends again
+            // until it changes: the clients showed 0 until the first hit (Contact's beach).
+            IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+            while (IActor* actor = actors->Next())
+                if (actor->IsPlayer())
+                    if (CNanoSuit* suit = static_cast<CPlayer*>(actor)->GetNanoSuit())
+                        suit->SetSuitEnergy(GetPortFloat(info, 4));
+            CryLogAlways("[CrysisCoop] FLOW suit energy=%s", value.c_str());
         }
         if (IsPortActive(info, 5))
         {
