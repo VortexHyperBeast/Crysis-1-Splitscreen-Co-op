@@ -204,6 +204,8 @@ try {
         if ($player -eq $KeyboardPlayer) { $launchArgs += @('-split_kbm', '1') }
         if ($SoundPlayer1Only -and $player -ne 1) { $launchArgs += @('-split_mute', '1') }
         $launchArgs += @('+r_Fullscreen', '0', '+r_Width', "$($r[2])", '+r_Height', "$($r[3])", '+g_startFirstTime', '0')
+        # Four copies of the game fill 12 GB: medium textures (each view is a quarter of the screen) save memory.
+        if ($Players -ge 4) { $launchArgs += @('+sys_spec_Texture', '2') }
         if ($ExtraArgs) { $launchArgs += ($ExtraArgs -split ' ') }
         $launchArgs += @('+connect', '127.0.0.1', "$Port")
         Say ("Player {0}: pad {1}{2}, region {3}" -f $player, $pad, $(if ($player -eq $KeyboardPlayer) { ' + keyboard/mouse' } else { '' }), ($r -join ','))
