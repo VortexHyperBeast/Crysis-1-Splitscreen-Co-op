@@ -476,7 +476,9 @@ void CSplitMenu::OnPostUpdate(float)
 
 void CSplitMenu::DrawInGame()
 {
-    if (!SplitScreen::Enabled() || !m_framework || !gEnv->pRenderer || m_open) return;
+    // Split windows never Init the menu (it lives on the main menu only): no m_framework here.
+    IGameFramework* framework = g_pGame ? g_pGame->GetIGameFramework() : nullptr;
+    if (!SplitScreen::Enabled() || !framework || !gEnv->pRenderer) return;
     if (SplitScreen::LobbyWaiting())
     {
         const int index = SplitScreen::Player() - 1;
@@ -492,7 +494,7 @@ void CSplitMenu::DrawInGame()
         DrawLabel(400, 305, text, 14, 0.85f, 0.85f, 0.85f, 1, true);
         return;
     }
-    IActor* local = m_framework->GetClientActor();
+    IActor* local = framework->GetClientActor();
     const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
     const SplitScreen::DownedPanel& downed = SplitScreen::Downed();
     if (downed.shown && local && local->GetHealth() > 0)
@@ -515,7 +517,7 @@ void CSplitMenu::DrawInGame()
     }
     // Bled out: the game waits for fire before it respawns the player, and says nothing.
     CActor* actor = static_cast<CActor*>(local);
-    if (!actor || actor->GetHealth() > 0 || actor->GetSpectatorMode() || m_framework->IsInLevelLoad())
+    if (!actor || actor->GetHealth() > 0 || actor->GetSpectatorMode() || framework->IsInLevelLoad())
     {
         m_deadSince = 0;
         return;
