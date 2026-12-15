@@ -37,13 +37,16 @@
   team and its inventory carried across chapters.
 - **Shared story**: cutscenes, dialogue, objectives and checkpoints stay in sync
   for everyone. Any player can vote to skip a cutscene (F5, or Back on a pad).
-- **Revive**: lethal hits down a player instead of killing them; teammates can
-  revive them.
+- **Revive**: lethal hits down a player instead of killing them; a teammate
+  holds X (or F) next to them to revive them. The downed player sees a
+  bleed-out timer.
+- **Tougher enemies**: enemies take 25% more punishment for each extra player.
 - **Vehicles together**: driver and gunner in tanks, the whole team in one
   truck, and a VTOL for each player in Ascension.
 - **In-game setup**: press F2, or BACK + START on a pad, in the main menu.
   Each player presses A to join, and you pick the layout, keyboard & mouse,
-  chapter and difficulty on one screen.
+  chapter, difficulty and subtitles on one screen. It remembers the chapter
+  your team reached, so you can continue from there.
 - **Split-screen layouts**: top/bottom, side by side, 3-way, quarters, or one
   player per monitor.
 - **One pad per player**: each player's view only listens to their own pad,
