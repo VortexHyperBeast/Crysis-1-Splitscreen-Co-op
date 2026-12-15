@@ -45,7 +45,10 @@ $chapters = @(
 function Install-C1Launcher {
     $client = Join-Path $bin 'CrysisSplitScreen.exe'
     $server = Join-Path $bin 'CrysisHeadlessServer.exe'
-    if ((Test-Path -LiteralPath $client) -and (Test-Path -LiteralPath $server)) { return }
+    # A 32-bit copy (from an older launcher) is replaced.
+    $is64 = { param($path) if (-not (Test-Path -LiteralPath $path)) { return $false }
+        $bytes = [IO.File]::ReadAllBytes($path); $pe = [BitConverter]::ToInt32($bytes, 0x3C); [BitConverter]::ToUInt16($bytes, $pe + 4) -eq 0x8664 }
+    if ((& $is64 $client) -and (& $is64 $server)) { return }
     Say 'Downloading c1-launcher v8 (ccomrade) from GitHub...' 'Cyan'
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/ccomrade/c1-launcher/releases/tags/v8' -Headers @{ 'User-Agent' = 'crysis-splitscreen' }
@@ -58,10 +61,11 @@ function Install-C1Launcher {
         Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
         Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $temp 'x')
         $files = Get-ChildItem -LiteralPath (Join-Path $temp 'x') -Recurse -File
-        $pick = { param($name) $files | Where-Object { $_.Name -eq $name -and $_.FullName -match '64' } | Select-Object -First 1 }
+        $pick = { param($name) $files | Where-Object { $_.Name -eq $name -and $_.FullName -match '\\Crysis\\Bin64\\' } | Select-Object -First 1 }
         $c1Client = & $pick 'Crysis.exe'
         $c1Server = & $pick 'CrysisHeadlessServer.exe'
         if (-not $c1Client -or -not $c1Server) { throw "c1-launcher archive layout not recognised: $($files.FullName -join ', ')" }
+        if (-not (& $is64 $c1Client.FullName) -or -not (& $is64 $c1Server.FullName)) { throw 'c1-launcher files are not 64-bit.' }
         # The Steam Crysis.exe stays untouched; ours runs under its own name.
         Copy-Item -LiteralPath $c1Client.FullName -Destination $client -Force
         Copy-Item -LiteralPath $c1Server.FullName -Destination $server -Force
@@ -125,7 +129,7 @@ try {
     Remove-Item -LiteralPath $serverLog -ErrorAction SilentlyContinue
     $serverArgs = @('-root', ('"' + $serverRoot + '"'), '-mod', 'CrysisCoop', '-coop_ai', '-coop_quietlog') + ($start[2] -split ' ') +
         @('-coop_lobby', "$lobby", '-coop_difficulty', "$Difficulty", '-split_players', "$Players", '-userpath', ('"' + $serverRoot + '"'), '-logfile', 'CoopServer.log',
-        '+con_restricted', '0', '+g_startFirstTime', '0', '+sv_port', "$Port", '+sv_lanonly', '1', '+sv_cheatprotection', '0',
+        '+con_restricted', '0', '+g_startFirstTime', '0', '+sv_port', "$Port", '+sv_bind', '127.0.0.1', '+sv_lanonly', '1', '+sv_cheatprotection', '0',
         '+sv_gamerules', 'InstantAction', '+sv_maxplayers', '4', '+g_timelimit', '0', '+coop_upnp', '0', '+coop_nat', '0',
         '+map', ('"' + $start[1] + ' x"'))
     Say "Starting the server: $($start[0]) ($($start[1]))..." 'Cyan'
@@ -151,7 +155,7 @@ try {
         $pad = if ($player -le $Pads.Count) { $Pads[$player - 1] } else { -1 }
         $profile = Join-Path $dataRoot "Player$player"
         New-Item -ItemType Directory -Path $profile -Force | Out-Null
-        $launchArgs = @('-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', "Player$player.log",
+        $launchArgs = @('-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', ('"' + (Join-Path $profile "Player$player.log") + '"'),
             '-split_player', "$player", '-split_pad', "$pad", '-split_rect', ('{0},{1},{2},{3}' -f $r[0], $r[1], $r[2], $r[3]))
         if ($player -eq $KeyboardPlayer) { $launchArgs += @('-split_kbm', '1') }
         if ($SoundPlayer1Only -and $player -ne 1) { $launchArgs += @('-split_mute', '1') }
