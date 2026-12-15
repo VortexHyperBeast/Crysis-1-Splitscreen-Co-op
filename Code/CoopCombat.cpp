@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "SplitScreen.h"
 #include "CoopCombat.h"
 #include "CoopRules.h"
 #include "CoopMode.h"
@@ -927,6 +928,11 @@ float CoopCombat::DamageScale(EntityId shooterId, EntityId targetId)
     // whose spawn/team RMI has not reached this client yet.
     if (actor && actor->IsPlayer() && actor != shooter)
         return FriendlyFireRatio();
+    // Split-screen: enemies take a quarter more punishment for each extra player,
+    // as if their health were raised (Far Cry 1 / Area 51 split-screen mods).
+    const int players = SplitScreen::AutoStartPlayers();
+    if (actor && players > 1 && actor->GetHealth() > 0)
+        return 1.0f / (1.0f + 0.25f * float(players - 1));
     return 1;
 }
 
