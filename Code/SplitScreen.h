@@ -41,6 +41,8 @@ bool MenuVideo();
 // This window has loaded and waits for the others before the game starts.
 void SetLobbyWaiting(bool waiting);
 bool LobbyWaiting();
+// When the wait ended (async seconds), or 0.
+float LobbyEnded();
 // The downed panel, drawn by the split menu (the Flash panel needs a file built from the game's paks).
 struct DownedPanel { bool shown = false; int seconds = 0; int percent = 0; };
 DownedPanel& Downed();

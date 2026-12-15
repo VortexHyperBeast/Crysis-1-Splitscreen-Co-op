@@ -18,6 +18,8 @@ public:
     bool SetAspectProfile(EEntityAspects aspect, uint8 profile) override;
     // The revive stand-up seen through the head, as single player's fall-and-play shows it.
     void UpdateView(SViewParams& params) override;
+    // Vehicle enter/exit, logged; a client left in a seat the server emptied gets out.
+    IEntity* LinkToVehicle(EntityId vehicleId) override;
 private:
     bool StandUpHeadView(Vec3& position, Quat& rotation);
     float m_standUpBlend = 0;
@@ -46,6 +48,8 @@ private:
     float m_footstepDist = 0;
     bool m_footstepTracked = false;
     EntityId m_vehicleItem = 0;
+    void UpdateVehicleSeat(float frameTime);
+    float m_seatLost = 0;
     bool m_wasVehicleWeaponSeat = false;
     IAIActor* m_loggedAI = nullptr;
     int m_loggedCloakState = -1;

@@ -8,6 +8,7 @@
 #include "Menus/FlashMenuScreen.h"
 
 #include <IFont.h>
+#include <IMovieSystem.h>
 #include <windows.h>
 #include <shlobj.h>
 #include <cstdio>
@@ -448,7 +449,11 @@ void CSplitMenu::DrawLabel(float x, float y, const char* text, float size, float
     if (!font) return;
     font->Reset();
     font->UseRealPixels(false);
-    font->SetSize(vector2f(size, size));
+    // Split windows have any shape: keep the letters square (the layout is 800x600).
+    float sx = 1;
+    if (SplitScreen::Enabled() && gEnv->pRenderer->GetWidth() > 0)
+        sx = (gEnv->pRenderer->GetHeight() * 800.0f) / (gEnv->pRenderer->GetWidth() * 600.0f);
+    font->SetSize(vector2f(size * sx, size));
     font->SetSameSize(false);
     font->SetColor(ColorF(r, g, b, a));
     if (center)
@@ -494,15 +499,33 @@ void CSplitMenu::DrawInGame()
         DrawLabel(400, 305, text, 14, 0.85f, 0.85f, 0.85f, 1, true);
         return;
     }
+    // The opening scene starts a moment after the wait: stay dark until it plays.
+    const float ended = SplitScreen::LobbyEnded();
+    if (ended > 0)
+    {
+        const float since = gEnv->pTimer->GetAsyncTime().GetSeconds() - ended;
+        bool playing = false;
+        if (gEnv->pMovieSystem)
+            if (ISequenceIt* it = gEnv->pMovieSystem->GetSequences(true, true))
+            {
+                playing = it->first() != nullptr;
+                it->Release();
+            }
+        if (since < 2 && !playing)
+        {
+            DrawRect(0, 0, 800, 600, 0.02f, 0.03f, 0.03f, 1);
+            return;
+        }
+    }
     IActor* local = framework->GetClientActor();
     const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
     const SplitScreen::DownedPanel& downed = SplitScreen::Downed();
     if (downed.shown && local && local->GetHealth() > 0)
     {
-        DrawRect(250, 380, 300, 78, 0, 0, 0, 0.6f);
-        DrawRect(250, 380, 300, 2, 0.9f, 0.2f, 0.15f, 0.9f);
-        DrawLabel(400, 386, CoopText::Get("revive_title"), 20, 0.95f, 0.3f, 0.25f, 1, true);
-        DrawLabel(400, 412, CoopText::Get("revive_wait"), 11, 0.9f, 0.9f, 0.9f, 1, true);
+        DrawRect(220, 376, 360, 92, 0, 0, 0, 0.6f);
+        DrawRect(220, 376, 360, 2, 0.9f, 0.2f, 0.15f, 0.9f);
+        DrawLabel(400, 382, CoopText::Get("revive_title"), 20, 0.95f, 0.3f, 0.25f, 1, true);
+        DrawLabel(400, 414, CoopText::Get("revive_wait"), 12, 0.9f, 0.9f, 0.9f, 1, true);
         string status;
         if (downed.percent > 0)
         {
@@ -511,7 +534,7 @@ void CSplitMenu::DrawInGame()
             status = CoopText::Format("revive_status_reviving", value.c_str());
         }
         else status.Format("%s  %d", CoopText::Get("revive_status_bleeding"), downed.seconds);
-        DrawLabel(400, 432, status.c_str(), 13, 0.95f, 0.75f, 0.3f, 1, true);
+        DrawLabel(400, 440, status.c_str(), 14, 0.95f, 0.75f, 0.3f, 1, true);
         m_deadSince = 0;
         return;
     }

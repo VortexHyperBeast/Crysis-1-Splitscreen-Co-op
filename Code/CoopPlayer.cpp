@@ -422,6 +422,7 @@ void CCoopPlayer::Update(SEntityUpdateContext& context, int slot)
     CPlayer::Update(context, slot);
     UpdateItemSync(context.fFrameTime);
     UpdateFallAndPlay();
+    UpdateVehicleSeat(context.fFrameTime);
     // Sound cleanup must not depend on owning fists or running their FP effects.
     // This also covers ordinary falls in every campaign level.
     // State 3 is still falling while the parachute opens; native audio ends at 2.
@@ -467,4 +468,33 @@ void CCoopPlayer::Update(SEntityUpdateContext& context, int slot)
         m_loggedCloakState = cloakState;
         m_logTimer = 1.0f;
     }
+}
+
+IEntity* CCoopPlayer::LinkToVehicle(EntityId vehicleId)
+{
+    const EntityId before = GetLinkedVehicle() ? GetLinkedVehicle()->GetEntityId() : 0;
+    IEntity* linked = CPlayer::LinkToVehicle(vehicleId);
+    const Vec3 pos = GetEntity()->GetWorldPos();
+    CryLogAlways("[CrysisCoop] VEHICLE link player=%s local=%d server=%d from=%u to=%u linked=%d pos=%.2f,%.2f,%.2f",
+        GetEntity()->GetName(), IsClient() ? 1 : 0, gEnv->bServer ? 1 : 0, before, vehicleId, linked ? 1 : 0, pos.x, pos.y, pos.z);
+    return linked;
+}
+
+void CCoopPlayer::UpdateVehicleSeat(float frameTime)
+{
+    // The owning client sometimes stays in its seat after the server let it out (its own
+    // copy of the exit point is blocked by a teammate): the seat, as the server
+    // replicates it, no longer holds this player. Leave it after a moment.
+    IVehicle* vehicle = GetLinkedVehicle();
+    if (gEnv->bServer || !IsClient() || !vehicle || vehicle->GetSeatForPassenger(GetEntityId()))
+    {
+        m_seatLost = 0;
+        return;
+    }
+    m_seatLost += frameTime;
+    if (m_seatLost < 1.0f) return;
+    m_seatLost = 0;
+    CryLogAlways("[CrysisCoop] VEHICLE seat lost player=%s vehicle=%s: leaving locally",
+        GetEntity()->GetName(), vehicle->GetEntity()->GetName());
+    LinkToVehicle(0);
 }
