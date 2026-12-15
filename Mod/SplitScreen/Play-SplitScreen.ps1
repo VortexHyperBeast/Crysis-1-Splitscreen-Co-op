@@ -155,11 +155,12 @@ try {
         $pad = if ($player -le $Pads.Count) { $Pads[$player - 1] } else { -1 }
         $profile = Join-Path $dataRoot "Player$player"
         New-Item -ItemType Directory -Path $profile -Force | Out-Null
-        $launchArgs = @('-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', ('"' + (Join-Path $profile "Player$player.log") + '"'),
+        # -root puts the player's log and settings in their own folder, as the server's.
+        $launchArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', "Player$player.log",
             '-split_player', "$player", '-split_pad', "$pad", '-split_rect', ('{0},{1},{2},{3}' -f $r[0], $r[1], $r[2], $r[3]))
         if ($player -eq $KeyboardPlayer) { $launchArgs += @('-split_kbm', '1') }
         if ($SoundPlayer1Only -and $player -ne 1) { $launchArgs += @('-split_mute', '1') }
-        $launchArgs += @('+r_Fullscreen', '0', '+r_Width', "$($r[2])", '+r_Height', "$($r[3])", '+g_startFirstTime', '0', '+name', "Player$player")
+        $launchArgs += @('+r_Fullscreen', '0', '+r_Width', "$($r[2])", '+r_Height', "$($r[3])", '+g_startFirstTime', '0')
         if ($ExtraArgs) { $launchArgs += ($ExtraArgs -split ' ') }
         $launchArgs += @('+connect', '127.0.0.1', "$Port")
         Say ("Player {0}: pad {1}{2}, region {3}" -f $player, $pad, $(if ($player -eq $KeyboardPlayer) { ' + keyboard/mouse' } else { '' }), ($r -join ','))

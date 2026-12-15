@@ -3,6 +3,8 @@
 
 #include <ICmdLine.h>
 #include <IInput.h>
+#include <IGameFramework.h>
+#include "Game.h"
 #include <ISound.h>
 #include <windows.h>
 #include <cstdio>
@@ -27,6 +29,7 @@ WNDPROC g_previousProc = nullptr;
 bool g_devicesApplied = false;
 bool g_foregroundDone = false;
 float g_nextWindowCheck = 0;
+int g_renameTries = 0;
 
 const char* Arg(const char* name)
 {
@@ -270,6 +273,20 @@ void SplitScreen::Update()
     {
         g_nextWindowCheck = now + 0.5f;
         ApplyWindow();
+        // "+name" on the command line runs before the player exists; name the
+        // player once they have spawned so the team sees Player1, Player2...
+        IActor* actor = g_pGame ? g_pGame->GetIGameFramework()->GetClientActor() : nullptr;
+        if (actor && g_renameTries < 10)
+        {
+            string wanted;
+            wanted.Format("Player%d", g_player);
+            if (stricmp(actor->GetEntity()->GetName(), wanted.c_str()) == 0) g_renameTries = 10;
+            else
+            {
+                ++g_renameTries;
+                gEnv->pConsole->ExecuteString(("name " + wanted).c_str());
+            }
+        }
         if (g_kbm && g_window && !g_foregroundDone)
         {
             g_foregroundDone = true;

@@ -254,7 +254,8 @@ bool CCoopRules::OnInputEvent(const SInputEvent& event)
 {
     // Only watched: the use key keeps its own action (pickups, doors).
     if (gEnv->bClient && m_coop) m_revive.OnInputEvent(event);
-    if (!gEnv->bClient || event.keyId != eKI_F5) return false;
+    // F5, or Back on a pad (split-screen players may have no keyboard).
+    if (!gEnv->bClient || (event.keyId != eKI_F5 && event.keyId != eKI_XI_Back)) return false;
     if (event.state == eIS_Released)
     {
         const bool held = m_skipHeldSince >= 0;
@@ -601,7 +602,7 @@ void CCoopRules::DrawCutsceneVote()
         return;
     }
     gEnv->pRenderer->Draw2dLabel(gEnv->pRenderer->GetWidth() * 0.5f, gEnv->pRenderer->GetHeight() * 0.88f,
-        1.5f, color, true, m_voted ? "Skip vote: %d/%d - waiting for all players (hold F5 to withdraw)" : "Hold F5 - Vote to skip cutscene (%d/%d)",
+        1.5f, color, true, m_voted ? "Skip vote: %d/%d - waiting for all players (hold F5 / Back to withdraw)" : "Hold F5 / Back - Vote to skip cutscene (%d/%d)",
         m_voteCount, m_voteEligible);
 }
 
