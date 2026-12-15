@@ -14,18 +14,10 @@
   <a href="../../actions"><img src="https://img.shields.io/github/actions/workflow/status/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/splitscreen.yml?style=for-the-badge&label=build" alt="Build"></a>
 </p>
 
-> **Status: early test builds.** Chapter 1 (Contact) is tested with 2 and 3
-> players. Expect bugs. Reports are welcome in [Issues](../../issues).
-
-## Screenshots
-
-| 2 players, top/bottom | 2 players, side by side |
-|---|---|
-| ![2 players top/bottom](docs/images/shot_2p_horizontal.png) | ![2 players side by side](docs/images/shot_2p_vertical.png) |
-
-| 3 players | 4 players |
-|---|---|
-| ![3 players](docs/images/shot_3p.png) | ![4 players](docs/images/shot_4p.png) |
+> **Status: early test builds.** Tested so far on a ROG Ally: 2, 3 and 4
+> players in Contact and Relic, with the in-game setup screen. There is no
+> official release yet; test builds are on the [Releases](../../releases)
+> page as pre-releases. Expect bugs, and report them in [Issues](../../issues).
 
 ## Features
 
@@ -37,6 +29,9 @@
   revive them.
 - **Vehicles together**: driver and gunner in tanks, the whole team in one
   truck, and a VTOL for each player in Ascension.
+- **In-game setup**: press F2, or BACK + START on a pad, in the main menu.
+  Each player presses A to join, and you pick the layout, keyboard & mouse,
+  chapter and difficulty on one screen.
 - **Split-screen layouts**: top/bottom, side by side, 3-way, quarters, or one
   player per monitor.
 - **One pad per player**: each player's view only listens to their own pad,
@@ -57,17 +52,20 @@
 
 1. Download the newest zip from [Releases](../../releases).
 2. Extract it into your Crysis folder (the folder that contains `Bin64`).
-3. Connect the pads and run **`PlaySplitScreen.cmd`**.
+3. Run **`PlaySplitScreen.cmd`**. The game starts in its main menu.
+4. Press **F2**, or **BACK + START** on a pad, to open **SPLITSCREEN CO-OP**.
+   Every player presses **A** to join (X leaves), then pick the screen layout,
+   who gets keyboard & mouse, the chapter and difficulty, and press **START**.
+   The game reopens with one window per player.
 
 The first start downloads [c1-launcher](https://github.com/ccomrade/c1-launcher)
 v8 from its official release page and builds the co-op levels from your game
-files, so it takes a few minutes. After that, the game starts straight into
-chapter 1 with one window per player.
+files, so it takes a few minutes.
 
-### Options
+### Quick start without the menu
 
-Add these after `PlaySplitScreen.cmd`, for example
-`PlaySplitScreen.cmd -Players 3 -Chapter Relic`:
+Options after `PlaySplitScreen.cmd` skip the menu and start straight away, for
+example `PlaySplitScreen.cmd -Players 3 -Chapter Relic`:
 
 | Option | What it does |
 |---|---|
@@ -102,10 +100,12 @@ launcher in `Mod/SplitScreen/`.
 
 ## Building
 
-Every push is built by GitHub Actions (`.github/workflows/splitscreen.yml`)
-and published as a test pre-release with the `.pdb` in the zip. Add `[skip ci]`
-to a commit message to skip the build. To build locally, see
-[Docs/CrysisCoop-README.md](Docs/CrysisCoop-README.md).
+The code lives on the development branch
+[`claude/project-thread-0bwplt`](../../tree/claude/project-thread-0bwplt);
+`main` holds this page and official releases. Every push to the development
+branch is built by GitHub Actions and published as a test pre-release with the
+`.pdb` in the zip. Add `[skip ci]` to a commit message to skip the build. To build locally, see
+[Docs/CrysisCoop-README.md](../../blob/claude/project-thread-0bwplt/Docs/CrysisCoop-README.md).
 
 ## Credits
 
