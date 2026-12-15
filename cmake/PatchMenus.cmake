@@ -132,7 +132,7 @@ coop_replace_menu_fragment(coop_flash_menu_source
     "void CFlashMenuObject::OnHardwareMouseEvent(int iX,int iY,EHARDWAREMOUSEEVENT eHardwareMouseEvent)\n{\n\tif (SplitScreen::MenuOpen()) return;\n")
 coop_replace_menu_fragment(coop_flash_menu_source
     "void CFlashMenuObject::OnPostUpdate(float fDeltaTime)\n{\n"
-    "void CFlashMenuObject::OnPostUpdate(float fDeltaTime)\n{\n\tSplitScreen::SetMenuVideo(m_pVideoPlayer != 0);\n")
+    "void CFlashMenuObject::OnPostUpdate(float fDeltaTime)\n{\n\tSplitScreen::SetMenuVideo(m_stateEntryMovies != eEMS_Done);\n")
 coop_replace_menu_fragment(coop_flash_menu_source
     "#include \"CoopMenu.h\"\n"
     "#include \"CoopMenu.h\"\n#include \"SplitScreen.h\"\n")
