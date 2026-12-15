@@ -125,4 +125,12 @@ coop_replace_menu_fragment(coop_flash_menu_source
 coop_replace_menu_fragment(coop_flash_menu_source
     "\telse if(!strcmp(szCommand,\"Resume\"))\n\t{\n"
     "\telse if(!strcmp(szCommand,\"Resume\"))\n\t{\n\t\tCCoopRules* rules = static_cast<CCoopRules*>(g_pGame->GetGameRules());\n\t\tif (rules && rules->Lobby().ClientWaiting()) return;\n")
+# The split-screen screen is drawn over the main menu; while it is open the
+# Flash menu behind it must not take mouse clicks.
+coop_replace_menu_fragment(coop_flash_menu_source
+    "void CFlashMenuObject::OnHardwareMouseEvent(int iX,int iY,EHARDWAREMOUSEEVENT eHardwareMouseEvent)\n{\n"
+    "void CFlashMenuObject::OnHardwareMouseEvent(int iX,int iY,EHARDWAREMOUSEEVENT eHardwareMouseEvent)\n{\n\tif (SplitScreen::MenuOpen()) return;\n")
+coop_replace_menu_fragment(coop_flash_menu_source
+    "#include \"CoopMenu.h\"\n"
+    "#include \"CoopMenu.h\"\n#include \"SplitScreen.h\"\n")
 coop_write_menu(FlashMenuObject.cpp "${coop_flash_menu_source}" COOP_FLASHMENUOBJECT)

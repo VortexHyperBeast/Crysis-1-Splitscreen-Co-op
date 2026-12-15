@@ -30,6 +30,7 @@ bool g_devicesApplied = false;
 bool g_foregroundDone = false;
 float g_nextWindowCheck = 0;
 int g_renameTries = 0;
+int g_focusTries = 0;
 
 const char* Arg(const char* name)
 {
@@ -299,10 +300,20 @@ void SplitScreen::Update()
                 gEnv->pConsole->ExecuteString(("name " + wanted).c_str());
             }
         }
+        // The keyboard player's window takes the focus. Windows refuses that to
+        // a window started in the background, so tap Alt first (the usual way
+        // around the foreground lock) and retry until it has it.
         if (g_kbm && g_window && !g_foregroundDone)
         {
-            g_foregroundDone = true;
-            SetForegroundWindow(g_window);
+            if (GetForegroundWindow() == g_window || ++g_focusTries > 40) g_foregroundDone = true;
+            else
+            {
+                keybd_event(VK_MENU, 0, 0, 0);
+                keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
+                SetForegroundWindow(g_window);
+                BringWindowToTop(g_window);
+                SetFocus(g_window);
+            }
         }
     }
 }
@@ -323,5 +334,9 @@ void SplitScreen::NoteSkipVote() { g_skipVoteSeen = gEnv->pTimer ? gEnv->pTimer-
 bool SplitScreen::BackReserved()
 {
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
-    return now - g_skipVoteSeen < 2.0f;
+    return now - g_skipVoteSeen < 3.0f;
 }
+
+namespace { bool g_menuOpen = false; }
+bool SplitScreen::MenuOpen() { return g_menuOpen; }
+void SplitScreen::SetMenuOpen(bool open) { g_menuOpen = open; }

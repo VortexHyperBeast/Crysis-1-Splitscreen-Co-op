@@ -45,6 +45,7 @@ private:
 
     void Open();
     void Close();
+    void ShowFlashMenu(bool show);
     bool OnMainMenu() const;
     void PollPads();
     void Navigate(int up, int side, bool accept, bool back);

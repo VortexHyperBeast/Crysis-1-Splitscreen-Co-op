@@ -3,6 +3,7 @@
 #include "SplitScreen.h"
 #include "Game.h"
 #include "Menus/FlashMenuObject.h"
+#include "Menus/FlashMenuScreen.h"
 
 #include <IFont.h>
 #include <windows.h>
@@ -115,9 +116,18 @@ void CSplitMenu::Open()
     // Nothing else hears the keyboard and mouse while the screen is open.
     m_previousExclusive = gEnv->pInput ? gEnv->pInput->GetExclusiveListener() : nullptr;
     if (gEnv->pInput) gEnv->pInput->SetExclusiveListener(this);
+    SplitScreen::SetMenuOpen(true);
+    ShowFlashMenu(false);
     // Pads already joined stay; free pads still have to press A.
     for (int i = 0; i < MaxPlayers; ++i) m_pads[i].previous = m_pads[i].buttons;
     CryLogAlways("[SplitScreen] Menu opened");
+}
+
+void CSplitMenu::ShowFlashMenu(bool show)
+{
+    CFlashMenuObject* menu = g_pGame ? g_pGame->GetMenu() : nullptr;
+    CFlashMenuScreen* screen = menu ? menu->GetMenuScreen(CFlashMenuObject::MENUSCREEN_FRONTENDSTART) : nullptr;
+    if (screen && screen->IsLoaded() && screen->GetFlashPlayer()) screen->GetFlashPlayer()->SetVisible(show);
 }
 
 void CSplitMenu::Close()
@@ -126,6 +136,8 @@ void CSplitMenu::Close()
     m_open = false;
     if (gEnv->pInput && gEnv->pInput->GetExclusiveListener() == this) gEnv->pInput->SetExclusiveListener(m_previousExclusive);
     m_previousExclusive = nullptr;
+    SplitScreen::SetMenuOpen(false);
+    ShowFlashMenu(true);
     Save();
     CryLogAlways("[SplitScreen] Menu closed");
 }
@@ -428,7 +440,13 @@ void CSplitMenu::DrawLabel(float x, float y, const char* text, float size, float
     font->SetSize(vector2f(size, size));
     font->SetSameSize(false);
     font->SetColor(ColorF(r, g, b, a));
-    if (center) x -= font->GetTextSize(text).x * 0.5f;
+    if (center)
+    {
+        // GetTextSize answers in screen pixels; the layout is in 800x600.
+        float width = font->GetTextSize(text).x;
+        if (gEnv->pRenderer->GetWidth() > 0) width *= 800.0f / gEnv->pRenderer->GetWidth();
+        x -= width * 0.5f;
+    }
     font->DrawString(x, y, text);
 }
 
@@ -436,16 +454,18 @@ void CSplitMenu::OnPostUpdate(float)
 {
     if (!m_framework || !gEnv->pRenderer) return;
     if (m_open) { Draw(); return; }
-    if (OnMainMenu())
+    CFlashMenuObject* menu = g_pGame ? g_pGame->GetMenu() : nullptr;
+    if (OnMainMenu() && menu->IsOnScreen(CFlashMenuObject::MENUSCREEN_FRONTENDSTART))
     {
-        DrawRect(560, 566, 232, 24, 0, 0, 0, 0.55f);
-        DrawLabel(676, 569, "SPLITSCREEN CO-OP:  F2  /  BACK + START", 13, kAccent[0], kAccent[1], kAccent[2], 1, true);
+        DrawRect(8, 8, 250, 22, 0, 0, 0, 0.6f);
+        DrawRect(8, 28, 250, 2, kAccent[0], kAccent[1], kAccent[2], 0.8f);
+        DrawLabel(133, 11, "SPLITSCREEN CO-OP:  F2  /  BACK + START", 12, kAccent[0], kAccent[1], kAccent[2], 1, true);
     }
 }
 
 void CSplitMenu::Draw()
 {
-    DrawRect(0, 0, 800, 600, 0.02f, 0.03f, 0.03f, 0.94f);
+    DrawRect(0, 0, 800, 600, 0.02f, 0.03f, 0.03f, 1.0f);
     DrawRect(0, 0, 800, 56, 0, 0, 0, 0.6f);
     DrawRect(0, 56, 800, 2, kAccent[0], kAccent[1], kAccent[2], 0.8f);
     DrawLabel(400, 14, "SPLITSCREEN CO-OP", 26, kAccent[0], kAccent[1], kAccent[2], 1, true);
