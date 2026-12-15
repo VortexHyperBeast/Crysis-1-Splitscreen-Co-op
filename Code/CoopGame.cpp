@@ -203,6 +203,7 @@ bool CCoopGame::Init(IGameFramework* framework)
     m_intro.Init(*this);
     m_itemConfiguration.Init(framework);
     m_menu.Init();
+    m_splitMenu.Init(framework);
     CCoopNat::Init();
     CCoopMaster::Init();
     RegisterEffectsProbe();
@@ -234,6 +235,8 @@ int CCoopGame::Update(bool haveFocus, unsigned int updateFlags)
     if (keepRunning) m_intro.UpdateCamera();
     if (keepRunning && m_ready)
         m_menu.Update();
+    if (keepRunning)
+        m_splitMenu.Update();
     if (keepRunning && m_ready)
     {
         const float realDt = gEnv->pTimer ? gEnv->pTimer->GetRealFrameTime() : 0.016f;
@@ -376,6 +379,7 @@ void CCoopGame::Shutdown()
     CCoopNat::Shutdown();
     CoopSpawnTemplates::Shutdown();
     m_menu.Shutdown();
+    m_splitMenu.Shutdown();
     m_intro.Shutdown(*this);
     m_itemConfiguration.Shutdown(GetIGameFramework());
     m_sceneSounds.Shutdown(GetIGameFramework());

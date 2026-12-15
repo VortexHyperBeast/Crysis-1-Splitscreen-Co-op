@@ -9,12 +9,16 @@ Needs: Crysis 1.2.1 64-bit (Steam/GOG/EA), DirectX 10, Windows 10/11.
 
 INSTALL
 1. Extract this zip into the Crysis folder (the folder that contains Bin64).
-2. Run PlaySplitScreen.cmd.
+2. Run PlaySplitScreen.cmd. The game starts in its main menu.
+3. Press F2 (or BACK + START on any pad) for the SPLITSCREEN CO-OP screen.
+   Every player presses A on their pad to join (X leaves). Pick the screen
+   layout, who gets keyboard & mouse, chapter and difficulty, then START.
+   The game reopens with one window per player.
    The first start downloads c1-launcher v8 by ccomrade from GitHub and
    builds the co-op levels from your own game files. That takes a while.
    If Crysis is under Program Files, run it as administrator the first time.
 
-OPTIONS (add after PlaySplitScreen.cmd)
+QUICK START WITHOUT THE MENU (add options after PlaySplitScreen.cmd)
   -Players 2|3|4             number of players (default 2)
   -Layout Horizontal         top/bottom (default)
   -Layout Vertical           side by side
@@ -35,7 +39,7 @@ Delete Mods\CrysisCoop, PlaySplitScreen.cmd, README-SplitScreen.txt,
 Bin64\CrysisSplitScreen.exe and Bin64\CrysisHeadlessServer.exe.
 
 CREDITS
-- CrysisCoop by Mucahit Yurtlu and contributors (MIT) - the networked
+- CrysisCoop by Kroniver and contributors (MIT) - the networked
   campaign co-op this mod is built on.
 - c1-launcher by ccomrade - downloaded from its official release page.
 - c1-mod-sdk by ccomrade; CryENGINE 2 Mod SDK by Crytek (licence in

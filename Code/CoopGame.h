@@ -7,6 +7,7 @@
 #include "CoopMenu.h"
 #include "CoopSceneSounds.h"
 #include "CoopCombat.h"
+#include "SplitMenu.h"
 
 class CCoopGame final : public CGame
 {
@@ -39,6 +40,7 @@ private:
     CAIProbe m_aiProbe;
     CCoopIntro m_intro;
     CCoopMenu m_menu;
+    CSplitMenu m_splitMenu;
     CCoopSceneSounds m_sceneSounds;
     CCoopItemConfiguration m_itemConfiguration;
 };

@@ -4,7 +4,7 @@
 # of them to the keyboard and mouse). All windows join the server and the
 # chapter starts by itself once everybody has loaded.
 #
-# Based on scripts/play.ps1 of CrysisCoop (MIT, Mucahit Yurtlu and CrysisCoop
+# Based on scripts/play.ps1 of CrysisCoop (MIT, Kroniver and CrysisCoop
 # contributors).
 param(
     [ValidateRange(1, 4)][int]$Players = 2,
@@ -14,8 +14,12 @@ param(
     [ValidateRange(1, 4)][int]$Difficulty = 2,
     # Player who also gets the keyboard and mouse (0 = nobody).
     [ValidateRange(0, 4)][int]$KeyboardPlayer = 1,
-    # Pad for each player, in order (XInput index 0-3, -1 = none). Default: player N gets pad N-1.
-    [int[]]$Pads,
+    # Pad for each player, in order, e.g. "0,1" (XInput index 0-3, -1 = none). Default: player N gets pad N-1.
+    [string]$Pads,
+    # Start the game with the in-game SPLITSCREEN CO-OP screen instead (default when no options are given).
+    [switch]$Menu,
+    # Started from the in-game screen: wait for that game window to close first.
+    [int]$WaitForPid = 0,
     # Monitor index for Horizontal/Vertical layouts (0 = primary).
     [int]$Monitor = 0,
     # Play audio only in player 1's window.
@@ -106,7 +110,27 @@ function Get-Regions {
 }
 
 $server = $null
+if ($PSBoundParameters.Count -eq 0) { $Menu = $true }
 try {
+    if ($WaitForPid) { try { Wait-Process -Id $WaitForPid -Timeout 60 -ErrorAction Stop } catch { } }
+    if ($Menu) {
+        Install-C1Launcher
+        Set-HighDpiAware (Join-Path $bin 'CrysisSplitScreen.exe')
+        Say 'Checking the co-op levels (first start builds them from your game files)...'
+        & (Join-Path $gameRoot 'Mods\CrysisCoop\Bin64\CrysisCoopLevels.exe') --game $gameRoot
+        if ($LASTEXITCODE -ne 0) { throw "Level builder failed (code $LASTEXITCODE)." }
+        # Player 1's profile runs the menu; F2 or BACK + START opens SPLITSCREEN CO-OP.
+        Add-Type -AssemblyName System.Windows.Forms
+        $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $profile = Join-Path $dataRoot 'Player1'
+        New-Item -ItemType Directory -Path $profile -Force | Out-Null
+        $menuArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', 'Menu.log',
+            '+r_Fullscreen', '1', '+r_Width', "$($b.Width)", '+r_Height', "$($b.Height)", '+g_startFirstTime', '0')
+        if ($ExtraArgs) { $menuArgs += ($ExtraArgs -split ' ') }
+        Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $menuArgs -WorkingDirectory $gameRoot | Out-Null
+        Say 'Game started. In the main menu press F2 or BACK + START for SPLITSCREEN CO-OP.' 'Green'
+        exit 0
+    }
     Say "Crysis split-screen co-op: $Players players, layout $Layout, chapter $Chapter" 'Cyan'
     if (Get-Process -Name CrysisSplitScreen, CrysisHeadlessServer -ErrorAction SilentlyContinue) { throw 'A split-screen game is already running. Close it first.' }
     if (Get-NetUDPEndpoint -LocalPort $Port -ErrorAction SilentlyContinue) { throw "UDP port $Port is in use." }
@@ -114,7 +138,7 @@ try {
     if (-not $start) { $n = 0; if ([int]::TryParse($Chapter, [ref]$n) -and $n -ge 1 -and $n -le $chapters.Count) { $start = $chapters[$n - 1] } }
     if (-not $start) { throw "Unknown chapter '$Chapter'. Use 1-11 or a name like Contact." }
     $lobby = [array]::IndexOf($chapters, $start)
-    if (-not $Pads) { $Pads = 0..($Players - 1) }
+    $padList = if ($Pads) { @($Pads -split '[,; ]+' | Where-Object { $_ -ne '' } | ForEach-Object { [int]$_ }) } else { @(0..($Players - 1)) }
     $regions = @(Get-Regions)
 
     Install-C1Launcher
@@ -152,7 +176,7 @@ try {
     $order = @(1..$Players | Sort-Object { $_ -eq $KeyboardPlayer })
     foreach ($player in $order) {
         $r = $regions[$player - 1]
-        $pad = if ($player -le $Pads.Count) { $Pads[$player - 1] } else { -1 }
+        $pad = if ($player -le $padList.Count) { $padList[$player - 1] } else { -1 }
         $profile = Join-Path $dataRoot "Player$player"
         New-Item -ItemType Directory -Path $profile -Force | Out-Null
         # -root puts the player's log and settings in their own folder, as the server's.

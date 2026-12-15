@@ -1,0 +1,534 @@
+#include "StdAfx.h"
+#include "SplitMenu.h"
+#include "SplitScreen.h"
+#include "Game.h"
+#include "Menus/FlashMenuObject.h"
+
+#include <IFont.h>
+#include <windows.h>
+#include <shlobj.h>
+#include <cstdio>
+#include <vector>
+
+// See SplitMenu.h. Layout in the game's 800x600 menu coordinates.
+namespace
+{
+const float kRowX = 30, kRowY = 84, kRowW = 300, kRowH = 34, kRowStep = 42;
+const float kMonX = 360, kMonY = 84, kMonW = 410, kMonH = 250;
+const float kTrayY = 356, kChipW = 92, kChipH = 30, kChipStep = 102;
+
+const float kAccent[3] = {0.62f, 0.86f, 0.48f};   // nanosuit HUD green
+const float kPlayerColor[CSplitMenu::MaxPlayers][3] =
+{
+    {1.00f, 0.58f, 0.15f},   // P1 orange
+    {0.30f, 0.62f, 1.00f},   // P2 blue
+    {0.42f, 0.88f, 0.35f},   // P3 green
+    {1.00f, 0.42f, 0.72f},   // P4 pink
+};
+
+const char* const kChapters[] = {"CONTACT", "RECOVERY", "RELIC", "ASSAULT", "ONSLAUGHT", "AWAKENING", "CORE", "PARADISE LOST", "EXODUS", "ASCENSION", "RECKONING"};
+const char* const kChapterIds[] = {"Contact", "Recovery", "Relic", "Assault", "Onslaught", "Awakening", "Core", "Paradise", "Exodus", "Ascension", "Reckoning"};
+const int kChapterCount = 11;
+const char* const kDifficulties[] = {"", "EASY", "NORMAL", "HARD", "DELTA"};
+const char* const kLayouts[] = {"TOP / BOTTOM", "SIDE BY SIDE", "ONE PER MONITOR"};
+const char* const kLayoutIds[] = {"Horizontal", "Vertical", "Monitors"};
+
+// XInput, read directly: the menu needs to know which pad pressed a button.
+enum : unsigned short
+{
+    Pad_Up = 0x0001, Pad_Down = 0x0002, Pad_Left = 0x0004, Pad_Right = 0x0008,
+    Pad_Start = 0x0010, Pad_Back = 0x0020, Pad_A = 0x1000, Pad_B = 0x2000, Pad_X = 0x4000, Pad_Y = 0x8000,
+};
+struct SXInputState
+{
+    DWORD packet;
+    WORD buttons;
+    BYTE leftTrigger, rightTrigger;
+    SHORT lx, ly, rx, ry;
+};
+using XInputGetStateFn = DWORD(WINAPI*)(DWORD, SXInputState*);
+XInputGetStateFn g_xinputGetState = nullptr;
+
+XInputGetStateFn XInput()
+{
+    if (!g_xinputGetState)
+    {
+        const char* names[] = {"xinput1_3.dll", "xinput1_4.dll", "xinput9_1_0.dll"};
+        for (const char* name : names)
+        {
+            HMODULE module = GetModuleHandleA(name);
+            if (!module) module = LoadLibraryA(name);
+            if (module && (g_xinputGetState = reinterpret_cast<XInputGetStateFn>(GetProcAddress(module, "XInputGetState")))) break;
+        }
+    }
+    return g_xinputGetState;
+}
+
+string SettingsPath()
+{
+    char documents[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return string();
+    string folder = string(documents) + "\\My Games\\Crysis SplitScreen";
+    SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
+    return folder + "\\splitscreen.cfg";
+}
+
+float Now() { return gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0.0f; }
+}
+
+void CSplitMenu::Init(IGameFramework* framework)
+{
+    if (gEnv->pSystem->IsDedicated() || SplitScreen::Enabled()) return;
+    m_framework = framework;
+    framework->RegisterListener(this, "splitmenu", FRAMEWORKLISTENERPRIORITY_MENU);
+    if (gEnv->pInput)
+    {
+        gEnv->pInput->AddEventListener(this);
+        m_listening = true;
+    }
+    Load();
+    CryLogAlways("[SplitScreen] Menu ready (F2 or BACK+START on the main menu)");
+}
+
+void CSplitMenu::Shutdown()
+{
+    if (!m_framework) return;
+    if (m_open) Close();
+    if (m_listening && gEnv->pInput) gEnv->pInput->RemoveEventListener(this);
+    m_framework->UnregisterListener(this);
+    m_framework = nullptr;
+}
+
+bool CSplitMenu::OnMainMenu() const
+{
+    CFlashMenuObject* menu = g_pGame ? g_pGame->GetMenu() : nullptr;
+    return m_framework && menu && menu->IsActive() && !m_framework->GetClientActor() &&
+        !m_framework->GetClientChannel() && !m_framework->IsInLevelLoad();
+}
+
+void CSplitMenu::Open()
+{
+    if (m_open) return;
+    m_open = true;
+    m_row = Row_Start;
+    m_message.clear();
+    // Nothing else hears the keyboard and mouse while the screen is open.
+    m_previousExclusive = gEnv->pInput ? gEnv->pInput->GetExclusiveListener() : nullptr;
+    if (gEnv->pInput) gEnv->pInput->SetExclusiveListener(this);
+    // Pads already joined stay; free pads still have to press A.
+    for (int i = 0; i < MaxPlayers; ++i) m_pads[i].previous = m_pads[i].buttons;
+    CryLogAlways("[SplitScreen] Menu opened");
+}
+
+void CSplitMenu::Close()
+{
+    if (!m_open) return;
+    m_open = false;
+    if (gEnv->pInput && gEnv->pInput->GetExclusiveListener() == this) gEnv->pInput->SetExclusiveListener(m_previousExclusive);
+    m_previousExclusive = nullptr;
+    Save();
+    CryLogAlways("[SplitScreen] Menu closed");
+}
+
+void CSplitMenu::PollPads()
+{
+    XInputGetStateFn getState = XInput();
+    const float now = Now();
+    for (int i = 0; i < MaxPlayers; ++i)
+    {
+        SPad& pad = m_pads[i];
+        pad.previous = pad.buttons;
+        SXInputState state = {};
+        pad.connected = getState && getState(DWORD(i), &state) == ERROR_SUCCESS;
+        pad.buttons = pad.connected ? state.buttons : 0;
+        pad.lx = pad.connected ? state.lx / 32767.0f : 0;
+        pad.ly = pad.connected ? state.ly / 32767.0f : 0;
+        // D-pad or left stick moves, with key repeat while held.
+        unsigned short direction = pad.buttons & (Pad_Up | Pad_Down | Pad_Left | Pad_Right);
+        if (pad.ly > 0.6f) direction |= Pad_Up;
+        if (pad.ly < -0.6f) direction |= Pad_Down;
+        if (pad.lx < -0.6f) direction |= Pad_Left;
+        if (pad.lx > 0.6f) direction |= Pad_Right;
+        pad.nav = 0;
+        if (!direction) pad.heldDirection = 0;
+        else if (direction != pad.heldDirection) { pad.heldDirection = direction; pad.repeatAt = now + 0.4f; pad.nav = direction; }
+        else if (now >= pad.repeatAt) { pad.repeatAt = now + 0.12f; pad.nav = direction; }
+    }
+}
+
+void CSplitMenu::Update()
+{
+    if (!m_framework) return;
+    PollPads();
+    const bool mainMenu = OnMainMenu();
+    if (!m_open)
+    {
+        if (!mainMenu) return;
+        for (int i = 0; i < MaxPlayers; ++i)
+            if (m_pads[i].connected && (m_pads[i].buttons & Pad_Back) && (m_pads[i].buttons & Pad_Start) &&
+                (m_pads[i].Pressed(Pad_Back) || m_pads[i].Pressed(Pad_Start)))
+            {
+                Open();
+                JoinPad(i);
+                return;
+            }
+        return;
+    }
+    if (!mainMenu) { Close(); return; }
+    for (int i = 0; i < MaxPlayers && m_open; ++i)
+    {
+        const SPad& pad = m_pads[i];
+        if (!pad.connected) continue;
+        int player = -1;
+        for (int p = 0; p < MaxPlayers; ++p) if (m_padOf[p] == i) player = p;
+        if (pad.Pressed(Pad_A) && player < 0 && m_row != Row_Cancel) { JoinPad(i); continue; }
+        if (pad.Pressed(Pad_X)) { LeavePad(i); continue; }
+        const int up = (pad.nav & Pad_Up) ? -1 : (pad.nav & Pad_Down) ? 1 : 0;
+        const int side = (pad.nav & Pad_Left) ? -1 : (pad.nav & Pad_Right) ? 1 : 0;
+        Navigate(up, side, pad.Pressed(Pad_A) || pad.Pressed(Pad_Start), pad.Pressed(Pad_B));
+    }
+}
+
+void CSplitMenu::Navigate(int up, int side, bool accept, bool back)
+{
+    if (up) m_row = (m_row + up + Row_Count) % Row_Count;
+    if (side && m_row < Row_Start) Change(m_row, side);
+    if (side && m_row >= Row_Start) m_row = m_row == Row_Start ? Row_Cancel : Row_Start;
+    if (accept) Activate(m_row);
+    else if (back) Close();
+}
+
+void CSplitMenu::Change(int row, int direction)
+{
+    switch (row)
+    {
+    case Row_Players:
+        m_players = (m_players - 1 + direction + MaxPlayers) % MaxPlayers + 1;
+        for (int p = m_players; p < MaxPlayers; ++p) m_padOf[p] = -1;
+        if (m_keyboardPlayer > m_players) m_keyboardPlayer = 1;
+        break;
+    case Row_Layout: m_layout = (m_layout + direction + 3) % 3; break;
+    case Row_Keyboard: m_keyboardPlayer = (m_keyboardPlayer + direction + m_players + 1) % (m_players + 1); break;
+    case Row_Chapter: m_chapter = (m_chapter + direction + kChapterCount) % kChapterCount; break;
+    case Row_Difficulty: m_difficulty = (m_difficulty - 1 + direction + 4) % 4 + 1; break;
+    case Row_Sound: m_soundPlayer1Only = !m_soundPlayer1Only; break;
+    }
+}
+
+void CSplitMenu::Activate(int row)
+{
+    if (row == Row_Start) Start();
+    else if (row == Row_Cancel) Close();
+    else Change(row, 1);
+}
+
+void CSplitMenu::JoinPad(int pad)
+{
+    for (int p = 0; p < MaxPlayers; ++p) if (m_padOf[p] == pad) return;
+    int slot = -1;
+    for (int p = 0; p < m_players && slot < 0; ++p)
+        if (m_padOf[p] < 0) slot = p;
+    if (slot < 0 && m_players < MaxPlayers) slot = m_players++;
+    if (slot < 0) { m_message = "ALL FOUR PLAYERS ARE TAKEN"; m_messageUntil = Now() + 3; return; }
+    m_padOf[slot] = pad;
+    CryLogAlways("[SplitScreen] Menu: pad %d joined as player %d", pad + 1, slot + 1);
+}
+
+void CSplitMenu::LeavePad(int pad)
+{
+    for (int p = 0; p < MaxPlayers; ++p)
+        if (m_padOf[p] == pad)
+        {
+            m_padOf[p] = -1;
+            CryLogAlways("[SplitScreen] Menu: pad %d left player %d", pad + 1, p + 1);
+        }
+}
+
+void CSplitMenu::Start()
+{
+    for (int p = 0; p < m_players; ++p)
+        if (m_padOf[p] < 0 && m_keyboardPlayer != p + 1)
+        {
+            m_message.Format("PLAYER %d HAS NO CONTROLLER: PRESS A ON A FREE PAD", p + 1);
+            m_messageUntil = Now() + 4;
+            return;
+        }
+    if (m_layout == 2 && GetSystemMetrics(SM_CMONITORS) < m_players)
+    {
+        m_message.Format("ONE PER MONITOR NEEDS %d MONITORS", m_players);
+        m_messageUntil = Now() + 4;
+        return;
+    }
+    Save();
+    char exe[MAX_PATH] = {};
+    GetModuleFileNameA(nullptr, exe, MAX_PATH);
+    string root = exe;
+    for (int up = 0; up < 2; ++up) { const size_t slash = root.rfind('\\'); if (slash != string::npos) root = root.substr(0, slash); }
+    string pads;
+    for (int p = 0; p < m_players; ++p) { if (p) pads += ","; char value[8]; sprintf(value, "%d", m_padOf[p]); pads += value; }
+    string command;
+    command.Format("powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File \"%s\\Mods\\CrysisCoop\\SplitScreen\\Play-SplitScreen.ps1\" "
+        "-Players %d -Layout %s -Chapter %s -Difficulty %d -KeyboardPlayer %d -Pads %s -WaitForPid %lu%s",
+        root.c_str(), m_players, kLayoutIds[m_layout], kChapterIds[m_chapter], m_difficulty, m_keyboardPlayer, pads.c_str(),
+        GetCurrentProcessId(), m_soundPlayer1Only ? " -SoundPlayer1Only" : "");
+    CryLogAlways("[SplitScreen] Menu START: %s", command.c_str());
+    STARTUPINFOA startup = {sizeof(startup)};
+    PROCESS_INFORMATION process = {};
+    std::vector<char> line(command.begin(), command.end());
+    line.push_back(0);
+    if (!CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE, nullptr, root.c_str(), &startup, &process))
+    {
+        m_message.Format("COULD NOT START THE LAUNCHER (ERROR %lu)", GetLastError());
+        m_messageUntil = Now() + 5;
+        return;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    Close();
+    // The launcher waits for this window to close, then opens one per player.
+    gEnv->pSystem->Quit();
+}
+
+void CSplitMenu::Load()
+{
+    for (int p = 0; p < MaxPlayers; ++p) m_padOf[p] = p < 2 ? p : -1;
+    FILE* file = fopen(SettingsPath().c_str(), "r");
+    if (!file) return;
+    char key[64] = {};
+    int value = 0;
+    while (fscanf(file, "%63s %d", key, &value) == 2)
+    {
+        if (!strcmp(key, "players")) m_players = clamp_tpl(value, 1, int(MaxPlayers));
+        else if (!strcmp(key, "layout")) m_layout = clamp_tpl(value, 0, 2);
+        else if (!strcmp(key, "keyboard")) m_keyboardPlayer = clamp_tpl(value, 0, int(MaxPlayers));
+        else if (!strcmp(key, "chapter")) m_chapter = clamp_tpl(value, 0, kChapterCount - 1);
+        else if (!strcmp(key, "difficulty")) m_difficulty = clamp_tpl(value, 1, 4);
+        else if (!strcmp(key, "sound1")) m_soundPlayer1Only = value != 0;
+        else if (!strncmp(key, "pad", 3) && key[3] >= '1' && key[3] <= '4') m_padOf[key[3] - '1'] = clamp_tpl(value, -1, 3);
+    }
+    fclose(file);
+    if (m_keyboardPlayer > m_players) m_keyboardPlayer = 1;
+}
+
+void CSplitMenu::Save() const
+{
+    FILE* file = fopen(SettingsPath().c_str(), "w");
+    if (!file) return;
+    fprintf(file, "players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\n",
+        m_players, m_layout, m_keyboardPlayer, m_chapter, m_difficulty, m_soundPlayer1Only ? 1 : 0);
+    for (int p = 0; p < MaxPlayers; ++p) fprintf(file, "pad%d %d\n", p + 1, m_padOf[p]);
+    fclose(file);
+}
+
+bool CSplitMenu::OnInputEvent(const SInputEvent& event)
+{
+    if (!m_framework) return false;
+    if (!m_open)
+    {
+        if (event.keyId == eKI_F2 && event.state == eIS_Pressed && OnMainMenu()) { Open(); return true; }
+        return false;
+    }
+    if (event.deviceId == eDI_XI) return true; // pads are read directly
+    if (event.state != eIS_Pressed) return true;
+    switch (event.keyId)
+    {
+    case eKI_Up: Navigate(-1, 0, false, false); break;
+    case eKI_Down: Navigate(1, 0, false, false); break;
+    case eKI_Left: Navigate(0, -1, false, false); break;
+    case eKI_Right: Navigate(0, 1, false, false); break;
+    case eKI_Enter: case eKI_NP_Enter: case eKI_Space: Navigate(0, 0, true, false); break;
+    case eKI_Escape: case eKI_Backspace: case eKI_F2: Close(); break;
+    case eKI_MouseWheelUp: Navigate(-1, 0, false, false); break;
+    case eKI_MouseWheelDown: Navigate(1, 0, false, false); break;
+    case eKI_Mouse1: case eKI_Mouse2:
+    {
+        float x = 0, y = 0;
+        if (!MousePosition(x, y)) break;
+        const int row = RowAt(x, y);
+        if (row < 0) break;
+        m_row = row;
+        if (row >= Row_Start) Activate(row);
+        else Change(row, event.keyId == eKI_Mouse1 ? 1 : -1);
+        break;
+    }
+    default: break;
+    }
+    return true;
+}
+
+bool CSplitMenu::MousePosition(float& x, float& y) const
+{
+    HWND window = gEnv->pRenderer ? static_cast<HWND>(gEnv->pRenderer->GetHWND()) : nullptr;
+    POINT point = {};
+    RECT client = {};
+    if (!window || !GetCursorPos(&point) || !ScreenToClient(window, &point) || !GetClientRect(window, &client) || client.right <= 0 || client.bottom <= 0) return false;
+    x = point.x * 800.0f / client.right;
+    y = point.y * 600.0f / client.bottom;
+    return true;
+}
+
+void CSplitMenu::RowRect(int row, float& x, float& y, float& w, float& h) const
+{
+    if (row >= Row_Start)
+    {
+        // START and CANCEL side by side at the bottom.
+        y = 500; h = 40; w = 180;
+        x = row == Row_Start ? 400 - 190 : 400 + 10;
+        return;
+    }
+    x = kRowX; y = kRowY + row * kRowStep; w = kRowW; h = kRowH;
+}
+
+int CSplitMenu::RowAt(float x, float y) const
+{
+    for (int row = 0; row < Row_Count; ++row)
+    {
+        float rx, ry, rw, rh;
+        RowRect(row, rx, ry, rw, rh);
+        if (x >= rx && x <= rx + rw && y >= ry && y <= ry + rh) return row;
+    }
+    return -1;
+}
+
+void CSplitMenu::PlayerRect(int player, float& x, float& y, float& w, float& h) const
+{
+    const float sx = kMonX + 8, sy = kMonY + 8, sw = kMonW - 16, sh = kMonH - 16;
+    if (m_layout == 2 || m_players == 1)
+    {
+        // One per monitor: small monitors in a row.
+        const float each = (sw - (m_players - 1) * 8) / m_players;
+        const float mh = min(sh, each * 9 / 16);
+        x = sx + player * (each + 8); w = each; h = mh; y = sy + (sh - mh) * 0.5f;
+        if (m_players == 1) { x = sx; w = sw; h = sh; y = sy; }
+        return;
+    }
+    if (m_players == 2)
+    {
+        if (m_layout == 1) { w = sw * 0.5f; h = sh; x = sx + player * w; y = sy; }
+        else { w = sw; h = sh * 0.5f; x = sx; y = sy + player * h; }
+        return;
+    }
+    w = sw * 0.5f; h = sh * 0.5f;
+    if (m_players == 3 && player == 0) { x = sx; y = sy; w = sw; return; }
+    const int quarter = m_players == 3 ? player + 1 : player;
+    x = sx + (quarter % 2) * w; y = sy + (quarter / 2) * h;
+}
+
+void CSplitMenu::DrawRect(float x, float y, float w, float h, float r, float g, float b, float a) const
+{
+    gEnv->pRenderer->Draw2dImage(x, y, w, h, 0, 0, 0, 0, 0, 0, r, g, b, a);
+}
+
+void CSplitMenu::DrawLabel(float x, float y, const char* text, float size, float r, float g, float b, float a, bool center) const
+{
+    IFFont* font = gEnv->pCryFont ? gEnv->pCryFont->GetFont("default") : nullptr;
+    if (!font) return;
+    font->Reset();
+    font->UseRealPixels(false);
+    font->SetSize(vector2f(size, size));
+    font->SetSameSize(false);
+    font->SetColor(ColorF(r, g, b, a));
+    if (center) x -= font->GetTextSize(text).x * 0.5f;
+    font->DrawString(x, y, text);
+}
+
+void CSplitMenu::OnPostUpdate(float)
+{
+    if (!m_framework || !gEnv->pRenderer) return;
+    if (m_open) { Draw(); return; }
+    if (OnMainMenu())
+    {
+        DrawRect(560, 566, 232, 24, 0, 0, 0, 0.55f);
+        DrawLabel(676, 569, "SPLITSCREEN CO-OP:  F2  /  BACK + START", 13, kAccent[0], kAccent[1], kAccent[2], 1, true);
+    }
+}
+
+void CSplitMenu::Draw()
+{
+    DrawRect(0, 0, 800, 600, 0.02f, 0.03f, 0.03f, 0.94f);
+    DrawRect(0, 0, 800, 56, 0, 0, 0, 0.6f);
+    DrawRect(0, 56, 800, 2, kAccent[0], kAccent[1], kAccent[2], 0.8f);
+    DrawLabel(400, 14, "SPLITSCREEN CO-OP", 26, kAccent[0], kAccent[1], kAccent[2], 1, true);
+
+    // Options.
+    const char* labels[] = {"PLAYERS", "SCREEN", "KEYBOARD & MOUSE", "CHAPTER", "DIFFICULTY", "SOUND"};
+    for (int row = 0; row < Row_Start; ++row)
+    {
+        float x, y, w, h;
+        RowRect(row, x, y, w, h);
+        const bool selected = row == m_row;
+        DrawRect(x, y, w, h, selected ? kAccent[0] * 0.35f : 0.08f, selected ? kAccent[1] * 0.35f : 0.1f, selected ? kAccent[2] * 0.35f : 0.1f, 0.85f);
+        if (selected) DrawRect(x, y, 4, h, kAccent[0], kAccent[1], kAccent[2], 1);
+        DrawLabel(x + 12, y + 3, labels[row], 11, 0.7f, 0.75f, 0.72f, 1);
+        string value;
+        switch (row)
+        {
+        case Row_Players: value.Format("%d", m_players); break;
+        case Row_Layout: value = m_players >= 3 && m_layout != 2 ? "SPLIT SCREEN" : kLayouts[m_layout]; break;
+        case Row_Keyboard: if (m_keyboardPlayer) value.Format("PLAYER %d", m_keyboardPlayer); else value = "NOBODY (PADS ONLY)"; break;
+        case Row_Chapter: value.Format("%d  %s", m_chapter + 1, kChapters[m_chapter]); break;
+        case Row_Difficulty: value = kDifficulties[m_difficulty]; break;
+        case Row_Sound: value = m_soundPlayer1Only ? "PLAYER 1 ONLY" : "ALL PLAYERS"; break;
+        }
+        DrawLabel(x + 12, y + 15, (string("<  ") + value + "  >").c_str(), 15, 1, 1, 1, 1);
+    }
+
+    // Monitor preview.
+    DrawRect(kMonX - 4, kMonY - 4, kMonW + 8, kMonH + 8, 0.25f, 0.27f, 0.27f, 1);
+    DrawRect(kMonX, kMonY, kMonW, kMonH, 0, 0, 0, 1);
+    DrawRect(kMonX + kMonW * 0.5f - 30, kMonY + kMonH + 4, 60, 10, 0.25f, 0.27f, 0.27f, 1);
+    for (int p = 0; p < m_players; ++p)
+    {
+        float x, y, w, h;
+        PlayerRect(p, x, y, w, h);
+        const float* c = kPlayerColor[p];
+        DrawRect(x + 2, y + 2, w - 4, h - 4, c[0] * 0.25f, c[1] * 0.25f, c[2] * 0.25f, 1);
+        DrawRect(x + 2, y + 2, w - 4, 3, c[0], c[1], c[2], 1);
+        string name;
+        name.Format("PLAYER %d", p + 1);
+        DrawLabel(x + w * 0.5f, y + h * 0.5f - 22, name.c_str(), 16, c[0], c[1], c[2], 1, true);
+        string input;
+        if (m_padOf[p] >= 0) input.Format("PAD %d", m_padOf[p] + 1);
+        if (m_keyboardPlayer == p + 1) input += input.empty() ? "KEYBOARD & MOUSE" : " + KB/M";
+        if (input.empty()) input = "PRESS A TO JOIN";
+        const bool missing = m_padOf[p] >= 0 && !m_pads[m_padOf[p]].connected;
+        if (missing) input += " (NOT CONNECTED)";
+        DrawLabel(x + w * 0.5f, y + h * 0.5f, input.c_str(), 12, missing ? 1.0f : 0.9f, missing ? 0.4f : 0.9f, missing ? 0.3f : 0.9f, 1, true);
+    }
+
+    // Controller tray.
+    const float trayX = kMonX + (kMonW - (3 * kChipStep + kChipW)) * 0.5f;
+    for (int i = 0; i < MaxPlayers; ++i)
+    {
+        int player = -1;
+        for (int p = 0; p < MaxPlayers; ++p) if (m_padOf[p] == i) player = p;
+        const float x = trayX + i * kChipStep;
+        const float* c = player >= 0 ? kPlayerColor[player] : nullptr;
+        const float dim = m_pads[i].connected ? 1.0f : 0.35f;
+        DrawRect(x, kTrayY, kChipW, kChipH, c ? c[0] * 0.3f : 0.12f, c ? c[1] * 0.3f : 0.12f, c ? c[2] * 0.3f : 0.12f, 1);
+        DrawRect(x, kTrayY + kChipH - 3, kChipW, 3, c ? c[0] : 0.4f * dim, c ? c[1] : 0.4f * dim, c ? c[2] : 0.4f * dim, 1);
+        string chip;
+        chip.Format("PAD %d", i + 1);
+        DrawLabel(x + kChipW * 0.5f, kTrayY + 2, chip.c_str(), 12, dim, dim, dim, 1, true);
+        string state;
+        if (!m_pads[i].connected) state = "OFF";
+        else if (player >= 0) state.Format("PLAYER %d", player + 1);
+        else state = "PRESS A";
+        DrawLabel(x + kChipW * 0.5f, kTrayY + 15, state.c_str(), 10, dim * 0.8f, dim * 0.8f, dim * 0.8f, 1, true);
+    }
+
+    // START / CANCEL.
+    for (int row = Row_Start; row < Row_Count; ++row)
+    {
+        float x, y, w, h;
+        RowRect(row, x, y, w, h);
+        const bool selected = row == m_row;
+        DrawRect(x, y, w, h, selected ? kAccent[0] * 0.5f : 0.1f, selected ? kAccent[1] * 0.5f : 0.12f, selected ? kAccent[2] * 0.5f : 0.12f, 0.95f);
+        DrawRect(x, y + h - 3, w, 3, kAccent[0], kAccent[1], kAccent[2], selected ? 1.0f : 0.4f);
+        DrawLabel(x + w * 0.5f, y + 10, row == Row_Start ? "START" : "CANCEL", 18, 1, 1, 1, 1, true);
+    }
+
+    if (!m_message.empty() && Now() < m_messageUntil)
+        DrawLabel(400, 468, m_message.c_str(), 14, 1, 0.45f, 0.35f, 1, true);
+    DrawLabel(400, 574, "PADS: A JOIN / SELECT   X LEAVE   B BACK      KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK", 11, 0.6f, 0.65f, 0.62f, 1, true);
+}
