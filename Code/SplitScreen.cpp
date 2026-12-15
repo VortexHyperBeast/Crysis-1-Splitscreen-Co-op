@@ -326,6 +326,7 @@ void SplitScreen::Update()
 
 bool SplitScreen::Enabled() { return g_player > 0; }
 int SplitScreen::Player() { return g_player; }
+int SplitScreen::Pad() { return g_pad; }
 int SplitScreen::AutoStartPlayers() { return g_autoStart; }
 
 void SplitScreen::AspectViewport(int& width, int& height)
@@ -356,8 +357,15 @@ void SplitScreen::SetLobbyWaiting(bool waiting)
 {
     if (g_lobbyWaiting == waiting) return;
     g_lobbyWaiting = waiting;
+    CryLogAlways("[SplitScreen] Lobby: waiting=%d", waiting ? 1 : 0);
     // The player cannot walk around the level while the others still load.
     if (IActionMapManager* maps = g_pGame->GetIGameFramework()->GetIActionMapManager())
         maps->EnableActionMap("player", !waiting);
 }
 bool SplitScreen::LobbyWaiting() { return g_lobbyWaiting; }
+
+SplitScreen::DownedPanel& SplitScreen::Downed()
+{
+    static DownedPanel panel;
+    return panel;
+}

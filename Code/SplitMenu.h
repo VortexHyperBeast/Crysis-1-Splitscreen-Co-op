@@ -16,6 +16,8 @@ public:
     void Shutdown();
     // Called every frame from the game update.
     void Update();
+    // In-game overlays (waiting, downed, respawn), drawn from the game rules update.
+    void DrawInGame();
     bool IsOpen() const { return m_open; }
 
     // IGameFrameworkListener
@@ -57,6 +59,7 @@ private:
     void Load();
     void Save() const;
     void Draw();
+    float m_deadSince = 0;
     void DrawRect(float x, float y, float w, float h, float r, float g, float b, float a) const;
     void DrawLabel(float x, float y, const char* text, float size, float r, float g, float b, float a, bool center = false) const;
     void RowRect(int row, float& x, float& y, float& w, float& h) const;

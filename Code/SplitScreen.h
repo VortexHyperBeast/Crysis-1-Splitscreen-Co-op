@@ -22,6 +22,8 @@ void Init();
 void Update();
 bool Enabled();
 int Player();
+// The pad this window reads, or -1 for keyboard and mouse only.
+int Pad();
 // Server: players the lobby waits for before it starts by itself, or 0.
 int AutoStartPlayers();
 // Pad turning speed: split-screen views count as 16:9 whatever their shape.
@@ -39,4 +41,7 @@ bool MenuVideo();
 // This window has loaded and waits for the others before the game starts.
 void SetLobbyWaiting(bool waiting);
 bool LobbyWaiting();
+// The downed panel, drawn by the split menu (the Flash panel needs a file built from the game's paks).
+struct DownedPanel { bool shown = false; int seconds = 0; int percent = 0; };
+DownedPanel& Downed();
 }

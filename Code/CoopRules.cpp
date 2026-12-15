@@ -4973,6 +4973,8 @@ void CCoopRules::UpdateClientTimeOfDay(float frameTime)
 void CCoopRules::Update(float frameTime)
 {
     DrawFade(frameTime);
+    // Split-screen overlays: drawn here, as the fade, so they land in this frame's scene.
+    if (gEnv->bClient) static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawInGame();
     if (!static_cast<CCoopGame*>(g_pGame)->Intro().BlocksGameplay()) DrawCutsceneVote();
     DrawStartHold();
     // The last word before the frame renders, after the scene graphs' updates.

@@ -19,6 +19,7 @@ public:
     void OnActionEvent(const SActionEvent& event) override;
     CCoopIntro& Intro() { return m_intro; }
     CCoopMenu& Menu() { return m_menu; }
+    CSplitMenu& SplitMenu() { return m_splitMenu; }
     CCoopSceneSounds& SceneSounds() { return m_sceneSounds; }
 
 private:

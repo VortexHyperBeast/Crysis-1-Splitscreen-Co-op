@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "SplitScreen.h"
 #include "CoopRevive.h"
 #include "CoopRules.h"
 #include "CoopText.h"
@@ -40,7 +41,7 @@ bool Standing(CActor* actor)
 }
 
 // The keys bound to use: defaultProfile.xml binds it in the "default" action map, not "player".
-int UseKeys(const char* (&keys)[4])
+int UseKeys(const char* (&keys)[4], const char* action = "use")
 {
     IActionMapManager* manager = g_pGame->GetIGameFramework()->GetIActionMapManager();
     for (const char* name : {"default", "player"})
@@ -49,7 +50,7 @@ int UseKeys(const char* (&keys)[4])
         SActionMapBindInfo info = {};
         info.keys = keys;
         for (const char*& key : keys) key = nullptr;
-        if (map && map->GetBindInfo(ActionId("use"), info, 4) && info.nKeys > 0) return info.nKeys;
+        if (map && map->GetBindInfo(ActionId(action), info, 4) && info.nKeys > 0) return info.nKeys;
     }
     return 0;
 }
@@ -371,7 +372,13 @@ void CCoopRevive::UpdateTestKey(EntityId target)
 bool CCoopRevive::UseKey(const SInputEvent& event) const
 {
     const char* keys[4] = {};
-    const int count = UseKeys(keys);
+    int count = UseKeys(keys);
+    for (int i = 0; i < count; ++i)
+        if (keys[i] && !stricmp(keys[i], event.keyName.c_str())) return true;
+    // A pad's use button is bound to its own action (xi_use, X by default).
+    if (event.deviceId != eDI_XI) return false;
+    count = UseKeys(keys, "xi_use");
+    if (count == 0) return !stricmp(event.keyName.c_str(), "xi_x");
     for (int i = 0; i < count; ++i)
         if (keys[i] && !stricmp(keys[i], event.keyName.c_str())) return true;
     return false;
@@ -704,6 +711,14 @@ void CCoopRevive::UpdateProgress(const string& text, int percent, float frameTim
 
 void CCoopRevive::UpdatePanel(bool shown, int seconds, int percent)
 {
+    if (SplitScreen::Enabled())
+    {
+        SplitScreen::DownedPanel& panel = SplitScreen::Downed();
+        panel.shown = shown;
+        panel.seconds = max(seconds, 0);
+        panel.percent = percent;
+        return;
+    }
     if (!shown)
     {
         // As CHUD::ShowKillAreaWarning(false): the panel goes with its movie.

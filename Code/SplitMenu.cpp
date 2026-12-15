@@ -1,5 +1,7 @@
 #include "StdAfx.h"
 #include "SplitMenu.h"
+#include "Actor.h"
+#include "CoopText.h"
 #include "SplitScreen.h"
 #include "Game.h"
 #include "Menus/FlashMenuObject.h"
@@ -463,6 +465,18 @@ void CSplitMenu::OnPostUpdate(float)
 {
     if (!m_framework || !gEnv->pRenderer) return;
     if (m_open) { Draw(); return; }
+    CFlashMenuObject* menu = g_pGame ? g_pGame->GetMenu() : nullptr;
+    if (OnMainMenu() && menu->IsOnScreen(CFlashMenuObject::MENUSCREEN_FRONTENDSTART) && !SplitScreen::MenuVideo())
+    {
+        DrawRect(8, 8, 250, 22, 0, 0, 0, 0.6f);
+        DrawRect(8, 28, 250, 2, kAccent[0], kAccent[1], kAccent[2], 0.8f);
+        DrawLabel(133, 11, "SPLITSCREEN CO-OP:  F2  /  BACK + START", 12, kAccent[0], kAccent[1], kAccent[2], 1, true);
+    }
+}
+
+void CSplitMenu::DrawInGame()
+{
+    if (!SplitScreen::Enabled() || !m_framework || !gEnv->pRenderer || m_open) return;
     if (SplitScreen::LobbyWaiting())
     {
         const int index = SplitScreen::Player() - 1;
@@ -478,13 +492,39 @@ void CSplitMenu::OnPostUpdate(float)
         DrawLabel(400, 305, text, 14, 0.85f, 0.85f, 0.85f, 1, true);
         return;
     }
-    CFlashMenuObject* menu = g_pGame ? g_pGame->GetMenu() : nullptr;
-    if (OnMainMenu() && menu->IsOnScreen(CFlashMenuObject::MENUSCREEN_FRONTENDSTART) && !SplitScreen::MenuVideo())
+    IActor* local = m_framework->GetClientActor();
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const SplitScreen::DownedPanel& downed = SplitScreen::Downed();
+    if (downed.shown && local && local->GetHealth() > 0)
     {
-        DrawRect(8, 8, 250, 22, 0, 0, 0, 0.6f);
-        DrawRect(8, 28, 250, 2, kAccent[0], kAccent[1], kAccent[2], 0.8f);
-        DrawLabel(133, 11, "SPLITSCREEN CO-OP:  F2  /  BACK + START", 12, kAccent[0], kAccent[1], kAccent[2], 1, true);
+        DrawRect(250, 380, 300, 78, 0, 0, 0, 0.6f);
+        DrawRect(250, 380, 300, 2, 0.9f, 0.2f, 0.15f, 0.9f);
+        DrawLabel(400, 386, CoopText::Get("revive_title"), 20, 0.95f, 0.3f, 0.25f, 1, true);
+        DrawLabel(400, 412, CoopText::Get("revive_wait"), 11, 0.9f, 0.9f, 0.9f, 1, true);
+        string status;
+        if (downed.percent > 0)
+        {
+            string value;
+            value.Format("%d", downed.percent);
+            status = CoopText::Format("revive_status_reviving", value.c_str());
+        }
+        else status.Format("%s  %d", CoopText::Get("revive_status_bleeding"), downed.seconds);
+        DrawLabel(400, 432, status.c_str(), 13, 0.95f, 0.75f, 0.3f, 1, true);
+        m_deadSince = 0;
+        return;
     }
+    // Bled out: the game waits for fire before it respawns the player, and says nothing.
+    CActor* actor = static_cast<CActor*>(local);
+    if (!actor || actor->GetHealth() > 0 || actor->GetSpectatorMode() || m_framework->IsInLevelLoad())
+    {
+        m_deadSince = 0;
+        return;
+    }
+    if (m_deadSince <= 0) m_deadSince = now;
+    if (now - m_deadSince < 3) return;
+    DrawRect(250, 400, 300, 36, 0, 0, 0, 0.6f);
+    DrawRect(250, 400, 300, 2, kAccent[0], kAccent[1], kAccent[2], 0.8f);
+    DrawLabel(400, 410, SplitScreen::Pad() >= 0 ? "PRESS RT TO RESPAWN" : "PRESS FIRE TO RESPAWN", 14, kAccent[0], kAccent[1], kAccent[2], 1, true);
 }
 
 void CSplitMenu::Draw()
