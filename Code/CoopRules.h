@@ -47,7 +47,6 @@ public:
         EntityId groupId = 0, float minDistToDeath = 0, const Vec3& deathPos = Vec3(ZERO),
         float* zOffset = nullptr) const override;
     void ProcessServerHit(HitInfo& hit) override;
-    void UpdateSplitHitTest();
     void ProcessQueuedExplosions() override;
     void ClientHit(const HitInfo& hit) override;
     void ServerSimpleHit(const SimpleHitInfo& hit) override;
