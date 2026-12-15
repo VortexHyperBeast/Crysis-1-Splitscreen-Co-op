@@ -49,6 +49,22 @@ $chapters = @(
 # c1-launcher (ccomrade, https://github.com/ccomrade/c1-launcher) runs several
 # copies of the game and provides the headless server. It is downloaded from
 # its official release page, never shipped with this mod.
+# The level builder (CrysisCoop) writes UTF-8 text in Turkish; keep it in a log
+# and show only our own English lines, so nothing appears garbled.
+function Invoke-LevelBuilder {
+    New-Item -ItemType Directory -Path $dataRoot -Force | Out-Null
+    $log = Join-Path $dataRoot 'Levels.log'
+    $ErrorActionPreference = 'Continue'  # stderr lines arrive as error records in Windows PowerShell
+    $previous = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
+        & (Join-Path $gameRoot 'Mods\CrysisCoop\Bin64\CrysisCoopLevels.exe') --game $gameRoot 2>&1 | ForEach-Object { "$_" } | Out-File -LiteralPath $log -Encoding utf8
+        $code = $LASTEXITCODE
+    } finally { [Console]::OutputEncoding = $previous }
+    if ($code -ne 0) { throw "Building the co-op levels failed (code $code). Details: $log" }
+    Say 'Co-op levels ready.' 'Green'
+}
+
 function Install-C1Launcher {
     $client = Join-Path $bin 'CrysisSplitScreen.exe'
     $server = Join-Path $bin 'CrysisHeadlessServer.exe'
@@ -119,10 +135,9 @@ try {
     if ($Menu) {
         Install-C1Launcher
         Set-HighDpiAware (Join-Path $bin 'CrysisSplitScreen.exe')
-        Say 'Checking the co-op levels (first start builds them from your game files)...'
-        & (Join-Path $gameRoot 'Mods\CrysisCoop\Bin64\CrysisCoopLevels.exe') --game $gameRoot
-        if ($LASTEXITCODE -ne 0) { throw "Level builder failed (code $LASTEXITCODE)." }
-        # Player 1's profile runs the menu; F2 or BACK + START opens SPLITSCREEN CO-OP.
+        Say 'Checking the co-op levels (the first start builds them from your game files and can take a few minutes)...'
+        Invoke-LevelBuilder
+                # Player 1's profile runs the menu; F2 or BACK + START opens SPLITSCREEN CO-OP.
         Add-Type -AssemblyName System.Windows.Forms
         $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
         $profile = Join-Path $dataRoot 'Player1'
@@ -146,10 +161,9 @@ try {
 
     Install-C1Launcher
     Set-HighDpiAware (Join-Path $bin 'CrysisSplitScreen.exe')
-    Say 'Checking the co-op levels (first start builds them from your game files)...'
-    & (Join-Path $gameRoot 'Mods\CrysisCoop\Bin64\CrysisCoopLevels.exe') --game $gameRoot
-    if ($LASTEXITCODE -ne 0) { throw "Level builder failed (code $LASTEXITCODE)." }
-
+    Say 'Checking the co-op levels (the first start builds them from your game files and can take a few minutes)...'
+    Invoke-LevelBuilder
+    
     $serverRoot = Join-Path $dataRoot 'Server'
     New-Item -ItemType Directory -Path $serverRoot -Force | Out-Null
     $serverLog = Join-Path $serverRoot 'CoopServer.log'
