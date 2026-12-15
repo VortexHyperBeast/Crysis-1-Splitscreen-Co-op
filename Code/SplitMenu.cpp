@@ -360,7 +360,14 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
         if (row < 0) break;
         m_row = row;
         if (row >= Row_Start) Activate(row);
-        else Change(row, event.keyId == eKI_Mouse1 ? 1 : -1);
+        // The left third of a row is its "<" (back), the rest ">" (forward); right click goes back.
+        else
+        {
+            float rx, ry, rw, rh;
+            RowRect(row, rx, ry, rw, rh);
+            const bool back = event.keyId == eKI_Mouse2 || x < rx + rw / 3;
+            Change(row, back ? -1 : 1);
+        }
         break;
     }
     default: break;
@@ -455,7 +462,7 @@ void CSplitMenu::OnPostUpdate(float)
     if (!m_framework || !gEnv->pRenderer) return;
     if (m_open) { Draw(); return; }
     CFlashMenuObject* menu = g_pGame ? g_pGame->GetMenu() : nullptr;
-    if (OnMainMenu() && menu->IsOnScreen(CFlashMenuObject::MENUSCREEN_FRONTENDSTART))
+    if (OnMainMenu() && menu->IsOnScreen(CFlashMenuObject::MENUSCREEN_FRONTENDSTART) && !SplitScreen::MenuVideo())
     {
         DrawRect(8, 8, 250, 22, 0, 0, 0, 0.6f);
         DrawRect(8, 28, 250, 2, kAccent[0], kAccent[1], kAccent[2], 0.8f);

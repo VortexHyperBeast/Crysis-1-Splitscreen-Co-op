@@ -31,6 +31,8 @@ if(found LESS 0)
     message(FATAL_ERROR "The pinned HUDInterfaceEffects patch no longer matches.")
 endif()
 string(REPLACE "${old}" "\t\tif (!SplitScreen::Enabled()) FadeCinematicBars(g_pGameCVars->hud_panoramicHeight);" source "${source}")
+# Also the bars' fade-out at the end of a scene: in split-screen the bar movie is never shown.
+string(REPLACE "void CHUD::FadeCinematicBars(int targetVal)\n{\n" "void CHUD::FadeCinematicBars(int targetVal)\n{\n\tif (SplitScreen::Enabled())\n\t{\n\t\tm_animCinematicBar.Unload();\n\t\tm_cineState = eHCS_None;\n\t\treturn;\n\t}\n" source "${source}")
 string(REPLACE "#include \"StdAfx.h\"" "#include \"StdAfx.h\"\n#include \"SplitScreen.h\"" source "${source}")
 set(COOP_HUD_EFFECTS "${CMAKE_BINARY_DIR}/generated/HUD/HUDInterfaceEffects.cpp")
 set(previous "")

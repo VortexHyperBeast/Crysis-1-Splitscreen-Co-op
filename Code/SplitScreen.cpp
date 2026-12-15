@@ -340,3 +340,7 @@ bool SplitScreen::BackReserved()
 namespace { bool g_menuOpen = false; }
 bool SplitScreen::MenuOpen() { return g_menuOpen; }
 void SplitScreen::SetMenuOpen(bool open) { g_menuOpen = open; }
+
+namespace { bool g_menuVideo = false; }
+void SplitScreen::SetMenuVideo(bool playing) { g_menuVideo = playing; }
+bool SplitScreen::MenuVideo() { return g_menuVideo; }

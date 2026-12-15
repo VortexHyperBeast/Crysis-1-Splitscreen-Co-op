@@ -33,4 +33,7 @@ bool BackReserved();
 // The in-game SPLITSCREEN CO-OP screen is open (the Flash menu ignores the mouse).
 bool MenuOpen();
 void SetMenuOpen(bool open);
+// The front end is playing a video (intro movies): no menu hint then.
+void SetMenuVideo(bool playing);
+bool MenuVideo();
 }
