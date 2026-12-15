@@ -145,9 +145,6 @@ foreach(unit HUD/HUD HUD/HUDRadar HUD/HUDMissionObjectiveSystem HUD/HUDTextEvent
         coop_objective_replace(source
             "else if(action == rGameActions.hud_show_multiplayer_scoreboard && activationMode == eIS_Pressed)"
             "else if(CoopObjectives::Active() && action == rGameActions.hud_show_multiplayer_scoreboard)\n\t{\n\t\tif (activationMode == eIS_Pressed && (m_pModalHUD == NULL || m_pModalHUD == &m_animPDA)) ShowObjectives(!m_animObjectivesTab.GetVisible());\n\t\tfilterOut = false;\n\t}\n\telse if(action == rGameActions.hud_show_multiplayer_scoreboard && activationMode == eIS_Pressed)")
-        # Split-screen windows are wider than 16:9; the cutscene bars must span the whole width.
-        string(REPLACE "m_animCinematicBar.Load(\"Libs/UI/HUD_CineBar.gfx\", eFD_Center" "m_animCinematicBar.Load(\"Libs/UI/HUD_CineBar.gfx\", eFD_Stretch" source "${source}")
-        string(REPLACE "m_animCinematicBar.Init(\"Libs/UI/HUD_CineBar.gfx\", eFD_Center" "m_animCinematicBar.Init(\"Libs/UI/HUD_CineBar.gfx\", eFD_Stretch" source "${source}")
     endif()
     set(output "${CMAKE_BINARY_DIR}/generated/${unit}.cpp")
     get_filename_component(directory "${output}" DIRECTORY)
