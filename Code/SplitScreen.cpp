@@ -20,6 +20,7 @@ int g_player = 0;          // 1-based; 0 = split-screen off
 int g_pad = -1;            // XInput user index owned by this player
 bool g_kbm = false;        // owns keyboard and mouse
 bool g_mute = false;
+int g_subtitles = -1;     // hud_subtitles for every window, -1 = profile's
 RECT g_rect = {};
 bool g_hasRect = false;
 int g_autoStart = 0;       // server side
@@ -255,6 +256,7 @@ void SplitScreen::Init()
     if (const char* pad = Arg("split_pad")) g_pad = atoi(pad);
     g_kbm = Flag("split_kbm");
     g_mute = Flag("split_mute");
+    if (const char* subtitles = Arg("split_subtitles")) g_subtitles = atoi(subtitles);
     if (const char* rect = Arg("split_rect"))
     {
         int x = 0, y = 0, w = 0, h = 0;
@@ -286,6 +288,10 @@ void SplitScreen::Update()
         // Profiles and level starts can bring the cutscene bars back; keep them off.
         if (ICVar* bars = gEnv->pConsole->GetCVar("hud_panoramicHeight"))
             if (bars->GetIVal() != 0) bars->Set(0);
+        // Every window shows subtitles the same way, whatever its profile says.
+        if (g_subtitles >= 0)
+            if (ICVar* subtitles = gEnv->pConsole->GetCVar("hud_subtitles"))
+                if (subtitles->GetIVal() != g_subtitles) subtitles->Set(g_subtitles);
         // "+name" on the command line runs before the player exists; name the
         // player once they have spawned so the team sees Player1, Player2...
         IActor* actor = g_pGame ? g_pGame->GetIGameFramework()->GetClientActor() : nullptr;

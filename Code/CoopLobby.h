@@ -43,4 +43,6 @@ private:
     bool m_restorePage = false;
     bool m_resumeDisabled = false;
     float m_nextOpen = 0;
+    float m_loadedSince = 0;
+    float m_nextAutoReady = 0;
 };

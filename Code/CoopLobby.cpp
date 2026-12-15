@@ -49,9 +49,8 @@ void CCoopLobby::UpdateServer(CCoopRules& rules)
         channels.push_back(channel);
         CActor* actor = rules.GetActorByChannelId(channel);
         // A player who is still loading cannot be ready yet.
-        // Split-screen: everyone on this PC is ready once they have spawned.
-        const bool autoReady = SplitScreen::AutoStartPlayers() > 0;
-        const EState state = !actor ? eState_Loading : (autoReady || m_ready.count(channel)) ? eState_Ready : eState_Waiting;
+        // Split-screen windows say ready by themselves once their loading screen is gone.
+        const EState state = !actor ? eState_Loading : m_ready.count(channel) ? eState_Ready : eState_Waiting;
         allReady = allReady && state == eState_Ready;
         string row;
         // A connecting channel may have no nickname yet; the screen names the row.
@@ -138,6 +137,19 @@ void CCoopLobby::UpdateClient(CCoopRules& rules)
     }
     if (!g_pGame->GetIGameFramework()->GetClientActor()) return;
     const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    // Split-screen: nobody presses READY. A window is ready once it has drawn its
+    // level for a few seconds, so the opening scene starts in every window at once
+    // (a window still on its loading screen would join the scene late).
+    if (SplitScreen::Enabled() && !m_selfReady && !g_pGame->GetIGameFramework()->IsInLevelLoad())
+    {
+        if (m_loadedSince <= 0) m_loadedSince = now;
+        if (now - m_loadedSince >= 3 && now >= m_nextAutoReady)
+        {
+            m_nextAutoReady = now + 1;
+            CryLogAlways("[SplitScreen] Lobby: ready (loaded %.1f s)", now - m_loadedSince);
+            rules.SendLobbyReady(true);
+        }
+    }
     // The lobby stays on screen until the game starts.
     if (!menu->IsActive())
     {

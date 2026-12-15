@@ -14,7 +14,7 @@
 // See SplitMenu.h. Layout in the game's 800x600 menu coordinates.
 namespace
 {
-const float kRowX = 30, kRowY = 84, kRowW = 300, kRowH = 34, kRowStep = 42;
+const float kRowX = 30, kRowY = 80, kRowW = 300, kRowH = 34, kRowStep = 40;
 const float kMonX = 360, kMonY = 84, kMonW = 410, kMonH = 250;
 const float kTrayY = 356, kChipW = 92, kChipH = 30, kChipStep = 102;
 
@@ -223,6 +223,7 @@ void CSplitMenu::Change(int row, int direction)
     case Row_Keyboard: m_keyboardPlayer = (m_keyboardPlayer + direction + m_players + 1) % (m_players + 1); break;
     case Row_Chapter: m_chapter = (m_chapter + direction + kChapterCount) % kChapterCount; break;
     case Row_Difficulty: m_difficulty = (m_difficulty - 1 + direction + 4) % 4 + 1; break;
+    case Row_Subtitles: m_subtitles = (m_subtitles + direction + 3) % 3; break;
     case Row_Sound: m_soundPlayer1Only = !m_soundPlayer1Only; break;
     }
 }
@@ -280,8 +281,8 @@ void CSplitMenu::Start()
     for (int p = 0; p < m_players; ++p) { if (p) pads += ","; char value[8]; sprintf(value, "%d", m_padOf[p]); pads += value; }
     string command;
     command.Format("powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File \"%s\\Mods\\CrysisCoop\\SplitScreen\\Play-SplitScreen.ps1\" "
-        "-Players %d -Layout %s -Chapter %s -Difficulty %d -KeyboardPlayer %d -Pads %s -WaitForPid %lu%s",
-        root.c_str(), m_players, kLayoutIds[m_layout], kChapterIds[m_chapter], m_difficulty, m_keyboardPlayer, pads.c_str(),
+        "-Players %d -Layout %s -Chapter %s -Difficulty %d -KeyboardPlayer %d -Pads %s -Subtitles %d -WaitForPid %lu%s",
+        root.c_str(), m_players, kLayoutIds[m_layout], kChapterIds[m_chapter], m_difficulty, m_keyboardPlayer, pads.c_str(), m_subtitles,
         GetCurrentProcessId(), m_soundPlayer1Only ? " -SoundPlayer1Only" : "");
     CryLogAlways("[SplitScreen] Menu START: %s", command.c_str());
     STARTUPINFOA startup = {sizeof(startup)};
@@ -316,6 +317,7 @@ void CSplitMenu::Load()
         else if (!strcmp(key, "chapter")) m_chapter = clamp_tpl(value, 0, kChapterCount - 1);
         else if (!strcmp(key, "difficulty")) m_difficulty = clamp_tpl(value, 1, 4);
         else if (!strcmp(key, "sound1")) m_soundPlayer1Only = value != 0;
+        else if (!strcmp(key, "subtitles")) m_subtitles = clamp_tpl(value, 0, 2);
         else if (!strncmp(key, "pad", 3) && key[3] >= '1' && key[3] <= '4') m_padOf[key[3] - '1'] = clamp_tpl(value, -1, 3);
     }
     fclose(file);
@@ -326,8 +328,8 @@ void CSplitMenu::Save() const
 {
     FILE* file = fopen(SettingsPath().c_str(), "w");
     if (!file) return;
-    fprintf(file, "players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\n",
-        m_players, m_layout, m_keyboardPlayer, m_chapter, m_difficulty, m_soundPlayer1Only ? 1 : 0);
+    fprintf(file, "players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\nsubtitles %d\n",
+        m_players, m_layout, m_keyboardPlayer, m_chapter, m_difficulty, m_soundPlayer1Only ? 1 : 0, m_subtitles);
     for (int p = 0; p < MaxPlayers; ++p) fprintf(file, "pad%d %d\n", p + 1, m_padOf[p]);
     fclose(file);
 }
@@ -478,7 +480,7 @@ void CSplitMenu::Draw()
     DrawLabel(400, 14, "SPLITSCREEN CO-OP", 26, kAccent[0], kAccent[1], kAccent[2], 1, true);
 
     // Options.
-    const char* labels[] = {"PLAYERS", "SCREEN", "KEYBOARD & MOUSE", "CHAPTER", "DIFFICULTY", "SOUND"};
+    const char* labels[] = {"PLAYERS", "SCREEN", "KEYBOARD & MOUSE", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND"};
     for (int row = 0; row < Row_Start; ++row)
     {
         float x, y, w, h;
@@ -495,6 +497,7 @@ void CSplitMenu::Draw()
         case Row_Keyboard: if (m_keyboardPlayer) value.Format("PLAYER %d", m_keyboardPlayer); else value = "NOBODY (PADS ONLY)"; break;
         case Row_Chapter: value.Format("%d  %s", m_chapter + 1, kChapters[m_chapter]); break;
         case Row_Difficulty: value = kDifficulties[m_difficulty]; break;
+        case Row_Subtitles: value = m_subtitles == 0 ? "OFF" : m_subtitles == 1 ? "ON" : "CUTSCENES ONLY"; break;
         case Row_Sound: value = m_soundPlayer1Only ? "PLAYER 1 ONLY" : "ALL PLAYERS"; break;
         }
         DrawLabel(x + 12, y + 15, (string("<  ") + value + "  >").c_str(), 15, 1, 1, 1, 1);
