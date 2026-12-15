@@ -5,6 +5,7 @@
 #include "CoopMode.h"
 #include "CoopRules.h"
 #include "Actor.h"
+#include "SplitScreen.h"
 #include "Menus/FlashMenuObject.h"
 #include "Menus/FlashMenuScreen.h"
 
@@ -48,7 +49,9 @@ void CCoopLobby::UpdateServer(CCoopRules& rules)
         channels.push_back(channel);
         CActor* actor = rules.GetActorByChannelId(channel);
         // A player who is still loading cannot be ready yet.
-        const EState state = !actor ? eState_Loading : m_ready.count(channel) ? eState_Ready : eState_Waiting;
+        // Split-screen: everyone on this PC is ready once they have spawned.
+        const bool autoReady = SplitScreen::AutoStartPlayers() > 0;
+        const EState state = !actor ? eState_Loading : (autoReady || m_ready.count(channel)) ? eState_Ready : eState_Waiting;
         allReady = allReady && state == eState_Ready;
         string row;
         // A connecting channel may have no nickname yet; the screen names the row.
@@ -60,7 +63,7 @@ void CCoopLobby::UpdateServer(CCoopRules& rules)
     for (auto it = m_ready.begin(); it != m_ready.end(); )
         if (std::find(channels.begin(), channels.end(), *it) == channels.end()) it = m_ready.erase(it); else ++it;
     // The opening is played by one to four players.
-    if (allReady && !channels.empty())
+    if (allReady && !channels.empty() && int(channels.size()) >= SplitScreen::AutoStartPlayers())
     {
         m_done = true;
         g_started = true;

@@ -1,0 +1,27 @@
+#pragma once
+
+// Local split-screen: each player runs one client window of the co-op mod on
+// the same PC. The launcher (Mod/SplitScreen/Play-SplitScreen.ps1) starts the
+// headless server and one client per player, and tells each client on its
+// command line which screen region and which input devices are its own:
+//
+//   -split_player <n>        1-based player number (turns split-screen on)
+//   -split_rect <x,y,w,h>    borderless window region in desktop pixels
+//   -split_pad <n>           XInput pad 0-3 this player owns, or -1 for none
+//   -split_kbm               this player also owns the keyboard and mouse
+//   -split_mute              silence this window (audio from other players only)
+//
+// The server takes -split_players <n>: the lobby starts by itself once that
+// many players have joined, so nobody has to press READY.
+namespace SplitScreen
+{
+// Called from CreateGame, before the game initializes: installs the input
+// and focus hooks.
+void Init();
+// Called every frame: keeps the window borderless in its region.
+void Update();
+bool Enabled();
+int Player();
+// Server: players the lobby waits for before it starts by itself, or 0.
+int AutoStartPlayers();
+}

@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "SplitScreen.h"
 #include "EffectsProbe.h"
 #include "TerrainSprites.h"
 #include "CoopMaster.h"
@@ -227,6 +228,7 @@ int CCoopGame::Update(bool haveFocus, unsigned int updateFlags)
     ApplyVehicleRules();
     m_intro.UpdateFlightPath();
     m_intro.UpdateCamera();
+    SplitScreen::Update();
     const int keepRunning = CGame::Update(haveFocus, updateFlags);
     if (keepRunning && m_performanceProbe) UpdatePerformance();
     if (keepRunning) m_intro.UpdateCamera();

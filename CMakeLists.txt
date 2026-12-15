@@ -99,6 +99,7 @@ target_sources(CrysisCoop PRIVATE Code/CoopSceneSounds.cpp Code/EffectsProbe.cpp
 target_sources(CrysisCoop PRIVATE Code/CoopObjectives.cpp Code/CoopRadar.cpp Code/CoopRevive.cpp)
 target_sources(CrysisCoop PRIVATE Code/CoopNavigation.cpp Code/CoopSpawnTemplates.cpp)
 target_sources(CrysisCoop PRIVATE Code/NavigationProbe.cpp Code/CoopVTOL.cpp)
+target_sources(CrysisCoop PRIVATE Code/SplitScreen.cpp)
 # Menu text is Turkish UTF-8, which is what Flash expects.
 set_source_files_properties(Code/CoopMenu.cpp Code/CoopText.cpp Code/CoopLobby.cpp PROPERTIES COMPILE_OPTIONS /utf-8)
 target_link_libraries(CrysisCoop PRIVATE ws2_32 winhttp bcrypt)
@@ -119,6 +120,12 @@ configure_file(Mod/Game/Scripts/Entities/Triggers/AreaTrigger.lua "${mod_package
 configure_file(Mod/Game/Scripts/AI/Behaviors/Personalities/FollowerNPC/FollowerNPCIdle.lua "${mod_package}/Game/Scripts/AI/Behaviors/Personalities/FollowerNPC/FollowerNPCIdle.lua" COPYONLY)
 configure_file("${crysis_sdk_SOURCE_DIR}/LICENSE.txt" "${mod_package}/LICENSE-CryENGINE2-SDK.txt" COPYONLY)
 configure_file(LICENSE "${mod_package}/LICENSE.txt" COPYONLY)
+
+# Split-screen launcher and debug symbols (the test builds ship the PDB).
+configure_file(Mod/SplitScreen/Play-SplitScreen.ps1 "${mod_package}/SplitScreen/Play-SplitScreen.ps1" COPYONLY)
+target_compile_options(CrysisCoop PRIVATE /Zi /FS)
+target_link_options(CrysisCoop PRIVATE /DEBUG /OPT:REF /OPT:ICF)
+set_target_properties(CrysisCoop PROPERTIES PDB_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/symbols")
 configure_file(THIRD_PARTY.md "${mod_package}/THIRD_PARTY.md" COPYONLY)
 
 # The levels are built on the player's computer from their own Island files;

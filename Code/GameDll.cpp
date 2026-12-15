@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "CoopGame.h"
 #include "BuildInfo.h"
+#include "SplitScreen.h"
 
 #include <CryLibrary.h>
 #include <platform_impl.h>
@@ -223,6 +224,7 @@ extern "C" GAME_API IGame* CreateGame(IGameFramework* framework)
     KeepRunningInBackground();
     MuteSoundInBackground();
     FixCryPhysics();
+    SplitScreen::Init();
     alignas(CCoopGame) static unsigned char gameStorage[sizeof(CCoopGame)];
     return new (gameStorage) CCoopGame();
 }

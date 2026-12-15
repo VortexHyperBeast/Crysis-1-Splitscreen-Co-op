@@ -1,0 +1,281 @@
+#include "StdAfx.h"
+#include "SplitScreen.h"
+
+#include <ICmdLine.h>
+#include <IInput.h>
+#include <ISound.h>
+#include <windows.h>
+#include <cstdio>
+#include <cstring>
+
+// See SplitScreen.h. Every client is a whole game of its own; this file only
+// makes it behave like one view of a split screen: its window covers its
+// region without a frame, it reads only its own pad, and it keeps running and
+// reading that pad while another player's window has the keyboard focus.
+namespace
+{
+int g_player = 0;          // 1-based; 0 = split-screen off
+int g_pad = -1;            // XInput user index owned by this player
+bool g_kbm = false;        // owns keyboard and mouse
+bool g_mute = false;
+RECT g_rect = {};
+bool g_hasRect = false;
+int g_autoStart = 0;       // server side
+
+HWND g_window = nullptr;
+WNDPROC g_previousProc = nullptr;
+bool g_devicesApplied = false;
+bool g_foregroundDone = false;
+float g_nextWindowCheck = 0;
+
+const char* Arg(const char* name)
+{
+    const ICmdLineArg* arg = gEnv->pSystem->GetICmdLine()->FindArg(eCLAT_Pre, name);
+    return arg ? arg->GetValue() : nullptr;
+}
+
+bool Flag(const char* name)
+{
+    const ICmdLineArg* arg = gEnv->pSystem->GetICmdLine()->FindArg(eCLAT_Pre, name);
+    if (!arg) return false;
+    const char* value = arg->GetValue();
+    return !value || !*value || *value == '-' || atoi(value) != 0;
+}
+
+// ---------------------------------------------------------------------------
+// Import table patching. CryInput.dll imports XInput by ordinal (1.2.1:
+// 2 = XInputGetState, 3 = XInputSetState, 4 = XInputGetCapabilities);
+// other modules import USER32 functions by name.
+bool PatchImport(HMODULE module, const char* dll, const char* name, WORD ordinal, void* replacement, void** original)
+{
+    if (!module) return false;
+    auto* base = reinterpret_cast<unsigned char*>(module);
+    auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
+    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+    const IMAGE_DATA_DIRECTORY& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir.VirtualAddress) return false;
+    bool patched = false;
+    for (auto* desc = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress); desc->Name; ++desc)
+    {
+        if (_stricmp(reinterpret_cast<const char*>(base + desc->Name), dll) != 0) continue;
+        if (!desc->OriginalFirstThunk || !desc->FirstThunk) continue;
+        auto* lookup = reinterpret_cast<IMAGE_THUNK_DATA*>(base + desc->OriginalFirstThunk);
+        auto* address = reinterpret_cast<IMAGE_THUNK_DATA*>(base + desc->FirstThunk);
+        for (; lookup->u1.AddressOfData; ++lookup, ++address)
+        {
+            bool match = false;
+            if (IMAGE_SNAP_BY_ORDINAL(lookup->u1.Ordinal))
+                match = ordinal && IMAGE_ORDINAL(lookup->u1.Ordinal) == ordinal;
+            else if (name)
+                match = std::strcmp(reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + lookup->u1.AddressOfData)->Name, name) == 0;
+            if (!match) continue;
+            void* current = reinterpret_cast<void*>(address->u1.Function);
+            if (current == replacement) { patched = true; continue; }
+            if (original && !*original) *original = current;
+            DWORD protection = 0;
+            if (!VirtualProtect(&address->u1.Function, sizeof(address->u1.Function), PAGE_READWRITE, &protection)) continue;
+            address->u1.Function = reinterpret_cast<ULONG_PTR>(replacement);
+            VirtualProtect(&address->u1.Function, sizeof(address->u1.Function), protection, &protection);
+            patched = true;
+        }
+    }
+    return patched;
+}
+
+// ---------------------------------------------------------------------------
+// Pads: the game sees this player's pad as pad 0 and no other pad.
+using XInputGetStateFn = DWORD(WINAPI*)(DWORD, void*);
+using XInputSetStateFn = DWORD(WINAPI*)(DWORD, void*);
+using XInputGetCapabilitiesFn = DWORD(WINAPI*)(DWORD, DWORD, void*);
+XInputGetStateFn g_getState = nullptr;
+XInputSetStateFn g_setState = nullptr;
+XInputGetCapabilitiesFn g_getCapabilities = nullptr;
+
+DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
+{
+    if (user != 0 || g_pad < 0 || !g_getState) return ERROR_DEVICE_NOT_CONNECTED;
+    return g_getState(DWORD(g_pad), state);
+}
+
+DWORD WINAPI SplitXInputSetState(DWORD user, void* vibration)
+{
+    if (user != 0 || g_pad < 0 || !g_setState) return ERROR_DEVICE_NOT_CONNECTED;
+    return g_setState(DWORD(g_pad), vibration);
+}
+
+DWORD WINAPI SplitXInputGetCapabilities(DWORD user, DWORD flags, void* capabilities)
+{
+    if (user != 0 || g_pad < 0 || !g_getCapabilities) return ERROR_DEVICE_NOT_CONNECTED;
+    return g_getCapabilities(DWORD(g_pad), flags, capabilities);
+}
+
+void HookPads()
+{
+    const char* modules[] = {"CryInput.dll", "CryAction.dll", "CrySystem.dll"};
+    const char* xinputs[] = {"XINPUT1_3.dll", "XINPUT1_4.dll", "XINPUT9_1_0.dll"};
+    int hooked = 0;
+    for (const char* moduleName : modules)
+    {
+        HMODULE module = GetModuleHandleA(moduleName);
+        for (const char* xinput : xinputs)
+        {
+            hooked += PatchImport(module, xinput, "XInputGetState", 2, reinterpret_cast<void*>(&SplitXInputGetState), reinterpret_cast<void**>(&g_getState)) ? 1 : 0;
+            PatchImport(module, xinput, "XInputSetState", 3, reinterpret_cast<void*>(&SplitXInputSetState), reinterpret_cast<void**>(&g_setState));
+            PatchImport(module, xinput, "XInputGetCapabilities", 4, reinterpret_cast<void*>(&SplitXInputGetCapabilities), reinterpret_cast<void**>(&g_getCapabilities));
+        }
+    }
+    CryLogAlways("[SplitScreen] Pad hook %s: player %d reads pad %d", hooked ? "installed" : "NOT FOUND", g_player, g_pad);
+}
+
+// ---------------------------------------------------------------------------
+// Focus: only one window can have the keyboard focus. A player without the
+// keyboard is told their window is always the active one, so the engine keeps
+// polling their pad, and their window never takes the focus or the cursor.
+using HwndFn = HWND(WINAPI*)();
+HwndFn g_getForeground = nullptr, g_getActive = nullptr, g_getFocus = nullptr;
+using ClipCursorFn = BOOL(WINAPI*)(const RECT*);
+using SetCursorPosFn = BOOL(WINAPI*)(int, int);
+ClipCursorFn g_clipCursor = nullptr;
+SetCursorPosFn g_setCursorPos = nullptr;
+
+HWND WINAPI SplitGetForegroundWindow() { return g_window ? g_window : g_getForeground(); }
+HWND WINAPI SplitGetActiveWindow() { return g_window ? g_window : g_getActive(); }
+HWND WINAPI SplitGetFocus() { return g_window ? g_window : g_getFocus(); }
+BOOL WINAPI SplitClipCursor(const RECT*) { return TRUE; }
+BOOL WINAPI SplitSetCursorPos(int, int) { return TRUE; }
+
+void HookFocus()
+{
+    g_getForeground = &GetForegroundWindow;
+    g_getActive = &GetActiveWindow;
+    g_getFocus = &GetFocus;
+    g_clipCursor = &ClipCursor;
+    g_setCursorPos = &SetCursorPos;
+    const char* modules[] = {nullptr, "CrySystem.dll", "CryAction.dll", "CryInput.dll", "CryRenderD3D10.dll", "CryRenderD3D9.dll", "CrySoundSystem.dll", "Cry3DEngine.dll"};
+    int hooked = 0;
+    for (const char* moduleName : modules)
+    {
+        HMODULE module = moduleName ? GetModuleHandleA(moduleName) : GetModuleHandleA(nullptr);
+        hooked += PatchImport(module, "USER32.dll", "GetForegroundWindow", 0, reinterpret_cast<void*>(&SplitGetForegroundWindow), nullptr) ? 1 : 0;
+        hooked += PatchImport(module, "USER32.dll", "GetActiveWindow", 0, reinterpret_cast<void*>(&SplitGetActiveWindow), nullptr) ? 1 : 0;
+        hooked += PatchImport(module, "USER32.dll", "GetFocus", 0, reinterpret_cast<void*>(&SplitGetFocus), nullptr) ? 1 : 0;
+        PatchImport(module, "USER32.dll", "ClipCursor", 0, reinterpret_cast<void*>(&SplitClipCursor), nullptr);
+        PatchImport(module, "USER32.dll", "SetCursorPos", 0, reinterpret_cast<void*>(&SplitSetCursorPos), nullptr);
+    }
+    CryLogAlways("[SplitScreen] Focus hook: %d imports", hooked);
+}
+
+LRESULT CALLBACK SplitWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+{
+    switch (message)
+    {
+    case WM_ACTIVATE:
+        if (LOWORD(wparam) == WA_INACTIVE) return 0;
+        break;
+    case WM_ACTIVATEAPP:
+        if (!wparam) return 0;
+        break;
+    case WM_KILLFOCUS:
+        return 0;
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
+    }
+    return CallWindowProc(g_previousProc, window, message, wparam, lparam);
+}
+
+void SubclassWindow()
+{
+    if (g_kbm || g_previousProc || !g_window) return;
+    g_previousProc = reinterpret_cast<WNDPROC>(SetWindowLongPtr(g_window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&SplitWindowProc)));
+    // This window may have lost the focus to a later player's window before
+    // the hook was in place; tell the engine it is active again.
+    CallWindowProc(g_previousProc, g_window, WM_ACTIVATEAPP, TRUE, 0);
+    CallWindowProc(g_previousProc, g_window, WM_ACTIVATE, WA_ACTIVE, 0);
+    CallWindowProc(g_previousProc, g_window, WM_SETFOCUS, 0, 0);
+    CryLogAlways("[SplitScreen] Window kept active without keyboard focus");
+}
+
+void ApplyDevices()
+{
+    if (g_devicesApplied || !gEnv->pInput) return;
+    g_devicesApplied = true;
+    if (!g_kbm)
+    {
+        gEnv->pInput->EnableDevice(eDI_Keyboard, false);
+        gEnv->pInput->EnableDevice(eDI_Mouse, false);
+    }
+    if (g_pad < 0) gEnv->pInput->EnableDevice(eDI_XI, false);
+    if (g_mute && gEnv->pSoundSystem) gEnv->pSoundSystem->Mute(true);
+    CryLogAlways("[SplitScreen] Devices: keyboard+mouse=%d pad=%d mute=%d", g_kbm ? 1 : 0, g_pad, g_mute ? 1 : 0);
+}
+
+void ApplyWindow()
+{
+    if (!g_hasRect || !g_window) return;
+    const LONG_PTR style = GetWindowLongPtr(g_window, GWL_STYLE);
+    const LONG_PTR wanted = (style & ~(WS_OVERLAPPEDWINDOW | WS_DLGFRAME | WS_BORDER)) | WS_POPUP | WS_VISIBLE;
+    LONG_PTR exStyle = GetWindowLongPtr(g_window, GWL_EXSTYLE);
+    LONG_PTR wantedEx = exStyle & ~(WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_DLGMODALFRAME);
+    if (!g_kbm) wantedEx |= WS_EX_NOACTIVATE;
+    RECT current = {};
+    GetWindowRect(g_window, &current);
+    const bool moved = current.left != g_rect.left || current.top != g_rect.top || current.right != g_rect.right || current.bottom != g_rect.bottom;
+    if (style == wanted && exStyle == wantedEx && !moved) return;
+    SetWindowLongPtr(g_window, GWL_STYLE, wanted);
+    SetWindowLongPtr(g_window, GWL_EXSTYLE, wantedEx);
+    SetWindowPos(g_window, nullptr, g_rect.left, g_rect.top, g_rect.right - g_rect.left, g_rect.bottom - g_rect.top,
+        SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    CryLogAlways("[SplitScreen] Window placed at %ld,%ld %ldx%ld", g_rect.left, g_rect.top, g_rect.right - g_rect.left, g_rect.bottom - g_rect.top);
+}
+}
+
+void SplitScreen::Init()
+{
+    if (const char* players = Arg("split_players")) g_autoStart = atoi(players);
+    if (gEnv->pSystem->IsDedicated()) return;
+    const char* player = Arg("split_player");
+    if (!player || atoi(player) <= 0) return;
+    g_player = atoi(player);
+    if (const char* pad = Arg("split_pad")) g_pad = atoi(pad);
+    g_kbm = Flag("split_kbm");
+    g_mute = Flag("split_mute");
+    if (const char* rect = Arg("split_rect"))
+    {
+        int x = 0, y = 0, w = 0, h = 0;
+        if (sscanf(rect, "%d,%d,%d,%d", &x, &y, &w, &h) == 4 && w > 0 && h > 0)
+        {
+            g_rect = {x, y, x + w, y + h};
+            g_hasRect = true;
+        }
+    }
+    CryLogAlways("[SplitScreen] Player %d: pad=%d keyboard+mouse=%d rect=%s", g_player, g_pad, g_kbm ? 1 : 0, g_hasRect ? "yes" : "no");
+    HookPads();
+    if (!g_kbm) HookFocus();
+}
+
+void SplitScreen::Update()
+{
+    if (!g_player) return;
+    if (!g_window && gEnv->pRenderer)
+    {
+        g_window = static_cast<HWND>(gEnv->pRenderer->GetHWND());
+        if (g_window) SubclassWindow();
+    }
+    ApplyDevices();
+    const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    if (now >= g_nextWindowCheck)
+    {
+        g_nextWindowCheck = now + 0.5f;
+        ApplyWindow();
+        if (g_kbm && g_window && !g_foregroundDone)
+        {
+            g_foregroundDone = true;
+            SetForegroundWindow(g_window);
+        }
+    }
+}
+
+bool SplitScreen::Enabled() { return g_player > 0; }
+int SplitScreen::Player() { return g_player; }
+int SplitScreen::AutoStartPlayers() { return g_autoStart; }

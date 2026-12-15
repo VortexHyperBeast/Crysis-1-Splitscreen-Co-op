@@ -1,0 +1,86 @@
+name: Split-screen build
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and publish test build
+    runs-on: windows-latest
+    env:
+      SPLIT_VERSION: 0.1.0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned c1-mod-sdk
+        shell: pwsh
+        run: |
+          $sdkDir = "research/repos/c1-mod-sdk"
+          New-Item -ItemType Directory -Path $sdkDir -Force | Out-Null
+          git -C $sdkDir init
+          git -C $sdkDir remote add origin https://github.com/ccomrade/c1-mod-sdk.git
+          git -C $sdkDir fetch --depth 1 origin af3cb7a01f651b12a70d1917f295000977109f11
+          git -C $sdkDir checkout --detach FETCH_HEAD
+
+      - name: Build (x64 Release)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsInstall = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module (Join-Path $vsInstall 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vsInstall -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          $cmake = Join-Path $vsInstall 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
+          $ninja = Join-Path $vsInstall 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe'
+          $sdkPath = (Resolve-Path 'research\repos\c1-mod-sdk').Path
+          & $cmake -S . -B build/x64-Release -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_MAKE_PROGRAM=$ninja" "-DFETCHCONTENT_SOURCE_DIR_CRYSIS_SDK=$sdkPath"
+          if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
+          & $cmake --build build/x64-Release --parallel 4
+          if ($LASTEXITCODE -ne 0) { throw 'CMake build failed.' }
+
+      - name: Package
+        id: package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $build = 'build/x64-Release'
+          $stage = "$build/dist/stage"
+          New-Item -ItemType Directory -Path "$stage/Mods" -Force | Out-Null
+          Copy-Item -Recurse "$build/package/CrysisCoop" "$stage/Mods/CrysisCoop"
+          Copy-Item "$build/symbols/CrysisCoop.pdb" "$stage/Mods/CrysisCoop/Bin64/"
+          Copy-Item 'Mod/SplitScreen/PlaySplitScreen.cmd' $stage
+          Copy-Item 'Mod/SplitScreen/README-SplitScreen.txt' $stage
+          foreach ($f in 'Bin64/CrysisCoop.dll','Bin64/CrysisCoop.pdb','Bin64/CrysisCoopLevels.exe','SplitScreen/Play-SplitScreen.ps1','LICENSE-CryENGINE2-SDK.txt') {
+            if (-not (Test-Path "$stage/Mods/CrysisCoop/$f")) { throw "Missing $f" }
+          }
+          if (Get-ChildItem -Recurse $stage -Include *.pak,*.gfx,*.swf) { throw 'Game files must not be packaged.' }
+          $short = "${{ github.sha }}".Substring(0, 7)
+          $name = "CrysisSplitScreen-$env:SPLIT_VERSION-test${{ github.run_number }}"
+          Compress-Archive -Path "$stage/*" -DestinationPath "$build/dist/$name.zip"
+          "name=$name" >> $env:GITHUB_OUTPUT
+          "short=$short" >> $env:GITHUB_OUTPUT
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: build/x64-Release/dist/*.zip
+
+      - name: Publish test pre-release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $name = '${{ steps.package.outputs.name }}'
+          $notes = "Test build from ${{ github.ref_name }} @ ${{ steps.package.outputs.short }}. Extract into the Crysis folder (the one with Bin64) and run PlaySplitScreen.cmd. See README-SplitScreen.txt."
+          gh release create $name "build/x64-Release/dist/$name.zip" --prerelease --target ${{ github.sha }} --title $name --notes $notes

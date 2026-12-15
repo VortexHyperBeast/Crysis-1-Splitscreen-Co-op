@@ -1,0 +1,177 @@
+# Crysis split-screen co-op launcher (prototype).
+# Starts the co-op server in the background, then one borderless game window
+# per player in its own part of the screen, each tied to its own pad (and one
+# of them to the keyboard and mouse). All windows join the server and the
+# chapter starts by itself once everybody has loaded.
+#
+# Based on scripts/play.ps1 of CrysisCoop (MIT, Mucahit Yurtlu and CrysisCoop
+# contributors).
+param(
+    [ValidateRange(1, 4)][int]$Players = 2,
+    # Horizontal = stacked top/bottom, Vertical = side by side, Monitors = one per monitor.
+    [ValidateSet('Horizontal', 'Vertical', 'Monitors')][string]$Layout = 'Horizontal',
+    [string]$Chapter = 'Contact',
+    [ValidateRange(1, 4)][int]$Difficulty = 2,
+    # Player who also gets the keyboard and mouse (0 = nobody).
+    [ValidateRange(0, 4)][int]$KeyboardPlayer = 1,
+    # Pad for each player, in order (XInput index 0-3, -1 = none). Default: player N gets pad N-1.
+    [int[]]$Pads,
+    # Monitor index for Horizontal/Vertical layouts (0 = primary).
+    [int]$Monitor = 0,
+    # Play audio only in player 1's window.
+    [switch]$SoundPlayer1Only,
+    [ValidateRange(1024, 65533)][int]$Port = 64087,
+    [string]$ExtraArgs = ''
+)
+$ErrorActionPreference = 'Stop'
+$gameRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+$bin = Join-Path $gameRoot 'Bin64'
+$dataRoot = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Crysis SplitScreen'
+$log = Join-Path $dataRoot 'Launcher.log'
+New-Item -ItemType Directory -Path $dataRoot -Force | Out-Null
+function Say([string]$Text, [string]$Color = 'Gray') { Write-Host $Text -ForegroundColor $Color; Add-Content -LiteralPath $log -Value ("{0:HH:mm:ss} {1}" -f (Get-Date), $Text) }
+
+$chapters = @(
+    @('Contact', 'CoopIntro', '-coop_island -coop_intro'), @('Recovery', 'CoopVillage', '-coop_village'),
+    @('Relic', 'CoopRescue', '-coop_rescue'), @('Assault', 'CoopHarbor', '-coop_harbor'),
+    @('Onslaught', 'CoopTank', '-coop_tank'), @('Awakening', 'CoopMine', '-coop_mine'),
+    @('Core', 'CoopCore', '-coop_core'), @('Paradise', 'CoopIce', '-coop_ice'),
+    @('Exodus', 'CoopSphere', '-coop_sphere'), @('Ascension', 'CoopAscension', '-coop_ascension'),
+    @('Reckoning', 'CoopFleet', '-coop_fleet'))
+
+# c1-launcher (ccomrade, https://github.com/ccomrade/c1-launcher) runs several
+# copies of the game and provides the headless server. It is downloaded from
+# its official release page, never shipped with this mod.
+function Install-C1Launcher {
+    $client = Join-Path $bin 'CrysisSplitScreen.exe'
+    $server = Join-Path $bin 'CrysisHeadlessServer.exe'
+    if ((Test-Path -LiteralPath $client) -and (Test-Path -LiteralPath $server)) { return }
+    Say 'Downloading c1-launcher v8 (ccomrade) from GitHub...' 'Cyan'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/ccomrade/c1-launcher/releases/tags/v8' -Headers @{ 'User-Agent' = 'crysis-splitscreen' }
+    $asset = $release.assets | Where-Object { $_.name -match '\.zip$' } | Select-Object -First 1
+    if (-not $asset) { throw 'c1-launcher v8 download not found.' }
+    $temp = Join-Path $env:TEMP ('c1-launcher-' + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path $temp | Out-Null
+    try {
+        $zip = Join-Path $temp $asset.name
+        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
+        Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $temp 'x')
+        $files = Get-ChildItem -LiteralPath (Join-Path $temp 'x') -Recurse -File
+        $pick = { param($name) $files | Where-Object { $_.Name -eq $name -and $_.FullName -match '64' } | Select-Object -First 1 }
+        $c1Client = & $pick 'Crysis.exe'
+        $c1Server = & $pick 'CrysisHeadlessServer.exe'
+        if (-not $c1Client -or -not $c1Server) { throw "c1-launcher archive layout not recognised: $($files.FullName -join ', ')" }
+        # The Steam Crysis.exe stays untouched; ours runs under its own name.
+        Copy-Item -LiteralPath $c1Client.FullName -Destination $client -Force
+        Copy-Item -LiteralPath $c1Server.FullName -Destination $server -Force
+        Say 'c1-launcher installed as Bin64\CrysisSplitScreen.exe and Bin64\CrysisHeadlessServer.exe.' 'Green'
+    } finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+# Real pixels, not Windows display scaling: this script and the game windows.
+Add-Type -Namespace Split -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+[void][Split.Dpi]::SetProcessDPIAware()
+function Set-HighDpiAware([string]$Exe) {
+    $key = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
+    if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
+    Set-ItemProperty -Path $key -Name $Exe -Value '~ HIGHDPIAWARE'
+}
+
+function Get-Regions {
+    Add-Type -AssemblyName System.Windows.Forms
+    $screens = [System.Windows.Forms.Screen]::AllScreens
+    $regions = @()
+    if ($Layout -eq 'Monitors') {
+        if ($screens.Count -lt $Players) { throw "Layout Monitors needs $Players monitors; found $($screens.Count)." }
+        $ordered = @($screens | Sort-Object { -not $_.Primary }, { $_.Bounds.X })
+        for ($i = 0; $i -lt $Players; ++$i) { $b = $ordered[$i].Bounds; $regions += , @($b.X, $b.Y, $b.Width, $b.Height) }
+        return $regions
+    }
+    $screen = if ($Monitor -gt 0 -and $Monitor -lt $screens.Count) { $screens[$Monitor] } else { [System.Windows.Forms.Screen]::PrimaryScreen }
+    $b = $screen.Bounds
+    if ($Players -eq 1) { return , @(, @($b.X, $b.Y, $b.Width, $b.Height)) }
+    if ($Players -eq 2) {
+        if ($Layout -eq 'Vertical') { $w = [int]($b.Width / 2); return @(@($b.X, $b.Y, $w, $b.Height), @(($b.X + $w), $b.Y, ($b.Width - $w), $b.Height)) }
+        $h = [int]($b.Height / 2); return @(@($b.X, $b.Y, $b.Width, $h), @($b.X, ($b.Y + $h), $b.Width, ($b.Height - $h)))
+    }
+    $w = [int]($b.Width / 2); $h = [int]($b.Height / 2)
+    $quarters = @(@($b.X, $b.Y, $w, $h), @(($b.X + $w), $b.Y, ($b.Width - $w), $h), @($b.X, ($b.Y + $h), $w, ($b.Height - $h)), @(($b.X + $w), ($b.Y + $h), ($b.Width - $w), ($b.Height - $h)))
+    if ($Players -eq 3) { return @(@($b.X, $b.Y, $b.Width, $h), $quarters[2], $quarters[3]) }
+    return $quarters
+}
+
+$server = $null
+try {
+    Say "Crysis split-screen co-op: $Players players, layout $Layout, chapter $Chapter" 'Cyan'
+    if (Get-Process -Name CrysisSplitScreen, CrysisHeadlessServer -ErrorAction SilentlyContinue) { throw 'A split-screen game is already running. Close it first.' }
+    if (Get-NetUDPEndpoint -LocalPort $Port -ErrorAction SilentlyContinue) { throw "UDP port $Port is in use." }
+    $start = $chapters | Where-Object { $_[0] -eq $Chapter -or $_[1] -eq $Chapter } | Select-Object -First 1
+    if (-not $start) { $n = 0; if ([int]::TryParse($Chapter, [ref]$n) -and $n -ge 1 -and $n -le $chapters.Count) { $start = $chapters[$n - 1] } }
+    if (-not $start) { throw "Unknown chapter '$Chapter'. Use 1-11 or a name like Contact." }
+    $lobby = [array]::IndexOf($chapters, $start)
+    if (-not $Pads) { $Pads = 0..($Players - 1) }
+    $regions = @(Get-Regions)
+
+    Install-C1Launcher
+    Set-HighDpiAware (Join-Path $bin 'CrysisSplitScreen.exe')
+    Say 'Checking the co-op levels (first start builds them from your game files)...'
+    & (Join-Path $gameRoot 'Mods\CrysisCoop\Bin64\CrysisCoopLevels.exe') --game $gameRoot
+    if ($LASTEXITCODE -ne 0) { throw "Level builder failed (code $LASTEXITCODE)." }
+
+    $serverRoot = Join-Path $dataRoot 'Server'
+    New-Item -ItemType Directory -Path $serverRoot -Force | Out-Null
+    $serverLog = Join-Path $serverRoot 'CoopServer.log'
+    Remove-Item -LiteralPath $serverLog -ErrorAction SilentlyContinue
+    $serverArgs = @('-root', ('"' + $serverRoot + '"'), '-mod', 'CrysisCoop', '-coop_ai', '-coop_quietlog') + ($start[2] -split ' ') +
+        @('-coop_lobby', "$lobby", '-coop_difficulty', "$Difficulty", '-split_players', "$Players", '-userpath', ('"' + $serverRoot + '"'), '-logfile', 'CoopServer.log',
+        '+con_restricted', '0', '+g_startFirstTime', '0', '+sv_port', "$Port", '+sv_lanonly', '1', '+sv_cheatprotection', '0',
+        '+sv_gamerules', 'InstantAction', '+sv_maxplayers', '4', '+g_timelimit', '0', '+coop_upnp', '0', '+coop_nat', '0',
+        '+map', ('"' + $start[1] + ' x"'))
+    Say "Starting the server: $($start[0]) ($($start[1]))..." 'Cyan'
+    $server = Start-Process -FilePath (Join-Path $bin 'CrysisHeadlessServer.exe') -ArgumentList $serverArgs -WorkingDirectory $gameRoot -WindowStyle Hidden -PassThru
+    $deadline = [DateTime]::UtcNow.AddSeconds(240)
+    $ready = $false
+    while (-not $ready) {
+        if ($server.HasExited) { throw "The server closed. Log: $serverLog" }
+        if ([DateTime]::UtcNow -gt $deadline) { throw "The server was not ready in 4 minutes. Log: $serverLog" }
+        Start-Sleep -Seconds 2
+        if (Test-Path -LiteralPath $serverLog) {
+            $stream = [IO.File]::Open($serverLog, 'Open', 'Read', 'ReadWrite')
+            try { $ready = (New-Object IO.StreamReader $stream).ReadToEnd().Contains('AI level ready role=0 server=1') } finally { $stream.Dispose() }
+        }
+    }
+
+    Say 'Server ready, starting the players...' 'Cyan'
+    $clients = @()
+    # The keyboard player starts last so their window ends up in front.
+    $order = @(1..$Players | Sort-Object { $_ -eq $KeyboardPlayer })
+    foreach ($player in $order) {
+        $r = $regions[$player - 1]
+        $pad = if ($player -le $Pads.Count) { $Pads[$player - 1] } else { -1 }
+        $profile = Join-Path $dataRoot "Player$player"
+        New-Item -ItemType Directory -Path $profile -Force | Out-Null
+        $launchArgs = @('-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', "Player$player.log",
+            '-split_player', "$player", '-split_pad', "$pad", '-split_rect', ('{0},{1},{2},{3}' -f $r[0], $r[1], $r[2], $r[3]))
+        if ($player -eq $KeyboardPlayer) { $launchArgs += @('-split_kbm', '1') }
+        if ($SoundPlayer1Only -and $player -ne 1) { $launchArgs += @('-split_mute', '1') }
+        $launchArgs += @('+r_Fullscreen', '0', '+r_Width', "$($r[2])", '+r_Height', "$($r[3])", '+g_startFirstTime', '0', '+name', "Player$player")
+        if ($ExtraArgs) { $launchArgs += ($ExtraArgs -split ' ') }
+        $launchArgs += @('+connect', '127.0.0.1', "$Port")
+        Say ("Player {0}: pad {1}{2}, region {3}" -f $player, $pad, $(if ($player -eq $KeyboardPlayer) { ' + keyboard/mouse' } else { '' }), ($r -join ','))
+        $clients += Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $launchArgs -WorkingDirectory $gameRoot -PassThru
+        Start-Sleep -Seconds 3
+    }
+    Say 'All players started. The chapter begins once everyone has loaded.' 'Green'
+    Say 'Keep this window open: closing every game window stops the server.'
+    while (@($clients | Where-Object { -not $_.HasExited }).Count) {
+        if ($server.HasExited) { Say 'The server closed.' 'Yellow'; break }
+        Start-Sleep -Seconds 2
+    }
+} catch {
+    Say "ERROR: $($_.Exception.Message)" 'Red'
+    if (-not $env:SPLIT_NOPAUSE) { $null = Read-Host 'Press Enter to close' }
+    exit 1
+} finally {
+    if ($server -and -not $server.HasExited) { $server.Kill(); $server.WaitForExit() }
+}

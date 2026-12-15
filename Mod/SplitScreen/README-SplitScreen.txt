@@ -1,0 +1,43 @@
+CRYSIS SPLIT-SCREEN CO-OP (test build)
+======================================
+
+Local co-op for the Crysis campaign on one PC: 1-4 players, each with their
+own part of the screen (or their own monitor) and their own Xbox pad. One
+player can use the keyboard and mouse.
+
+Needs: Crysis 1.2.1 64-bit (Steam/GOG/EA), DirectX 10, Windows 10/11.
+
+INSTALL
+1. Extract this zip into the Crysis folder (the folder that contains Bin64).
+2. Run PlaySplitScreen.cmd.
+   The first start downloads c1-launcher v8 by ccomrade from GitHub and
+   builds the co-op levels from your own game files. That takes a while.
+   If Crysis is under Program Files, run it as administrator the first time.
+
+OPTIONS (add after PlaySplitScreen.cmd)
+  -Players 2|3|4             number of players (default 2)
+  -Layout Horizontal         top/bottom (default)
+  -Layout Vertical           side by side
+  -Layout Monitors           one player per monitor
+  -Chapter 1..11 or name     Contact, Recovery, Relic, Assault, Onslaught,
+                             Awakening, Core, Paradise, Exodus, Ascension,
+                             Reckoning (default Contact)
+  -Difficulty 1-4            Easy, Normal, Hard, Delta (default 2)
+  -KeyboardPlayer 0-4        who gets keyboard+mouse (default 1, 0 = nobody)
+  -Pads 0,1                  pad per player (default player N = pad N-1)
+  -SoundPlayer1Only          only player 1's window plays sound
+
+Your single-player saves are never used: every player gets their own
+profile under Documents\My Games\Crysis SplitScreen.
+
+UNINSTALL
+Delete Mods\CrysisCoop, PlaySplitScreen.cmd, README-SplitScreen.txt,
+Bin64\CrysisSplitScreen.exe and Bin64\CrysisHeadlessServer.exe.
+
+CREDITS
+- CrysisCoop by Mucahit Yurtlu and contributors (MIT) - the networked
+  campaign co-op this mod is built on.
+- c1-launcher by ccomrade - downloaded from its official release page.
+- c1-mod-sdk by ccomrade; CryENGINE 2 Mod SDK by Crytek (licence in
+  Mods\CrysisCoop\LICENSE-CryENGINE2-SDK.txt).
+Non-commercial fan mod. Not affiliated with Crytek or Electronic Arts.
