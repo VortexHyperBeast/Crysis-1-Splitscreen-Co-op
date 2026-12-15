@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+
+repo_root=$(git rev-parse --show-toplevel)
+exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$repo_root/scripts/check-docs.ps1" -Strict -Quiet

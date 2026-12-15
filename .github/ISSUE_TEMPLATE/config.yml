@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Discussions
+    url: https://github.com/Kroniver/CrysisCoop/discussions
+    about: Ask gameplay, hosting, or development questions in GitHub Discussions.
+  - name: Report a Security Vulnerability
+    url: https://github.com/Kroniver/CrysisCoop/security/advisories/new
+    about: Please report security issues privately using GitHub Security Advisories.

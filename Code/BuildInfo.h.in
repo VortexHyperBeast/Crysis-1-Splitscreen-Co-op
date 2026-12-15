@@ -1,0 +1,4 @@
+#pragma once
+
+#define COOP_VERSION "@CMAKE_PROJECT_VERSION@"
+#define COOP_SDK_COMMIT "@CRYSIS_SDK_COMMIT@"

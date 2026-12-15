@@ -1,0 +1,26 @@
+[
+  {
+    "name": "Crysis-Co-op",
+    "remote": "https://github.com/MikeCrossley/Crysis-Co-op.git",
+    "commit": "138cf44e0fa134415e24ff19ff299e7198387733",
+    "commitDate": "2018-04-23T17:34:57+03:00"
+  },
+  {
+    "name": "c1-mod-sdk",
+    "remote": "https://github.com/ccomrade/c1-mod-sdk.git",
+    "commit": "af3cb7a01f651b12a70d1917f295000977109f11",
+    "commitDate": "2025-01-21T23:53:35+01:00"
+  },
+  {
+    "name": "c1-launcher",
+    "remote": "https://github.com/ccomrade/c1-launcher.git",
+    "commit": "32d447e126654698c5cab59c08ea91e767b4f70d",
+    "commitDate": "2026-01-19T22:54:38+01:00"
+  },
+  {
+    "name": "rea",
+    "remote": "https://github.com/morluto/rea.git",
+    "commit": "255d906e15a141b0f4acee60dc73976f03adc94c",
+    "commitDate": "2026-10-19T22:09:42+08:00"
+  }
+]

@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  docs:
+    name: Docs Check
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned c1-mod-sdk
+        shell: pwsh
+        run: |
+          $sdkDir = "research/repos/c1-mod-sdk"
+          New-Item -ItemType Directory -Path $sdkDir -Force | Out-Null
+          git -C $sdkDir init
+          git -C $sdkDir remote add origin https://github.com/ccomrade/c1-mod-sdk.git
+          git -C $sdkDir fetch --depth 1 origin af3cb7a01f651b12a70d1917f295000977109f11
+          git -C $sdkDir checkout --detach FETCH_HEAD
+
+      - name: Run documentation check
+        shell: powershell
+        run: .\scripts\check-docs.ps1 -Strict
+
+  build:
+    name: Build (x64 Release)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned c1-mod-sdk
+        shell: pwsh
+        run: |
+          $sdkDir = "research/repos/c1-mod-sdk"
+          New-Item -ItemType Directory -Path $sdkDir -Force | Out-Null
+          git -C $sdkDir init
+          git -C $sdkDir remote add origin https://github.com/ccomrade/c1-mod-sdk.git
+          git -C $sdkDir fetch --depth 1 origin af3cb7a01f651b12a70d1917f295000977109f11
+          git -C $sdkDir checkout --detach FETCH_HEAD
+
+      - name: Configure and build C++ targets
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsInstall = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or -not $vsInstall) { throw 'Visual Studio x64 C++ tools were not found.' }
+          Import-Module (Join-Path $vsInstall 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vsInstall -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          $cmake = Join-Path $vsInstall 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
+          $ninja = Join-Path $vsInstall 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe'
+          $sdkPath = (Resolve-Path 'research\repos\c1-mod-sdk').Path
+          & $cmake -S . -B build/x64-Release -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_MAKE_PROGRAM=$ninja" "-DFETCHCONTENT_SOURCE_DIR_CRYSIS_SDK=$sdkPath"
+          if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
+          & $cmake --build build/x64-Release --parallel 4
+          if ($LASTEXITCODE -ne 0) { throw 'CMake build failed.' }
+
+      - name: Verify package outputs
+        shell: pwsh
+        run: |
+          $pkg = "build/x64-Release/package/CrysisCoop"
+          $expected = @(
+            "Bin64/CrysisCoop.dll",
+            "Bin64/CrysisCoopLevels.exe",
+            "info.xml",
+            "LICENSE.txt",
+            "THIRD_PARTY.md",
+            "LICENSE-CryENGINE2-SDK.txt",
+            "LICENSE-pugixml.txt",
+            "LICENSE-miniz.txt"
+          )
+          foreach ($rel in $expected) {
+            $full = Join-Path $pkg $rel
+            if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+              throw "Missing expected output: $full"
+            }
+          }
+          Write-Host "All expected build outputs verified."

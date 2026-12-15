@@ -1,0 +1,470 @@
+#include "StdAfx.h"
+#include "CoopMode.h"
+#include "CoopPlayer.h"
+#include "CoopGame.h"
+#include "CoopRevive.h"
+#include "CoopCombat.h"
+#include "CoopSleep.h"
+#include "Item.h"
+#include <IAgent.h>
+#include <IAISystem.h>
+#include <I3DEngine.h>
+#include <IMaterial.h>
+#include <ISurfaceType.h>
+#include <IVehicleSystem.h>
+
+namespace
+{
+bool VehicleWeaponSeat(CActor& actor)
+{
+    IVehicle* vehicle = actor.GetLinkedVehicle();
+    IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(actor.GetEntityId()) : nullptr;
+    return seat && (seat->IsDriver() || seat->IsGunner());
+}
+
+bool PersonalItem(CActor& actor, EntityId item)
+{
+    IVehicle* vehicle = actor.GetLinkedVehicle();
+    if (!item || !vehicle) return false;
+    for (int index = 0; index < vehicle->GetWeaponCount(); ++index)
+        if (vehicle->GetWeaponId(index) == item) return false;
+    return true;
+}
+
+void HolsterVehicleItems(CActor& actor, IInventory& inventory, EntityId& saved)
+{
+    if (!VehicleWeaponSeat(actor)) return;
+    IItemSystem* items = g_pGame->GetIGameFramework()->GetIItemSystem();
+    const EntityId current = inventory.GetCurrentItem();
+    if (PersonalItem(actor, current) && inventory.FindItem(current) >= 0) saved = current;
+    if (inventory.FindItem(saved) < 0 && inventory.FindItem(inventory.GetHolsteredItem()) >= 0) saved = inventory.GetHolsteredItem();
+    if (PersonalItem(actor, inventory.GetCurrentItem()))
+    {
+        actor.HolsterItem(true);
+        // HolsterItem does nothing if the seat already saved a holstered item.
+        // A later selection RMI can nevertheless have drawn that rifle again.
+        if (PersonalItem(actor, inventory.GetCurrentItem())) items->SetActorItem(&actor, EntityId(0), false);
+    }
+    for (int index = 0; index < inventory.GetCount(); ++index)
+        if (IItem* item = items->GetItem(inventory.GetItem(index)))
+            if (static_cast<CItem*>(item)->IsSelected() && PersonalItem(actor, item->GetEntityId())) item->Select(false);
+}
+}
+
+void CCoopPlayer::SetIntroFlightView(float pitch)
+{
+    m_linkStats.viewQuatLinked = Quat::CreateRotationX(DEG2RAD(pitch));
+    m_linkStats.baseQuatLinked = IDENTITY;
+    if (IEntity* anchor = GetLinkedEntity())
+        SetViewRotation(anchor->GetWorldRotation() * m_linkStats.viewQuatLinked);
+}
+
+void CCoopPlayer::SetIntroFlightLook(const Vec3& direction)
+{
+    IEntity* anchor = GetLinkedEntity();
+    if (!anchor) return;
+    const Quat view = Quat::CreateRotationVDir(direction.GetNormalized());
+    m_linkStats.viewQuatLinked = !anchor->GetWorldRotation() * view;
+    m_linkStats.baseQuatLinked = IDENTITY;
+    SetViewRotation(view);
+}
+
+void CCoopPlayer::SetIntroFreefall(int8 state)
+{
+    m_introFreefall = state;
+    ChangeParachuteState(state);
+    if (state != 1 && state != 3 && GetNanoSuit()) GetNanoSuit()->PlaySound(ESound_FreeFall, 1, true);
+}
+
+void CCoopPlayer::UpdateStats(float frameTime)
+{
+    // The base call clears the state of a linked player every frame: the arms
+    // would never see it and each clear kicks the view.
+    if (m_introFreefall) m_stats.inFreefall = 0;
+    CPlayer::UpdateStats(frameTime);
+    if (m_introFreefall) m_stats.inFreefall = m_introFreefall;
+}
+
+// The owning client is authoritative for its selected item (ASPECT_CURRENT_ITEM).
+// Same wire format as CPlayer::NetSerialize; only this aspect is handled here.
+bool CCoopPlayer::NetSerialize(TSerialize ser, EEntityAspects aspect, uint8 profile, int flags)
+{
+    if (aspect != ASPECT_CURRENT_ITEM)
+        return CPlayer::NetSerialize(ser, aspect, profile, flags);
+
+    const bool reading = ser.IsReading();
+    EntityId item = reading ? 0 : NetGetCurrentItem();
+    bool hasWeapon = item != 0;
+    ser.Value("hasWeapon", hasWeapon, 'bool');
+    ser.Value("currentItemId", item, 'eid');
+    if (!reading)
+        return true;
+    // The item is not bound on this machine yet; the network retries the read.
+    if (hasWeapon && !item)
+    {
+        ser.FlagPartialRead();
+        return true;
+    }
+    // The stock read selected once and silently kept the old item whenever the
+    // selection was not possible yet (e.g. a picked up weapon whose ClPickUp had
+    // not arrived) and ignored "nothing selected". Remember the owner's choice
+    // and keep applying it until it holds.
+    if (item != m_netItem || !m_netItemPending)
+    {
+        m_netItem = item;
+        m_netItemPending = true;
+        m_netItemLogged = false;
+        m_netItemAge = 0;
+    }
+    ApplyNetItem();
+    return true;
+}
+
+void CCoopPlayer::ApplyNetItem()
+{
+    IInventory* inventory = GetInventory();
+    if (!inventory)
+        return;
+    // A selection sent before entering can arrive after the vehicle's Enter
+    // RMI. It must not put a rifle back in the driver's or gunner's hands.
+    if (VehicleWeaponSeat(*this))
+    {
+        HolsterVehicleItems(*this, *inventory, m_vehicleItem);
+        m_netItemPending = false;
+        return;
+    }
+    if (inventory->GetCurrentItem() != m_netItem)
+    {
+        if (!m_netItem)
+            HolsterItem(true);
+        else if (inventory->FindItem(m_netItem) >= 0)
+            SelectItem(m_netItem, false);
+    }
+    const EntityId current = inventory->GetCurrentItem();
+    if (current == m_netItem)
+    {
+        if (m_netItemLogged)
+            CryLogAlways("[CrysisCoop] ITEM sync applied actor=%u channel=%u item=%u after=%.2f",
+                GetEntityId(), GetChannelId(), m_netItem, m_netItemAge);
+        m_netItemPending = false;
+        return;
+    }
+    if (!m_netItemLogged)
+    {
+        IEntity* wanted = gEnv->pEntitySystem->GetEntity(m_netItem);
+        CryLogAlways("[CrysisCoop] ITEM sync pending actor=%u channel=%u item=%u class=%s inInventory=%d current=%u",
+            GetEntityId(), GetChannelId(), m_netItem, wanted ? wanted->GetClass()->GetName() : "none",
+            m_netItem && inventory->FindItem(m_netItem) >= 0 ? 1 : 0, current);
+        m_netItemLogged = true;
+    }
+}
+
+void CCoopPlayer::UpdateItemSync(float frameTime)
+{
+    if (!gEnv->bMultiplayer)
+        return;
+    IInventory* inventory = GetInventory();
+    if (!inventory)
+        return;
+    const bool seated = VehicleWeaponSeat(*this);
+    if (seated) HolsterVehicleItems(*this, *inventory, m_vehicleItem);
+    else
+    {
+        // Driver seats have no mounted item's StopUse to restore the previous
+        // weapon. Keep the owning client's selection through a seated start.
+        if (m_wasVehicleWeaponSeat && IsClient() && GetHealth() > 0 && !inventory->GetCurrentItem() && inventory->FindItem(m_vehicleItem) >= 0)
+            SelectItem(m_vehicleItem, false);
+        if (inventory->FindItem(inventory->GetCurrentItem()) >= 0) m_vehicleItem = inventory->GetCurrentItem();
+    }
+    m_wasVehicleWeaponSeat = seated;
+    if (IsClient())
+    {
+        // Several native paths (freefall, revive, ladders, pickups) call the
+        // item system directly and never mark the aspect, leaving the other
+        // machines on the previous item.
+        const EntityId current = inventory->GetCurrentItem();
+        if (current != m_sentItem)
+        {
+            m_sentItem = current;
+            GetGameObject()->ChangedNetworkState(ASPECT_CURRENT_ITEM);
+        }
+        return;
+    }
+    if (!m_netItemPending)
+        return;
+    m_netItemAge += frameTime;
+    m_netItemRetry -= frameTime;
+    if (m_netItemRetry > 0)
+        return;
+    m_netItemRetry = 0.25f;
+    ApplyNetItem();
+    if (m_netItemPending && m_netItemAge >= 10.0f)
+    {
+        CryLogAlways("[CrysisCoop] ITEM sync gave up actor=%u channel=%u item=%u current=%u",
+            GetEntityId(), GetChannelId(), m_netItem, inventory->GetCurrentItem());
+        m_netItemPending = false;
+    }
+}
+
+bool CCoopPlayer::UpdateStance()
+{
+    // Downed: prone only until the ragdoll takes over (CCoopRevive). Up again, the forced prone
+    // must not outlive it: a remote player's input does not resend an unchanged stand.
+    const bool downed = gEnv->bMultiplayer && GetHealth() > 0 && CCoopRevive::Downed(GetEntityId());
+    if (downed && GetGameObject()->GetAspectProfile(eEA_Physics) != eAP_Sleep) m_desiredStance = STANCE_PRONE;
+    else if (!downed && m_downedStance && m_desiredStance == STANCE_PRONE) m_desiredStance = STANCE_STAND;
+    m_downedStance = downed;
+    return CPlayer::UpdateStance();
+}
+
+bool CCoopPlayer::SetAspectProfile(EEntityAspects aspect, uint8 profile)
+{
+    const uint8 before = GetGameObject()->GetAspectProfile(eEA_Physics);
+    // Killed while asleep: CActor only lets the fall-and-play skeleton go limp, which leaves the
+    // skeleton in its fall-and-play mode through the respawn; every other peer then sees the
+    // player bent over. Wake the skeleton out of it first, then die as from standing.
+    if (aspect == eEA_Physics && profile == eAP_Ragdoll && before == eAP_Sleep)
+        CPlayer::SetAspectProfile(aspect, eAP_Alive);
+    const bool result = CPlayer::SetAspectProfile(aspect, profile);
+    if (aspect != eEA_Physics) return result;
+    if (CoopSleep::WokeWithoutStandUp(GetEntityId())) m_stats.isStandingUp = false;
+    if (before == eAP_Linked && profile == eAP_Alive && m_pAnimatedCharacter && !GetLinkedEntity() && !GetLinkedVehicle())
+    {
+        m_pAnimatedCharacter->RequestPhysicalColliderMode(eColliderMode_Undefined, eColliderModeLayer_Game, "CoopPlayer::Unlink");
+        m_pAnimatedCharacter->ForceRefreshPhysicalColliderMode();
+    }
+    // CActor::RagDollize(true) forces the animation graph into "FallAndPlay"; only a stand-up
+    // leaves it. A player who dies from it and respawns keeps the forced state otherwise, and
+    // every other peer sees them lying and sliding along while they walk.
+    if (profile == eAP_Sleep) m_fallAndPlay = true;
+    IPhysicalEntity* physics = GetEntity()->GetPhysics();
+    if (before == eAP_Sleep && profile == eAP_Alive && (!physics || physics->GetType() != PE_LIVING))
+        StandUpWithoutAnimation();
+    return result;
+}
+
+void CCoopPlayer::StandUpWithoutAnimation()
+{
+    // The wake-up (CActor::SetAspectProfile) asks the skeleton for its stand-up, which needs the
+    // animations a headless server does not load: the body stays a ragdoll whose profile says
+    // alive. The network then drops this player's living snapshots on the server, which keeps
+    // its own sliding ragdoll's place for them and hands it to every other peer. Stand up
+    // upright where the body lies, as StandUp's delta does, with the living body at once.
+    const Vec3 pos = GetEntity()->GetWorldPos();
+    const float yaw = Ang3(GetViewRotation()).z;
+    GetEntity()->SetWorldTM(Matrix34::Create(Vec3(1, 1, 1), Quat::CreateRotationZ(yaw), pos));
+    m_stats.isRagDoll = false;
+    m_stats.isStandingUp = false;
+    m_stats.followCharacterHead = 0;
+    Physicalize();
+    PostPhysicalize();
+    if (m_pAnimatedCharacter)
+    {
+        m_pAnimatedCharacter->ForceTeleportAnimationToEntity();
+        m_pAnimatedCharacter->ForceRefreshPhysicalColliderMode();
+    }
+    CryLogAlways("[CrysisCoop] REVIVE stand-up without animation player=%s x=%.3f y=%.3f z=%.3f",
+        GetEntity()->GetName(), pos.x, pos.y, pos.z);
+}
+
+bool CCoopPlayer::StandUpHeadView(Vec3& position, Quat& rotation)
+{
+    // CPlayerView::ViewFollowCharacterFirstPerson: the eyes and the head bone's turn.
+    ICharacterInstance* character = GetEntity()->GetCharacter(0);
+    const int head = GetBoneID(BONE_HEAD);
+    if (!character || head < 0) return false;
+    const Matrix34 slot(GetEntity()->GetSlotWorldTM(0));
+    position = slot * GetLocalEyePos();
+    const Matrix33 headLocal(character->GetISkeletonPose()->GetAbsJointByID(head).q.GetNormalized());
+    rotation = Quat(Matrix33(slot) * headLocal * Matrix33::CreateRotationY(gf_PI * 0.5f)).GetNormalized();
+    return true;
+}
+
+void CCoopPlayer::UpdateView(SViewParams& params)
+{
+    // Single player keeps following the head through the stand-up and turns the player's view
+    // with it. In multiplayer the view's rotation steers the entity, which turns the head again,
+    // and the view spins. Here the view stays on the body's yaw, so the entity holds still, and
+    // only the camera follows the eyes and the head, as it does while lying down.
+    // The dedicated server fakes a view update for remote players (CPlayer::Update): own view only.
+    if (!IsClient())
+    {
+        CPlayer::UpdateView(params);
+        return;
+    }
+    const bool standingUp = gEnv->bMultiplayer && m_stats.isStandingUp && GetHealth() > 0 &&
+        !IsThirdPerson() && !m_stats.isOnLadder && !GetLinkedVehicle();
+    if (standingUp && m_stats.followCharacterHead.Value() == 1)
+    {
+        m_stats.followCharacterHead = 0;
+        SetViewRotation(Quat::CreateRotationZ(Ang3(GetEntity()->GetWorldRotation()).z));
+    }
+    CPlayer::UpdateView(params);
+    Vec3 position;
+    Quat rotation;
+    if (standingUp && StandUpHeadView(position, rotation))
+    {
+        m_standUpBlend = 1;
+        m_standUpPosition = position;
+        m_standUpRotation = rotation;
+    }
+    else if (m_standUpBlend > 0 && GetHealth() > 0 && !IsThirdPerson())
+    {
+        // Up: from the head's last view into the player's own eyes, without a jump.
+        m_standUpBlend = max(0.0f, m_standUpBlend - gEnv->pTimer->GetFrameTime() / 0.3f);
+        const float weight = m_standUpBlend * m_standUpBlend * (3 - 2 * m_standUpBlend);
+        position = Vec3::CreateLerp(params.position, m_standUpPosition, weight);
+        rotation = Quat::CreateSlerp(params.rotation, m_standUpRotation, weight);
+    }
+    else
+    {
+        m_standUpBlend = 0;
+        return;
+    }
+    params.position = position;
+    params.rotation = rotation;
+    params.nearplane = 0.1f;
+}
+
+void CCoopPlayer::UpdateFallAndPlay()
+{
+    // Up and alive again (stood up, or respawned after dying from the fall): the graph follows
+    // its inputs instead of the forced fall.
+    if (!m_fallAndPlay || GetHealth() <= 0 || m_stats.isStandingUp || m_stats.isRagDoll ||
+        GetGameObject()->GetAspectProfile(eEA_Physics) != eAP_Alive)
+        return;
+    m_fallAndPlay = false;
+    if (IAnimationGraphState* graph = GetAnimationGraphState())
+    {
+        graph->ClearForcedStates();
+        graph->Hurry();
+    }
+}
+
+void CCoopPlayer::UpdateServerFootsteps(float frameTime)
+{
+    if (!gEnv->bServer || !gEnv->pAISystem || !CoopCombat::Active() || frameTime <= 0.0f)
+        return;
+    if (GetHealth() <= 0 || GetSpectatorMode() || CCoopRevive::Downed(GetEntityId()) ||
+        GetLinkedVehicle() || GetLinkedEntity() || m_stats.inZeroG || m_stats.inFreefall.Value() != 0 ||
+        m_stats.onGround <= 0.0f)
+    {
+        m_footstepTracked = false;
+        m_footstepDist = 0.0f;
+        return;
+    }
+    const Vec3 pos = GetEntity()->GetWorldPos();
+    if (!m_footstepTracked)
+    {
+        m_footstepPos = pos;
+        m_footstepTracked = true;
+        return;
+    }
+    const Vec2 step(pos.x - m_footstepPos.x, pos.y - m_footstepPos.y);
+    const float moved = step.GetLength();
+    m_footstepPos = pos;
+    if (moved > 5.0f)
+    {
+        m_footstepDist = 0.0f;
+        return;
+    }
+    m_footstepDist += moved;
+    const EStance stance = GetStance();
+    const float stride = stance == STANCE_PRONE ? 0.9f :
+        (stance == STANCE_CROUCH ? 1.1f : (m_stats.bSprinting ? 1.9f : 1.4f));
+    if (m_footstepDist < stride) return;
+    m_footstepDist -= stride;
+
+    const float speed = max(m_stats.speedFlat, moved / frameTime);
+    const float relativeSpeed = speed / 7.0f;
+    if (relativeSpeed <= 0.03f) return;
+
+    float pseudoSpeed = speed > 0.1f ? CalculatePseudoSpeed(m_stats.bSprinting) : 0.0f;
+    float footstepRadius = 20.0f;
+    float proneMult = 0.2f;
+    float crouchMult = 0.5f;
+    float movingMult = 2.5f;
+    if (IMaterialManager* mm = gEnv->p3DEngine ? gEnv->p3DEngine->GetMaterialManager() : nullptr)
+        if (ISurfaceType* surface = mm->GetSurfaceTypeManager()->GetSurfaceType(m_stats.groundMaterialIdx))
+            if (const ISurfaceType::SSurfaceTypeAIParams* aiParams = surface->GetAIParams())
+            {
+                footstepRadius = aiParams->fFootStepRadius;
+                crouchMult = aiParams->crouchMult;
+                proneMult = aiParams->proneMult;
+                movingMult = aiParams->movingMult;
+            }
+    if (stance == STANCE_CROUCH)
+        footstepRadius *= crouchMult;
+    else if (stance == STANCE_PRONE)
+        footstepRadius *= proneMult;
+    else if (relativeSpeed > 0.1f)
+    {
+        const float u = clamp_tpl(pseudoSpeed - 1.0f, 0.0f, 2.0f) / 2.0f;
+        footstepRadius *= 1.0f + (movingMult - 1.0f) * u;
+    }
+    if (CNanoSuit* suit = GetNanoSuit())
+        footstepRadius *= suit->GetCloak()->GetSoundDamp();
+    if (footstepRadius > 0.1f)
+        gEnv->pAISystem->SoundEvent(pos, footstepRadius, AISE_MOVEMENT, GetEntity()->GetAI());
+}
+
+bool CCoopPlayer::Init(IGameObject* object)
+{
+    const ICmdLine* command = gEnv->pSystem->GetICmdLine();
+    const ICmdLineArg* probe = command->FindArg(eCLAT_Pre, "coop_aiprobe");
+    m_syncEnabled = ((probe && probe->GetIValue() >= 0 && probe->GetIValue() <= 2) ||
+        CoopMode::Ai()) && !command->FindArg(eCLAT_Pre, "coop_netprobe");
+    return CPlayer::Init(object);
+}
+
+void CCoopPlayer::Update(SEntityUpdateContext& context, int slot)
+{
+    CPlayer::Update(context, slot);
+    UpdateItemSync(context.fFrameTime);
+    UpdateFallAndPlay();
+    // Sound cleanup must not depend on owning fists or running their FP effects.
+    // This also covers ordinary falls in every campaign level.
+    // State 3 is still falling while the parachute opens; native audio ends at 2.
+    const bool falling = m_stats.inFreefall.Value() == 1 || m_stats.inFreefall.Value() == 3;
+    if (!falling && GetNanoSuit() && (m_wasFreefall || GetNanoSuit()->GetSoundIsPlaying(ESound_FreeFall)))
+        GetNanoSuit()->PlaySound(ESound_FreeFall, 1, true);
+    m_wasFreefall = falling;
+    if (IsClient()) static_cast<CCoopGame*>(g_pGame)->Intro().UpdateScreenEffects();
+    if (!m_syncEnabled || !gEnv->bServer) return;
+    UpdateServerFootsteps(context.fFrameTime);
+    IAIObject* object = GetEntity()->GetAI();
+    IAIActor* ai = object ? object->CastToIAIActor() : nullptr;
+    CNanoSuit* suit = GetNanoSuit();
+    if (!ai || !suit)
+    {
+        m_loggedAI = nullptr;
+        return;
+    }
+
+    const int cloakState = suit->GetCloak()->GetState();
+    // Match BasicActor:OnCloaking: normal/refraction cloak hides the silhouette;
+    // temperature cloak does not. Hearing, proximity and combat memory stay native.
+    // A downed player is out of sight too (CCoopRevive).
+    const float expected = (cloakState == CLOAKMODE_CHAMELEON || cloakState == CLOAKMODE_REFRACTION ||
+        CCoopRevive::Downed(GetEntityId())) ? 1.0f : 0.0f;
+    AgentParameters parameters = ai->GetParameters();
+    const float before = parameters.m_fCloakScale;
+    const float targetBefore = parameters.m_fCloakScaleTarget;
+    if (before != expected || targetBefore != expected)
+    {
+        parameters.m_fCloakScale = expected;
+        parameters.m_fCloakScaleTarget = expected;
+        ai->SetParameters(parameters);
+    }
+
+    m_logTimer -= context.fFrameTime;
+    if (m_loggedAI != ai || m_loggedCloakState != cloakState || m_logTimer <= 0)
+    {
+        CryLogAlways("[CrysisCoop] AI cloak channel=%u suitMode=%d state=%d before=%.3f targetBefore=%.3f expected=%.3f applied=%.3f target=%.3f",
+            GetChannelId(), static_cast<int>(suit->GetMode()), cloakState, before, targetBefore,
+            expected, ai->GetParameters().m_fCloakScale, ai->GetParameters().m_fCloakScaleTarget);
+        m_loggedAI = ai;
+        m_loggedCloakState = cloakState;
+        m_logTimer = 1.0f;
+    }
+}

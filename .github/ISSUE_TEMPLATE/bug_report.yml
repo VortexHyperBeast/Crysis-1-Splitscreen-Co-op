@@ -1,0 +1,74 @@
+name: Bug Report
+description: Report a crash, sync issue, or gameplay bug in CrysisCoop
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Campaign / Level
+        - Networking / Co-op Sync
+        - AI / Vehicles / Combat
+        - Cutscenes / Objectives
+        - UI / Lobby / Menu
+        - Level Generator (CrysisCoopLevels)
+        - Build / Packaging
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: chapter
+    attributes:
+      label: Campaign Chapter
+      options:
+        - N/A
+        - "1 - Contact (CoopIntro)"
+        - "2 - Recovery (CoopVillage)"
+        - "3 - Relic (CoopRescue)"
+        - "4 - Assault (CoopHarbor)"
+        - "5 - Onslaught (CoopTank)"
+        - "6 - Awakening (CoopMine)"
+        - "7 - Core (CoopCore)"
+        - "8 - Paradise Lost (CoopIce)"
+        - "9 - Exodus (CoopSphere)"
+        - "10 - Ascension (CoopAscension)"
+        - "11 - Reckoning (CoopFleet)"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Game edition (Steam/GOG/EA App), C1-Launcher version, CrysisCoop version/commit, and player count (Host vs. Client)
+      placeholder: "e.g. Crysis 1.2.1 64-bit (GOG), C1-Launcher v8, commit 003f3da, 2 players (Host)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Start chapter ...
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: What did you expect to happen, and what happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Crash Details
+      description: Paste relevant log excerpts if available. Do NOT include server passwords, session keys, or private IP addresses.
+      render: text
