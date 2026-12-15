@@ -307,3 +307,10 @@ void SplitScreen::Update()
 bool SplitScreen::Enabled() { return g_player > 0; }
 int SplitScreen::Player() { return g_player; }
 int SplitScreen::AutoStartPlayers() { return g_autoStart; }
+
+void SplitScreen::AspectViewport(int& width, int& height)
+{
+    if (!g_player) return;
+    width = 1600;
+    height = 900;
+}

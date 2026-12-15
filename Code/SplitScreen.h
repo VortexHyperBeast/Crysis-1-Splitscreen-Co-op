@@ -24,4 +24,6 @@ bool Enabled();
 int Player();
 // Server: players the lobby waits for before it starts by itself, or 0.
 int AutoStartPlayers();
+// Pad turning speed: split-screen views count as 16:9 whatever their shape.
+void AspectViewport(int& width, int& height);
 }
