@@ -1891,6 +1891,28 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         }
         return true;
     }
+    else if (params.kind == eFlow_VehicleLeave)
+    {
+        // The server let a player out of a vehicle. A split window whose own copy of the exit
+        // is blocked (a teammate stands there) would keep its player in the seat: leave too.
+        // Names identify players only in split-screen (PlayerN); online they may repeat.
+        CActor* local = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetClientActor());
+        IVehicle* vehicle = local ? local->GetLinkedVehicle() : nullptr;
+        if (!SplitScreen::Enabled() || !vehicle || params.text != local->GetEntity()->GetName()) return true;
+        Vec3 pos(ZERO);
+        sscanf(params.arg.c_str(), "%f,%f,%f", &pos.x, &pos.y, &pos.z);
+        CryLogAlways("[CrysisCoop] VEHICLE leave from server player=%s vehicle=%s pos=%.2f,%.2f,%.2f",
+            params.text.c_str(), vehicle->GetEntity()->GetName(), pos.x, pos.y, pos.z);
+        if (IVehicleSeat* seat = vehicle->GetSeatForPassenger(local->GetEntityId())) seat->Exit(false, true);
+        if (local->GetLinkedVehicle()) local->LinkToVehicle(0);
+        if (!pos.IsZero())
+        {
+            Matrix34 tm = local->GetEntity()->GetWorldTM();
+            tm.SetTranslation(pos);
+            local->GetEntity()->SetWorldTM(tm);
+        }
+        return true;
+    }
     else if (params.kind == eFlow_ActionFilter)
     {
         if (params.text == "vehicle_no_seat_change_and_exit")

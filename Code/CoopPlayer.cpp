@@ -12,6 +12,8 @@
 #include <IMaterial.h>
 #include <ISurfaceType.h>
 #include <IVehicleSystem.h>
+#include "CoopRules.h"
+#include "SplitScreen.h"
 
 namespace
 {
@@ -477,6 +479,14 @@ IEntity* CCoopPlayer::LinkToVehicle(EntityId vehicleId)
     const Vec3 pos = GetEntity()->GetWorldPos();
     CryLogAlways("[CrysisCoop] VEHICLE link player=%s local=%d server=%d from=%u to=%u linked=%d pos=%.2f,%.2f,%.2f",
         GetEntity()->GetName(), IsClient() ? 1 : 0, gEnv->bServer ? 1 : 0, before, vehicleId, linked ? 1 : 0, pos.x, pos.y, pos.z);
+    // Tell the owner's window, which may not have let its player out (CCoopRules, eFlow_VehicleLeave).
+    if (gEnv->bServer && before && !vehicleId && SplitScreen::AutoStartPlayers() > 0)
+        if (auto* rules = static_cast<CCoopRules*>(g_pGame->GetGameRules()))
+        {
+            string at;
+            at.Format("%.3f,%.3f,%.3f", pos.x, pos.y, pos.z);
+            rules->SendFlowEvent(CCoopRules::eFlow_VehicleLeave, GetEntity()->GetName(), at);
+        }
     return linked;
 }
 
