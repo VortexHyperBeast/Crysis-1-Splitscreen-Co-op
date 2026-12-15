@@ -4,9 +4,11 @@
 #include <ICmdLine.h>
 #include <IInput.h>
 #include <IGameFramework.h>
+#include <ILevelSystem.h>
 #include "Game.h"
 #include <ISound.h>
 #include <windows.h>
+#include <shlobj.h>
 #include <cstdio>
 #include <cstring>
 
@@ -271,8 +273,45 @@ void SplitScreen::Init()
     if (!g_kbm) HookFocus();
 }
 
+namespace
+{
+// Server: the chapter the team has reached, for the menu's CONTINUE (Documents\My Games\Crysis SplitScreen\progress.cfg).
+// Checkpoints themselves live in the server's memory only; a chapter is where a new session can pick up.
+void UpdateProgress()
+{
+    static float next = 0;
+    static string written;
+    if (!gEnv->bServer || g_autoStart <= 0 || !gEnv->pTimer) return;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < next) return;
+    next = now + 5;
+    ILevel* level = g_pGame->GetIGameFramework()->GetILevelSystem()->GetCurrentLevel();
+    const char* name = level && level->GetLevelInfo() ? level->GetLevelInfo()->GetName() : nullptr;
+    if (!name || written == name || g_pGame->GetIGameFramework()->IsInLevelLoad()) return;
+    static const char* const maps[][2] = { {"CoopIntro", "0"}, {"CoopIsland", "0"}, {"CoopVillage", "1"}, {"CoopRescue", "2"},
+        {"CoopHarbor", "3"}, {"CoopTank", "4"}, {"CoopMine", "5"}, {"CoopCore", "6"}, {"CoopIce", "7"}, {"CoopSphere", "8"},
+        {"CoopAscension", "9"}, {"CoopFleet", "10"} };
+    const char* chapter = nullptr;
+    for (const auto& map : maps)
+        if (!stricmp(map[0], name)) chapter = map[1];
+    written = name;
+    if (!chapter) return;
+    char documents[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return;
+    const string folder = string(documents) + "\\My Games\\Crysis SplitScreen";
+    SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
+    if (FILE* file = fopen((folder + "\\progress.cfg").c_str(), "w"))
+    {
+        fprintf(file, "chapter %s\nlevel %s\n", chapter, name);
+        fclose(file);
+        CryLogAlways("[SplitScreen] Progress: chapter %s (%s)", chapter, name);
+    }
+}
+}
+
 void SplitScreen::Update()
 {
+    UpdateProgress();
     if (!g_player) return;
     if (!g_window && gEnv->pRenderer)
     {

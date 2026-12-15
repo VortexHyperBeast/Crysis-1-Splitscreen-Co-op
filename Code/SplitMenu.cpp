@@ -308,6 +308,7 @@ void CSplitMenu::Start()
 void CSplitMenu::Load()
 {
     for (int p = 0; p < MaxPlayers; ++p) m_padOf[p] = p < 2 ? p : -1;
+    LoadProgress();
     FILE* file = fopen(SettingsPath().c_str(), "r");
     if (!file) return;
     char key[64] = {};
@@ -325,6 +326,20 @@ void CSplitMenu::Load()
     }
     fclose(file);
     if (m_keyboardPlayer > m_players) m_keyboardPlayer = 1;
+    // The team continues where the last session got to.
+    if (m_reached >= 0) m_chapter = m_reached;
+}
+
+void CSplitMenu::LoadProgress()
+{
+    m_reached = -1;
+    string path = SettingsPath();
+    path = path.substr(0, path.rfind('\\') + 1) + "progress.cfg";
+    FILE* file = fopen(path.c_str(), "r");
+    if (!file) return;
+    int value = 0;
+    if (fscanf(file, "chapter %d", &value) == 1) m_reached = clamp_tpl(value, 0, kChapterCount - 1);
+    fclose(file);
 }
 
 void CSplitMenu::Save() const
@@ -568,7 +583,7 @@ void CSplitMenu::Draw()
         const bool selected = row == m_row;
         DrawRect(x, y, w, h, selected ? kAccent[0] * 0.35f : 0.08f, selected ? kAccent[1] * 0.35f : 0.1f, selected ? kAccent[2] * 0.35f : 0.1f, 0.85f);
         if (selected) DrawRect(x, y, 4, h, kAccent[0], kAccent[1], kAccent[2], 1);
-        DrawLabel(x + 12, y + 3, labels[row], 11, 0.7f, 0.75f, 0.72f, 1);
+        DrawLabel(x + 12, y + 3, row == Row_Chapter && m_chapter == m_reached && m_reached > 0 ? "CHAPTER  -  CONTINUE WHERE YOU LEFT OFF" : labels[row], 11, 0.7f, 0.75f, 0.72f, 1);
         string value;
         switch (row)
         {
