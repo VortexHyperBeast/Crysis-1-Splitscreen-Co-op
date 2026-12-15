@@ -210,6 +210,9 @@ void ApplyDevices()
     }
     if (g_pad < 0) gEnv->pInput->EnableDevice(eDI_XI, false);
     if (g_mute && gEnv->pSoundSystem) gEnv->pSoundSystem->Mute(true);
+    // The cutscene bars are a 16:9 Flash movie and only cover the middle of a
+    // wide split-screen view; split-screen shows cutscenes without bars.
+    if (ICVar* bars = gEnv->pConsole->GetCVar("hud_panoramicHeight")) bars->Set(0);
     CryLogAlways("[SplitScreen] Devices: keyboard+mouse=%d pad=%d mute=%d", g_kbm ? 1 : 0, g_pad, g_mute ? 1 : 0);
 }
 
@@ -226,7 +229,13 @@ void ApplyWindow()
     const bool moved = current.left != g_rect.left || current.top != g_rect.top || current.right != g_rect.right || current.bottom != g_rect.bottom;
     // Above the taskbar, like a fullscreen game.
     const bool topmost = (exStyle & WS_EX_TOPMOST) != 0;
-    if (style == wanted && (exStyle | WS_EX_TOPMOST) == (wantedEx | WS_EX_TOPMOST) && topmost && !moved) return;
+    if (style == wanted && (exStyle | WS_EX_TOPMOST) == (wantedEx | WS_EX_TOPMOST) && topmost && !moved)
+    {
+        // The taskbar is topmost too and comes back above us when another
+        // window is activated; stay at the top of the topmost band.
+        SetWindowPos(g_window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        return;
+    }
     SetWindowLongPtr(g_window, GWL_STYLE, wanted);
     SetWindowLongPtr(g_window, GWL_EXSTYLE, wantedEx);
     SetWindowPos(g_window, HWND_TOPMOST, g_rect.left, g_rect.top, g_rect.right - g_rect.left, g_rect.bottom - g_rect.top,
