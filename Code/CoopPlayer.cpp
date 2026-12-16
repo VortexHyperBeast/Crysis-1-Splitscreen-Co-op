@@ -184,6 +184,13 @@ void CCoopPlayer::UpdateItemSync(float frameTime)
         // Several native paths (freefall, revive, ladders, pickups) call the
         // item system directly and never mark the aspect, leaving the other
         // machines on the previous item.
+        // A dead player watching a cutscene sees it clearly, not through the death blur.
+        if (GetHealth() <= 0 && g_pGame->GetIGameFramework()->GetIViewSystem()->IsPlayingCutScene())
+        {
+            m_sceneFxTimer -= frameTime;
+            if (m_sceneFxTimer <= 0) { m_sceneFxTimer = 0.5f; ResetScreenFX(); }
+        }
+        else m_sceneFxTimer = 0;
         // Split-screen: a window that joined with the others sometimes starts empty-handed
         // although its weapons arrived (Recovery, 3 players): take one up, only just after spawning.
         if (SplitScreen::Enabled())

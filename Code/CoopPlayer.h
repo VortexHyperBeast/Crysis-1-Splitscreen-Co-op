@@ -51,6 +51,7 @@ private:
     void UpdateVehicleSeat(float frameTime);
     float m_seatLost = 0;
     float m_spawnAge = 0;
+    float m_sceneFxTimer = 0;
     bool m_wasVehicleWeaponSeat = false;
     IAIActor* m_loggedAI = nullptr;
     int m_loggedCloakState = -1;

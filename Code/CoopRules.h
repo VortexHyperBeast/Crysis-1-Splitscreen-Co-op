@@ -48,6 +48,8 @@ public:
         float* zOffset = nullptr) const override;
     void ProcessServerHit(HitInfo& hit) override;
     void UpdateZeroGRegroup();
+    void UpdateAliveInventory();
+    float m_aliveInventoryNext = 0;
     bool m_zeroGRegrouped = false;
     void ProcessQueuedExplosions() override;
     void ClientHit(const HitInfo& hit) override;
@@ -349,6 +351,7 @@ private:
     };
     Vec3 SavedPosition() const;
     SavePoint m_save;
+    std::map<int, SavedPlayer> m_aliveInventory;
     std::map<int, SavedPlayer> m_savedPlayers;
     // Carried from the last level by channel, until each player first spawns.
     static std::map<int, SavedPlayer> s_carried;

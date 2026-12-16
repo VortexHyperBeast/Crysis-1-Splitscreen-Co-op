@@ -3065,6 +3065,25 @@ EntityId CCoopRules::GetSpawnLocation(EntityId playerId, bool ignoreTeam, bool i
                 spawn->SetRotation(end->GetWorldRotation());
             }
         }
+        // Split-screen: the team moved on past the save; come back beside a teammate who is
+        // still standing rather than alone among the enemies left at the save (Contact).
+        if (SplitScreen::AutoStartPlayers() > 0 && m_wipeTimer < 0)
+        {
+            IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+            while (IActor* other = actors->Next())
+            {
+                if (!other->IsPlayer() || other->GetEntityId() == playerId || other->GetHealth() <= 0 ||
+                    static_cast<CActor*>(other)->GetSpectatorMode() || other->GetLinkedVehicle() ||
+                    CCoopRevive::Downed(other->GetEntityId())) continue;
+                const Vec3 mate = other->GetEntity()->GetWorldPos();
+                if (mate.GetSquaredDistance(home) < 50.0f * 50.0f) break;
+                const Quat facing = Quat::CreateRotationZ(Ang3(other->GetEntity()->GetWorldRotation()).z);
+                home = mate - facing.GetColumn1() * 2.0f + facing.GetColumn0() * (1.5f * float((index + 1) / 2) * (index % 2 ? 1.0f : -1.0f));
+                spawn->SetRotation(facing);
+                CryLogAlways("[SplitScreen] respawn beside %s", other->GetEntity()->GetName());
+                break;
+            }
+        }
         // Never force a spawn inside a player or solid geometry. With no safe
         // place, the request remains pending until it can succeed.
         if (PlaceSpawn(playerId, spawn, home, SpawnSearch(search)))
@@ -3169,7 +3188,16 @@ void CCoopRules::StoreTeamInventory()
     for (int channel : m_joinedChannels)
     {
         CActor* actor = GetActorByChannelId(channel);
-        if (!actor || !actor->GetInventory() || actor->GetHealth() <= 0 || actor->GetSpectatorMode()) continue;
+        if (!actor || !actor->GetInventory()) continue;
+        if (actor->GetHealth() <= 0 || actor->GetSpectatorMode())
+        {
+            // Dead as the level ends: what they carried while still alive.
+            auto alive = m_aliveInventory.find(channel);
+            if (alive == m_aliveInventory.end()) continue;
+            s_carried[channel] = alive->second;
+            CryLogAlways("[CrysisCoop] COOP inventory stored channel=%d from last alive items=%u", channel, unsigned(alive->second.items.size()));
+            continue;
+        }
         SavedPlayer& saved = s_carried[channel] = SaveInventory(actor);
         saved.name = actor->GetEntity()->GetName();
         CryLogAlways("[CrysisCoop] COOP inventory stored channel=%d items=%u current=%s", channel, unsigned(saved.items.size()),
@@ -4043,6 +4071,22 @@ void CCoopRules::UpdateReviveTest(float frameTime)
     }
 }
 
+void CCoopRules::UpdateAliveInventory()
+{
+    // Every few seconds, each living player's inventory, for one who is dead when the level ends.
+    const float now = gEnv->pTimer->GetCurrTime();
+    if (now < m_aliveInventoryNext) return;
+    m_aliveInventoryNext = now + 3;
+    for (int channel : m_joinedChannels)
+    {
+        CActor* actor = GetActorByChannelId(channel);
+        if (!actor || !actor->GetInventory() || actor->GetHealth() <= 0 || actor->GetSpectatorMode() ||
+            CCoopRevive::Downed(actor->GetEntityId())) continue;
+        SavedPlayer& saved = m_aliveInventory[channel] = SaveInventory(actor);
+        saved.name = actor->GetEntity()->GetName();
+    }
+}
+
 void CCoopRules::UpdateZeroGRegroup()
 {
     // Core: the ship's zero gravity, once switched on by the first player at its trigger,
@@ -4689,6 +4733,7 @@ void CCoopRules::PostUpdate(float frameTime)
         // Before the wipe check: the downed die once nobody is left to revive them.
         m_revive.UpdateServer(frameTime, *this);
         UpdateZeroGRegroup();
+        UpdateAliveInventory();
         if (!static_cast<CCoopGame*>(g_pGame)->Intro().BlocksGameplay())
         {
             UpdateIsland();
