@@ -371,11 +371,43 @@ void UpdateProgress()
         CryLogAlways("[SplitScreen] Progress: chapter %s (%s)", chapter, name);
     }
 }
+
+// Server test hook: lines written to Documents\My Games\Crysis SplitScreen\Server\commands.txt
+// run in the hidden server's console (god mode, Lua teleports, killing enemies for test runs).
+void UpdateServerCommands()
+{
+    static float next = 0;
+    if (!gEnv->bServer || g_autoStart <= 0 || !gEnv->pTimer || !gEnv->pConsole) return;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < next) return;
+    next = now + 1;
+    char documents[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return;
+    const string path = string(documents) + "\\My Games\\Crysis SplitScreen\\Server\\commands.txt";
+    FILE* file = fopen(path.c_str(), "r");
+    if (!file) return;
+    char line[2048];
+    std::vector<string> lines;
+    while (fgets(line, sizeof(line), file))
+    {
+        string command = line;
+        command.Trim();
+        if (!command.empty()) lines.push_back(command);
+    }
+    fclose(file);
+    DeleteFileA(path.c_str());
+    for (const string& command : lines)
+    {
+        CryLogAlways("[SplitScreen] server command: %s", command.c_str());
+        gEnv->pConsole->ExecuteString(command.c_str());
+    }
+}
 }
 
 void SplitScreen::Update()
 {
     UpdateProgress();
+    UpdateServerCommands();
     if (!g_player) return;
     if (!g_window && gEnv->pRenderer)
     {
