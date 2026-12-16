@@ -197,7 +197,7 @@ void CCoopPlayer::UpdateItemSync(float frameTime)
             {
                 m_spawnAge = 15.0f;
                 SelectNextItem(1, false, "primary");
-                if (!inventory->GetCurrentItem()) SelectNextItem(1, false);
+                if (!inventory->GetCurrentItem()) SelectNextItem(1, false, nullptr);
                 CryLogAlways("[SplitScreen] empty hands after spawn: took %s", GetCurrentItem() ? GetCurrentItem()->GetEntity()->GetClass()->GetName() : "nothing");
             }
         }
