@@ -188,7 +188,14 @@ void CCoopPlayer::UpdateItemSync(float frameTime)
         if (GetHealth() <= 0 && g_pGame->GetIGameFramework()->GetIViewSystem()->IsPlayingCutScene())
         {
             m_sceneFxTimer -= frameTime;
-            if (m_sceneFxTimer <= 0) { m_sceneFxTimer = 0.5f; ResetScreenFX(); }
+            if (m_sceneFxTimer <= 0)
+            {
+                m_sceneFxTimer = 0.5f;
+                ResetScreenFX();
+                // The death view's blur is a plain post effect, outside the blend groups.
+                gEnv->p3DEngine->SetPostEffectParam("FilterBlurring_Amount", 0.0f);
+                gEnv->p3DEngine->SetPostEffectParam("FilterRadialBlurring_Amount", 0.0f);
+            }
         }
         else m_sceneFxTimer = 0;
         // Split-screen: a window that joined with the others sometimes starts empty-handed
