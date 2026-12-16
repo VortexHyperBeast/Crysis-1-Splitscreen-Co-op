@@ -11,6 +11,22 @@ if(found LESS 0)
     message(FATAL_ERROR "The pinned PlayerInput patch no longer matches.")
 endif()
 string(REPLACE "${old}" "${old}\n\t\t\tSplitScreen::AspectViewport(vw, vh);" source "${source}")
+# The pad's left stick only switched pad movement on through its forward axis: a stick
+# held exactly sideways (a dead zone gives exactly 0 forward) did not strafe. Either axis counts.
+foreach(fragment
+        "\t\tm_xi_deltaMovement.x = value;\n\t}"
+        "if(fabsf(value)>0.001 && !m_bUseXIInput)"
+        "else if(fabsf(value)<=0.001 && m_bUseXIInput)")
+    string(FIND "${source}" "${fragment}" found)
+    if(found LESS 0)
+        message(FATAL_ERROR "The pinned PlayerInput stick patch no longer matches: ${fragment}")
+    endif()
+endforeach()
+string(REPLACE "\t\tm_xi_deltaMovement.x = value;\n\t}"
+    "\t\tm_xi_deltaMovement.x = value;\n\t\tif(fabsf(value)>0.001f && !m_bUseXIInput)\n\t\t\tm_bUseXIInput = true;\n\t\telse if(fabsf(value)<=0.001f && fabsf(m_xi_deltaMovement.y)<=0.001f && m_bUseXIInput)\n\t\t{\n\t\t\tm_bUseXIInput = false;\n\t\t\tif (!GetMoveButtonsState())\n\t\t\t\tm_actions &= ~ACTION_MOVE;\n\t\t\tm_deltaMovement.zero();\n\t\t}\n\t}"
+    source "${source}")
+string(REPLACE "if(fabsf(value)>0.001 && !m_bUseXIInput)" "if((fabsf(value)>0.001 || fabsf(m_xi_deltaMovement.x)>0.001) && !m_bUseXIInput)" source "${source}")
+string(REPLACE "else if(fabsf(value)<=0.001 && m_bUseXIInput)" "else if(fabsf(value)<=0.001 && fabsf(m_xi_deltaMovement.x)<=0.001 && m_bUseXIInput)" source "${source}")
 string(REPLACE "#include \"StdAfx.h\"" "#include \"StdAfx.h\"\n#include \"SplitScreen.h\"" source "${source}")
 set(COOP_PLAYER_INPUT "${CMAKE_BINARY_DIR}/generated/PlayerInput.cpp")
 set(previous "")

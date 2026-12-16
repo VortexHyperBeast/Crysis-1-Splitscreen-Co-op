@@ -3054,6 +3054,17 @@ EntityId CCoopRules::GetSpawnLocation(EntityId playerId, bool ignoreTeam, bool i
             home = SavedPosition() + side * (1.5f * float((index + 1) / 2) * (index % 2 ? 1.0f : -1.0f));
             spawn->SetRotation(Quat::CreateRotationZ(m_save.angles.z));
         }
+        else if (CoopMode::Ice())
+        {
+            // Paradise Lost's opening scene leaves the team at cine_1_endPoint, 80 m from the
+            // level's start inside the alien wreck, which a respawn there cannot leave.
+            if (IEntity* end = gEnv->pEntitySystem->FindEntityByName("cine_1_endPoint"))
+            {
+                const Vec3 side = end->GetWorldRotation().GetColumn0();
+                home = end->GetWorldPos() + side * (1.5f * float((index + 1) / 2) * (index % 2 ? 1.0f : -1.0f));
+                spawn->SetRotation(end->GetWorldRotation());
+            }
+        }
         // Never force a spawn inside a player or solid geometry. With no safe
         // place, the request remains pending until it can succeed.
         if (PlaceSpawn(playerId, spawn, home, SpawnSearch(search)))
@@ -4032,6 +4043,44 @@ void CCoopRules::UpdateReviveTest(float frameTime)
     }
 }
 
+void CCoopRules::UpdateZeroGRegroup()
+{
+    // Core: the ship's zero gravity, once switched on by the first player at its trigger,
+    // floats the whole level. A teammate left outside would drift there for good: bring
+    // the team to whoever went in, once.
+    if (!CoopMode::Core() || m_zeroGRegrouped) return;
+    std::vector<CActor*> players;
+    CActor* inside = nullptr;
+    IEntity* trigger = gEnv->pEntitySystem->FindEntityByName("AB2_Zero_G_Trigger");
+    float nearest = 1e12f;
+    IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+    while (IActor* next = actors->Next())
+    {
+        CActor* actor = static_cast<CActor*>(next);
+        if (!actor->IsPlayer() || actor->GetHealth() <= 0 || actor->GetSpectatorMode()) continue;
+        players.push_back(actor);
+        const SActorStats* stats = actor->GetActorStats();
+        if (!stats || !stats->inZeroG) continue;
+        const float distance = trigger ? trigger->GetWorldPos().GetSquaredDistance(actor->GetEntity()->GetWorldPos()) : 0;
+        if (!inside || distance < nearest) { inside = actor; nearest = distance; }
+    }
+    if (!inside) return;
+    m_zeroGRegrouped = true;
+    const Vec3 target = inside->GetEntity()->GetWorldPos();
+    const Ang3 angles(inside->GetEntity()->GetWorldRotation());
+    const Vec3 side = inside->GetEntity()->GetWorldRotation().GetColumn0();
+    int step = 0;
+    for (CActor* actor : players)
+    {
+        if (actor == inside || actor->GetLinkedVehicle() ||
+            actor->GetEntity()->GetWorldPos().GetSquaredDistance(target) < 40.0f * 40.0f) continue;
+        ++step;
+        const Vec3 position = target + side * (1.5f * float((step + 1) / 2) * (step % 2 ? 1.0f : -1.0f));
+        MovePlayer(actor, position, angles);
+        CryLogAlways("[CrysisCoop] COOP zerog regroup %s -> %s", actor->GetEntity()->GetName(), inside->GetEntity()->GetName());
+    }
+}
+
 void CCoopRules::UpdateRespawn(float frameTime)
 {
     UpdateReviveTest(frameTime);
@@ -4639,6 +4688,7 @@ void CCoopRules::PostUpdate(float frameTime)
         }
         // Before the wipe check: the downed die once nobody is left to revive them.
         m_revive.UpdateServer(frameTime, *this);
+        UpdateZeroGRegroup();
         if (!static_cast<CCoopGame*>(g_pGame)->Intro().BlocksGameplay())
         {
             UpdateIsland();
