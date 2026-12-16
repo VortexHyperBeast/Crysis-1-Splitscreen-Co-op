@@ -226,6 +226,7 @@ void HookFocus()
 
 LRESULT CALLBACK SplitWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
+    if (g_kbm && message != WM_CLOSE) return CallWindowProc(g_previousProc, window, message, wparam, lparam);
     switch (message)
     {
     case WM_ACTIVATE:
@@ -238,14 +239,25 @@ LRESULT CALLBACK SplitWindowProc(HWND window, UINT message, WPARAM wparam, LPARA
         return 0;
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
+    case WM_CLOSE:
+        // Say goodbye: without it the server keeps this player for its 30 s timeout.
+        if (gEnv->pConsole && g_pGame && g_pGame->GetIGameFramework()->GetClientChannel())
+        {
+            CryLogAlways("[SplitScreen] Window closed: disconnecting");
+            gEnv->pConsole->ExecuteString("disconnect");
+            Sleep(200);   // the network thread sends it
+        }
+        break;
     }
     return CallWindowProc(g_previousProc, window, message, wparam, lparam);
 }
 
 void SubclassWindow()
 {
-    if (g_kbm || g_previousProc || !g_window) return;
+    if (g_previousProc || !g_window) return;
     g_previousProc = reinterpret_cast<WNDPROC>(SetWindowLongPtr(g_window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&SplitWindowProc)));
+    // The keyboard player's window keeps real focus handling (only WM_CLOSE is ours).
+    if (g_kbm) return;
     // This window may have lost the focus to a later player's window before
     // the hook was in place; tell the engine it is active again.
     CallWindowProc(g_previousProc, g_window, WM_ACTIVATEAPP, TRUE, 0);

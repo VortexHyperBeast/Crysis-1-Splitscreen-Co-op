@@ -50,6 +50,7 @@ private:
     EntityId m_vehicleItem = 0;
     void UpdateVehicleSeat(float frameTime);
     float m_seatLost = 0;
+    float m_spawnAge = 0;
     bool m_wasVehicleWeaponSeat = false;
     IAIActor* m_loggedAI = nullptr;
     int m_loggedCloakState = -1;

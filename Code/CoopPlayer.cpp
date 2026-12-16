@@ -184,6 +184,23 @@ void CCoopPlayer::UpdateItemSync(float frameTime)
         // Several native paths (freefall, revive, ladders, pickups) call the
         // item system directly and never mark the aspect, leaving the other
         // machines on the previous item.
+        // Split-screen: a window that joined with the others sometimes starts empty-handed
+        // although its weapons arrived (Recovery, 3 players): take one up, only just after spawning.
+        if (SplitScreen::Enabled())
+        {
+            const bool alive = GetHealth() > 0 && !GetSpectatorMode();
+            if (!alive) m_spawnAge = 0;
+            else m_spawnAge += frameTime;
+            if (alive && m_spawnAge > 3.0f && m_spawnAge < 15.0f && !inventory->GetCurrentItem() && !GetHolsteredItem() &&
+                !GetLinkedVehicle() && inventory->GetCount() > 0 && !CCoopRevive::Downed(GetEntityId()) &&
+                !g_pGame->GetIGameFramework()->GetIViewSystem()->IsPlayingCutScene())
+            {
+                m_spawnAge = 15.0f;
+                SelectNextItem(1, false, "primary");
+                if (!inventory->GetCurrentItem()) SelectNextItem(1, false);
+                CryLogAlways("[SplitScreen] empty hands after spawn: took %s", GetCurrentItem() ? GetCurrentItem()->GetEntity()->GetClass()->GetName() : "nothing");
+            }
+        }
         const EntityId current = inventory->GetCurrentItem();
         if (current != m_sentItem)
         {
