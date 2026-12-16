@@ -91,6 +91,57 @@ bool PatchImport(HMODULE module, const char* dll, const char* name, WORD ordinal
 }
 
 // ---------------------------------------------------------------------------
+// Server: when one window closes, Windows answers the server's next packets to it with
+// "port unreachable", which a UDP socket reports on its next receive (WSAECONNRESET).
+// CryNetwork then sometimes dropped another window too (test27, 1 in 15). Turn that
+// report off on each socket the network layer reads from (SIO_UDP_CONNRESET).
+using RecvFromFn = int(WINAPI*)(UINT_PTR, char*, int, int, void*, int*);
+using WSARecvFromFn = int(WINAPI*)(UINT_PTR, void*, DWORD, DWORD*, DWORD*, void*, int*, void*, void*);
+using WSAIoctlFn = int(WINAPI*)(UINT_PTR, DWORD, void*, DWORD, void*, DWORD, DWORD*, void*, void*);
+RecvFromFn g_recvFrom = nullptr;
+WSARecvFromFn g_wsaRecvFrom = nullptr;
+UINT_PTR g_quietSockets[32] = {};
+
+void QuietSocket(UINT_PTR socket)
+{
+    for (UINT_PTR known : g_quietSockets)
+        if (known == socket) return;
+    static WSAIoctlFn ioctl = reinterpret_cast<WSAIoctlFn>(GetProcAddress(GetModuleHandleA("ws2_32.dll"), "WSAIoctl"));
+    if (!ioctl) return;
+    BOOL report = FALSE;
+    DWORD bytes = 0;
+    const DWORD SioUdpConnReset = 0x9800000C;   // _WSAIOW(IOC_VENDOR, 12)
+    const int result = ioctl(socket, SioUdpConnReset, &report, sizeof(report), nullptr, 0, &bytes, nullptr, nullptr);
+    for (UINT_PTR& slot : g_quietSockets)
+        if (!slot) { slot = socket; break; }
+    CryLogAlways("[SplitScreen] UDP socket %llu: unreachable reports off (%d)", (unsigned long long)socket, result);
+}
+
+int WINAPI SplitRecvFrom(UINT_PTR socket, char* buffer, int length, int flags, void* from, int* fromLength)
+{
+    QuietSocket(socket);
+    return g_recvFrom(socket, buffer, length, flags, from, fromLength);
+}
+
+int WINAPI SplitWSARecvFrom(UINT_PTR socket, void* buffers, DWORD count, DWORD* received, DWORD* flags, void* from, int* fromLength, void* overlapped, void* completion)
+{
+    QuietSocket(socket);
+    return g_wsaRecvFrom(socket, buffers, count, received, flags, from, fromLength, overlapped, completion);
+}
+
+void HookUdp()
+{
+    HMODULE network = GetModuleHandleA("CryNetwork.dll");
+    int hooked = 0;
+    for (const char* ws : {"WS2_32.dll", "WSOCK32.dll"})
+    {
+        hooked += PatchImport(network, ws, "recvfrom", 17, reinterpret_cast<void*>(&SplitRecvFrom), reinterpret_cast<void**>(&g_recvFrom)) ? 1 : 0;
+        hooked += PatchImport(network, ws, "WSARecvFrom", 0, reinterpret_cast<void*>(&SplitWSARecvFrom), reinterpret_cast<void**>(&g_wsaRecvFrom)) ? 1 : 0;
+    }
+    CryLogAlways("[SplitScreen] UDP hook %s", hooked ? "installed" : "NOT FOUND");
+}
+
+// ---------------------------------------------------------------------------
 // Pads: the game sees this player's pad as pad 0 and no other pad.
 using XInputGetStateFn = DWORD(WINAPI*)(DWORD, void*);
 using XInputSetStateFn = DWORD(WINAPI*)(DWORD, void*);
@@ -251,6 +302,7 @@ void ApplyWindow()
 void SplitScreen::Init()
 {
     if (const char* players = Arg("split_players")) g_autoStart = atoi(players);
+    if (g_autoStart > 0) HookUdp();
     if (gEnv->pSystem->IsDedicated()) return;
     const char* player = Arg("split_player");
     if (!player || atoi(player) <= 0) return;
