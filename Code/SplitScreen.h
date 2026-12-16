@@ -32,6 +32,7 @@ void AspectViewport(int& width, int& height);
 void NoteSkipVote();
 // Back belongs to the skip vote: during it and for 2 s after.
 bool BackReserved();
+void UpdateBackHold();
 // The in-game SPLITSCREEN CO-OP screen is open (the Flash menu ignores the mouse).
 bool MenuOpen();
 void SetMenuOpen(bool open);

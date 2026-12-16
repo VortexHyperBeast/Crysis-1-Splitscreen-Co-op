@@ -409,6 +409,7 @@ void SplitScreen::Update()
     UpdateProgress();
     UpdateServerCommands();
     if (!g_player) return;
+    UpdateBackHold();
     if (!g_window && gEnv->pRenderer)
     {
         g_window = static_cast<HWND>(gEnv->pRenderer->GetHWND());
@@ -471,12 +472,22 @@ void SplitScreen::AspectViewport(int& width, int& height)
     height = 900;
 }
 
-namespace { float g_skipVoteSeen = -100; }
+namespace { float g_skipVoteSeen = -100; bool g_backHeldSinceVote = false; }
 void SplitScreen::NoteSkipVote() { g_skipVoteSeen = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0; }
+// Every frame: BACK held for the skip vote may be let go only after the scene ended; that
+// release must not count as a tap that opens the menu. Reserved while held, and 1 s after.
+void SplitScreen::UpdateBackHold()
+{
+    const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
+    const bool held = g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && (state.buttons & 0x0020);
+    if (held && now - g_skipVoteSeen < 0.5f) g_backHeldSinceVote = true;
+    if (g_backHeldSinceVote && !held) { g_backHeldSinceVote = false; g_skipVoteSeen = now - 2.0f; }
+}
 bool SplitScreen::BackReserved()
 {
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
-    return now - g_skipVoteSeen < 3.0f;
+    return g_backHeldSinceVote || now - g_skipVoteSeen < 3.0f;
 }
 
 namespace { bool g_menuOpen = false; }

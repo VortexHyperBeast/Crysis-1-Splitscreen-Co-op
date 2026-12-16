@@ -207,6 +207,7 @@ try {
         # Four copies of the game fill 12 GB: medium textures (each view is a quarter of the screen) save memory.
         if ($Players -ge 4) { $launchArgs += @('+sys_spec_Texture', '2') }
         if ($ExtraArgs) { $launchArgs += ($ExtraArgs -split ' ') }
+        $launchArgs += @('+name', "Player$player")   # named before joining: no "Nomad connected"
         $launchArgs += @('+connect', '127.0.0.1', "$Port")
         Say ("Player {0}: pad {1}{2}, region {3}" -f $player, $pad, $(if ($player -eq $KeyboardPlayer) { ' + keyboard/mouse' } else { '' }), ($r -join ','))
         $clients += Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $launchArgs -WorkingDirectory $gameRoot -PassThru
