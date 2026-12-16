@@ -508,6 +508,46 @@ IEntity* CCoopPlayer::LinkToVehicle(EntityId vehicleId)
     const EntityId before = GetLinkedVehicle() ? GetLinkedVehicle()->GetEntityId() : 0;
     IEntity* linked = CPlayer::LinkToVehicle(vehicleId);
     Vec3 pos = GetEntity()->GetWorldPos();
+    // Split-screen: the headless server's exit point often lands on the roof or under the
+    // vehicle (US APC, speedboat, jeeps), where the player falls or is crushed. Put the player
+    // on the ground beside it instead.
+    if (gEnv->bServer && before && !vehicleId && SplitScreen::AutoStartPlayers() > 0)
+        if (IEntity* vehicle = gEnv->pEntitySystem->GetEntity(before))
+        {
+            AABB box, local;
+            vehicle->GetWorldBounds(box);
+            vehicle->GetLocalBounds(local);
+            // On the roof or underneath: inside the vehicle's own outline, seen from above.
+            const Vec3 at = vehicle->GetWorldTM().GetInverted().TransformPoint(pos);
+            const bool inside = at.x > local.min.x + 0.1f && at.x < local.max.x - 0.1f && at.y > local.min.y + 0.1f && at.y < local.max.y - 0.1f;
+            if (inside && gEnv->pPhysicalWorld)
+            {
+                const Matrix34& tm = vehicle->GetWorldTM();
+                const Vec3 right = tm.GetColumn0().GetNormalizedSafe(Vec3(1, 0, 0)), forward = tm.GetColumn1().GetNormalizedSafe(Vec3(0, 1, 0));
+                const Vec3 centre = box.GetCenter();
+                const float halfWidth = 0.5f * max(box.max.x - box.min.x, box.max.y - box.min.y);
+                const Vec3 sides[] = { -right, right, -forward, forward };
+                for (const Vec3& side : sides)
+                {
+                    const Vec3 above = centre + side * (halfWidth + 1.2f) + Vec3(0, 0, box.max.z - centre.z + 1.0f);
+                    ray_hit hit;
+                    IPhysicalEntity* skip = vehicle->GetPhysics();
+                    if (!gEnv->pPhysicalWorld->RayWorldIntersection(above, Vec3(0, 0, -(box.max.z - box.min.z) - 6.0f),
+                        ent_static | ent_terrain | ent_rigid | ent_sleeping_rigid, rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1, skip ? &skip : nullptr, skip ? 1 : 0))
+                        continue;
+                    if (hit.pCollider == skip || hit.n.z < 0.6f) continue;
+                    const Vec3 ground = hit.pt + Vec3(0, 0, 0.1f);
+                    // Water under a boat: the surface, not the sea floor.
+                    const float water = gEnv->p3DEngine->GetWaterLevel(&ground);
+                    pos = water > ground.z ? Vec3(ground.x, ground.y, water) : ground;
+                    Matrix34 player = GetEntity()->GetWorldTM();
+                    player.SetTranslation(pos);
+                    GetEntity()->SetWorldTM(player);
+                    CryLogAlways("[CrysisCoop] VEHICLE exit moved beside %s", vehicle->GetName());
+                    break;
+                }
+            }
+        }
     // Split-screen: the vehicle's exit point may already hold a teammate who left before;
     // two bodies in one spot fill each other's view. Step aside (server, which owns it).
     if (gEnv->bServer && before && !vehicleId && SplitScreen::AutoStartPlayers() > 1)

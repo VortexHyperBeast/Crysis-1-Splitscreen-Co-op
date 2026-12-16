@@ -3791,6 +3791,21 @@ void CCoopRules::RestoreSavedInventory(CActor* actor)
     // As many of each class as were saved: a pair of pistols comes back as a pair.
     std::map<string, int> wanted;
     for (const string& item : saved->second.items) ++wanted[item];
+    // What the level hands out at its start (Recovery: FY71 and shotgun) but the player did not
+    // carry at the save goes first: the weapon slots are limited, and the saved SCAR would not fit.
+    if (!wanted.empty())
+    {
+        std::vector<EntityId> extra;
+        for (int i = 0; i < inventory->GetCount(); ++i)
+            if (IEntity* item = gEnv->pEntitySystem->GetEntity(inventory->GetItem(i)))
+                if (!wanted.count(item->GetClass()->GetName())) extra.push_back(item->GetId());
+        for (EntityId id : extra)
+        {
+            inventory->RemoveItem(id);
+            gEnv->pEntitySystem->RemoveEntity(id);
+        }
+        if (!extra.empty()) CryLogAlways("[CrysisCoop] COOP save inventory removed %u level items", unsigned(extra.size()));
+    }
     for (const auto& item : wanted)
         if (classes->FindClass(item.first.c_str()))
             for (int count = inventory->GetCountOfClass(item.first.c_str()); count < item.second; ++count)
