@@ -621,6 +621,7 @@ void CCoopRules::BreakHud()
     CHUD* hud = g_pGame->GetHUD();
     if (!hud) return;
     hud->BreakHUD(1);
+    m_hudIsBroken = true;
     const bool shown = HudDrawn(hud);
     m_hudBreakFrames = shown ? -1 : 0;
     CryLogAlways("[CrysisCoop] HUD break visible=%d", shown ? 1 : 0);
@@ -629,11 +630,33 @@ void CCoopRules::BreakHud()
 void CCoopRules::RebootHud()
 {
     m_hudBreakFrames = -1;
+    m_hudIsBroken = false;
+    m_hudRebreakAt = -1;
     if (CHUD* hud = g_pGame->GetHUD()) hud->ShowBootSequence();
 }
 
 void CCoopRules::UpdateHudBreak()
 {
+    // The respawn rebuilds the HUD whole; break it again while the level still has it broken.
+    if (IActor* local = g_pGame->GetIGameFramework()->GetClientActor())
+    {
+        const float now = gEnv->pTimer->GetCurrTime();
+        if (local->GetHealth() <= 0) m_localWasDead = true;
+        else if (m_localWasDead)
+        {
+            m_localWasDead = false;
+            if (m_hudIsBroken) m_hudRebreakAt = now + 1.5f;
+        }
+        if (m_hudRebreakAt >= 0 && now >= m_hudRebreakAt)
+        {
+            m_hudRebreakAt = -1;
+            if (m_hudIsBroken)
+            {
+                CryLogAlways("[CrysisCoop] HUD break again after respawn");
+                BreakHud();
+            }
+        }
+    }
     CHUD* hud = g_pGame->GetHUD();
     if (m_hudBreakFrames < 0 || !hud) return;
     if (!HudDrawn(hud)) { m_hudBreakFrames = 0; return; }
@@ -3309,6 +3332,12 @@ bool CCoopRules::OnClientConnect(int channelId, bool isReset)
 {
     // Lua revives a channel the last level carried at once; the hold keeps
     // it a spectator until the whole team has loaded.
+    // Split-screen players join without a name, which Lua announces as "Nomad"; each
+    // window renames its player to PlayerN once spawned.
+    if (SplitScreen::AutoStartPlayers() > 0)
+        if (INetChannel* channel = m_pGameFramework->GetNetChannel(channelId))
+            if (!channel->GetNickname() || !*channel->GetNickname() || !stricmp(channel->GetNickname(), "Nomad"))
+                channel->SetNickname("Player");
     const bool result = CGameRules::OnClientConnect(channelId, isReset);
     if (StartHolding()) HoldSpectator(GetActorByChannelId(channelId), false);
     return result;

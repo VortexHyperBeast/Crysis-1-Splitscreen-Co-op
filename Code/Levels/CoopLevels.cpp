@@ -1575,6 +1575,18 @@ protected:
                         Set(shake.child("Inputs") ? shake.child("Inputs") : shake.append_child("Inputs"), "AtPlayer", "1");
             }
         }
+        // An entity id wired into EntityPos's pos (Harbor: US_guys, Squadmate, Hut_Guy_on_top,
+        // Hut_Before) moves the entity to (id, id, id). Single player fired it once at the start;
+        // the first-player node fires again whenever the first living player changes, and threw
+        // both players off the map. Only the entityId link means something.
+        for (pugi::xml_node position : All(nodes, "Node[@Class='Entity:EntityPos']"))
+            for (pugi::xml_node edge : All(edges, "Edge[@nodeIn='" + Attr(position, "Id") + "' and @portIn='pos']"))
+            {
+                const std::string sourceClass = Attr(byId(Attr(edge, "nodeOut")), "Class");
+                if (Same(sourceClass.c_str(), "Game:LocalPlayer") || Same(sourceClass.c_str(), "Coop:FirstPlayer") ||
+                    Same(sourceClass.c_str(), "Entity:EntityId"))
+                    edges.remove_child(edge);
+            }
         // The player's first-person weapon animation (Core's weapon floating as the
         // gravity goes): each client plays it on its own selected item.
         for (pugi::xml_node animation : All(nodes, "Node[@Class='Crysis:ItemAnimation']"))

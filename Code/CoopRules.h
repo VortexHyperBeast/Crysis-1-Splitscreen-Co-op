@@ -460,6 +460,10 @@ private:
     int m_skipHeldId = 0;
     // Visible frames a pending HUD break has waited (-1: none pending).
     int m_hudBreakFrames = -1;
+    // The level broke the HUD and has not rebooted it: a respawn shows it whole again.
+    bool m_hudIsBroken = false;
+    bool m_localWasDead = false;
+    float m_hudRebreakAt = -1;
     void UpdateHudBreak();
     // Each playing scene's screen effects as it started; a skipped one gets them back.
     std::map<string, std::vector<float>> m_sceneScreens;
