@@ -27,21 +27,22 @@ string(REPLACE "\t\tm_xi_deltaMovement.x = value;\n\t}"
     source "${source}")
 string(REPLACE "if(fabsf(value)>0.001 && !m_bUseXIInput)" "if((fabsf(value)>0.001 || fabsf(m_xi_deltaMovement.x)>0.001) && !m_bUseXIInput)" source "${source}")
 string(REPLACE "else if(fabsf(value)<=0.001 && m_bUseXIInput)" "else if(fabsf(value)<=0.001 && fabsf(m_xi_deltaMovement.x)<=0.001 && m_bUseXIInput)" source "${source}")
-# Pads have no prone button (B is crouch). In split-screen, holding B for half a second lies
-# down (the toggle_stance timer below turns crouch into prone); tapping B while prone stands up.
+# Pads have no prone button. B is binoculars on a tap and push-to-talk when held over 0.5 s
+# (online only); in split-screen that hold toggles prone instead. Clicking the left stick
+# (crouch) while prone stands up rather than crouching and dropping back down on release.
 foreach(fragment
-        "\t\tif (activationMode == eAAM_OnPress)\n\t\t{\n\t\t\tm_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);\n\t\t}\n\n\t\tif (g_pGameCVars->cl_crouchToggle)"
-        "if((fNow - m_fCrouchPressedTime) > 300.0f)")
+        "\t\t\tm_binocularsTime = 0.0f;\n\t\t\tif(gEnv->bMultiplayer)"
+        "\t\tif (activationMode == eAAM_OnPress)\n\t\t{\n\t\t\tm_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);\n\t\t}\n\n\t\tif (g_pGameCVars->cl_crouchToggle)")
     string(FIND "${source}" "${fragment}" found)
     if(found LESS 0)
         message(FATAL_ERROR "The pinned PlayerInput prone patch no longer matches: ${fragment}")
     endif()
 endforeach()
-string(REPLACE "\t\tif (activationMode == eAAM_OnPress)\n\t\t{\n\t\t\tm_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);\n\t\t}\n\n\t\tif (g_pGameCVars->cl_crouchToggle)"
-    "\t\tif (activationMode == eAAM_OnPress)\n\t\t{\n\t\t\tm_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);\n\t\t}\n\n\t\tif (SplitScreen::Enabled() && value > 0.0f && SplitScreen::PadButtonDown(0x2000))\n\t\t{\n\t\t\tif (m_actions & ACTION_PRONE)\n\t\t\t{\n\t\t\t\tm_actions &= ~(ACTION_PRONE | ACTION_CROUCH);\n\t\t\t\tm_fCrouchPressedTime = -1.0f;\n\t\t\t\treturn false;\n\t\t\t}\n\t\t\tm_fCrouchPressedTime = gEnv->pTimer->GetAsyncTime().GetMilliSeconds();\n\t\t}\n\t\telse if (SplitScreen::Enabled() && value <= 0.0f)\n\t\t\tm_fCrouchPressedTime = -1.0f;\n\n\t\tif (g_pGameCVars->cl_crouchToggle)"
+string(REPLACE "\t\t\tm_binocularsTime = 0.0f;\n\t\t\tif(gEnv->bMultiplayer)"
+    "\t\t\tm_binocularsTime = 0.0f;\n\t\t\tif(SplitScreen::Enabled())\n\t\t\t{\n\t\t\t\tif(CanMove() && !m_pPlayer->GetLinkedVehicle() && !m_pPlayer->m_stats.mountedWeaponID)\n\t\t\t\t{\n\t\t\t\t\tm_actions &= ~ACTION_CROUCH;\n\t\t\t\t\tOnActionProne(0, g_pGame->Actions().prone, eAAM_OnPress, 1.0f);\n\t\t\t\t\tCryLogAlways(\"[SplitScreen] Hold B: prone=%d\", (m_actions & ACTION_PRONE) ? 1 : 0);\n\t\t\t\t}\n\t\t\t}\n\t\t\telse if(gEnv->bMultiplayer)"
     source "${source}")
-string(REPLACE "if((fNow - m_fCrouchPressedTime) > 300.0f)"
-    "if((fNow - m_fCrouchPressedTime) > (SplitScreen::Enabled() ? 500.0f : 300.0f))"
+string(REPLACE "\t\tif (activationMode == eAAM_OnPress)\n\t\t{\n\t\t\tm_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);\n\t\t}\n\n\t\tif (g_pGameCVars->cl_crouchToggle)"
+    "\t\tif (activationMode == eAAM_OnPress)\n\t\t{\n\t\t\tm_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);\n\t\t}\n\n\t\tif (SplitScreen::Enabled() && value > 0.0f && (m_actions & ACTION_PRONE) && SplitScreen::PadButtonDown(0x0040))\n\t\t{\n\t\t\tm_actions &= ~(ACTION_PRONE | ACTION_CROUCH);\n\t\t\treturn false;\n\t\t}\n\n\t\tif (g_pGameCVars->cl_crouchToggle)"
     source "${source}")
 string(REPLACE "#include \"StdAfx.h\"" "#include \"StdAfx.h\"\n#include \"SplitScreen.h\"" source "${source}")
 set(COOP_PLAYER_INPUT "${CMAKE_BINARY_DIR}/generated/PlayerInput.cpp")
