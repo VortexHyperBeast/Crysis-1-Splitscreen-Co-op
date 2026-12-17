@@ -2811,10 +2811,22 @@ private:
             ActivateOutput(&m_info, OutPassengerId, first->GetEntityId());
         }
         else if (!matched) m_active = false;
+        // The ride waits for the whole team and a gunner; say so (Exodus' LTV: nothing showed).
+        if (!matched && isGunnerSeat(seat) && !aboard.empty() && rules)
+        {
+            const float now = gEnv->pTimer->GetCurrTime();
+            if (now >= m_nextHint)
+            {
+                m_nextHint = now + 5.0f;
+                rules->SendTextMessage(eTextMessageCenter, !allIn ? "Waiting for every player to board" :
+                    "One player must take the gunner seat");
+            }
+        }
     }
     SActivationInfo m_info;
     EntityId m_vehicleId = 0;
     bool m_active = false;
+    float m_nextHint = 0;
 };
 
 // Input:ActionFilter for vehicle_no_seat_change_and_exit. Relays the filter state to every
