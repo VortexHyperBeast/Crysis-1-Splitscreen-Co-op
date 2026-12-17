@@ -3584,9 +3584,9 @@ private:
         {
             const std::string id = Attr(damage, "Id");
             pugi::xml_node owner = One(edges, "Edge[@nodeIn='" + id + "' and @portIn='entityId']");
-            if (!owner || !Same(Attr(byId(Attr(owner, "nodeOut")), "Class").c_str(), "Game:LocalPlayer"))
+            if (!owner || !In(Attr(byId(Attr(owner, "nodeOut")), "Class").c_str(), {"Game:LocalPlayer", "Coop:FirstPlayer"}))
                 continue;
-            std::vector<std::string> open = {id}, areas;
+            std::vector<std::string> open = {id}, areas, areaNodes;
             std::unordered_set<std::string> seen = {id};
             while (!open.empty())
             {
@@ -3602,6 +3602,7 @@ private:
                     {
                         const auto name = names.find(Lower(Attr(source, "EntityGUID_64")));
                         if (name != names.end()) areas.push_back(name->second);
+                        areaNodes.push_back(Attr(source, "Id"));
                     }
                     else if (In(sourceClass.c_str(), {"Logic:Any", "Time:Delay", "Logic:Blocker"}) && seen.insert(Attr(source, "Id")).second)
                         open.push_back(Attr(source, "Id"));
@@ -3615,6 +3616,17 @@ private:
             Set(damage, "Class", "Coop:DamageEntered");
             Set(damage.child("Inputs") ? damage.child("Inputs") : damage.append_child("Inputs"), "Areas", list);
             edges.remove_child(owner);
+            // The same entry fading the screen out or breaking the HUD (Exodus' cliff
+            // Kill_trigger) did it for every player, for good: single player reloaded a save.
+            for (const std::string& area : areaNodes)
+                for (pugi::xml_node edge : All(edges, "Edge[@nodeOut='" + area + "' and @portOut='Enter']"))
+                {
+                    pugi::xml_node target = byId(Attr(edge, "nodeIn"));
+                    const std::string targetClass = Attr(target, "Class");
+                    if (In(targetClass.c_str(), {"CrysisFX:ScreenFader", "Coop:ScreenFader"}) ||
+                        (In(targetClass.c_str(), {"HUD:HUDControl", "Coop:HudControl"}) && Same(Attr(edge, "portIn").c_str(), "BreakSeq")))
+                        edges.remove_child(edge);
+                }
         }
     }
 

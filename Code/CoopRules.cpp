@@ -646,6 +646,13 @@ void CCoopRules::UpdateHudBreak()
         {
             m_localWasDead = false;
             if (m_hudIsBroken) m_hudRebreakAt = now + 1.5f;
+            // A fade-out left on screen (a death trigger's fade, which single player ended by
+            // loading a save) would leave the respawned player in front of a blank screen.
+            if (m_fade.active && m_fade.to.a > 0)
+            {
+                m_fade.active = false;
+                CryLogAlways("[CrysisCoop] FLOW fade cleared after respawn");
+            }
         }
         if (m_hudRebreakAt >= 0 && now >= m_hudRebreakAt)
         {
