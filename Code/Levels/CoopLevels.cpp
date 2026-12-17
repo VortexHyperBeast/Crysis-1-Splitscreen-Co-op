@@ -3575,7 +3575,7 @@ private:
 
     // Game:DamageActor on the local player, as a trigger is entered (Reckoning's
     // water and jet blast): the player who entered it.
-    static void DamageEnteringPlayers(pugi::xml_node graph, pugi::xml_node owner, const std::unordered_map<std::string, std::string>& names)
+    static void DamageEnteringPlayers(pugi::xml_node graph, pugi::xml_node graphOwner, const std::unordered_map<std::string, std::string>& names)
     {
         pugi::xml_node nodes = graph.child("Nodes");
         pugi::xml_node edges = graph.child("Edges");
@@ -3602,7 +3602,7 @@ private:
                     if (In(sourceClass.c_str(), {"entity:AreaTrigger", "entity:ProximityTrigger"}) && Same(Attr(edge, "portOut").c_str(), "Enter"))
                     {
                         // A trigger graph's own entity (Exodus' Kill_trigger) has no GUID on the node.
-                        const auto name = names.find(Lower(source.attribute("GraphEntity") ? Attr(owner, "EntityGuid") : Attr(source, "EntityGUID_64")));
+                        const auto name = names.find(Lower(source.attribute("GraphEntity") ? Attr(graphOwner, "EntityGuid") : Attr(source, "EntityGUID_64")));
                         if (name != names.end()) areas.push_back(name->second);
                         areaNodes.push_back(Attr(source, "Id"));
                     }
