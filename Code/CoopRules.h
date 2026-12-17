@@ -49,6 +49,7 @@ public:
     void ProcessServerHit(HitInfo& hit) override;
     void UpdateZeroGRegroup();
     void UpdateAliveInventory();
+    void UpdateSuitReplay();
     float m_aliveInventoryNext = 0;
     bool m_zeroGRegrouped = false;
     void ProcessQueuedExplosions() override;
@@ -352,6 +353,10 @@ private:
     Vec3 SavedPosition() const;
     SavePoint m_save;
     std::map<int, SavedPlayer> m_aliveInventory;
+    // The level's suit flow (modes added or removed, defects, cloak level), for a player who
+    // joins or respawns after it: their new suit starts whole (Contact's broken suit).
+    std::map<string, std::pair<string, string>> m_suitState;
+    std::map<int, float> m_suitReplay;
     std::map<int, SavedPlayer> m_savedPlayers;
     // Carried from the last level by channel, until each player first spawns.
     static std::map<int, SavedPlayer> s_carried;

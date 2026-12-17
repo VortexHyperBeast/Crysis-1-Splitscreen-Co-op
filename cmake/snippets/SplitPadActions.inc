@@ -19,9 +19,11 @@
 		if (actionId == actions.sprint && ((press && SplitScreen::PadButtonDown(0x0100)) || (release && s_padBinocularsFromLB)))
 		{
 			s_padBinocularsFromLB = press;
-			if (press && !pVehicle && canMove)
+			CWeapon* pWeapon = m_pPlayer->GetInventory() ? m_pPlayer->GetWeapon(m_pPlayer->GetInventory()->GetCurrentItem()) : 0;
+			// LB also zooms a scope out (zoom_out); while looking through one it only does that.
+			const bool scoped = pWeapon && pWeapon->IsZoomed() && pWeapon->GetEntity()->GetClass() != CItem::sBinocularsClass;
+			if (press && !pVehicle && canMove && !scoped)
 			{
-				CWeapon* pWeapon = m_pPlayer->GetInventory() ? m_pPlayer->GetWeapon(m_pPlayer->GetInventory()->GetCurrentItem()) : 0;
 				const bool binoculars = pWeapon && pWeapon->GetEntity()->GetClass() == CItem::sBinocularsClass;
 				COffHand* pOffHand = static_cast<COffHand*>(m_pPlayer->GetWeaponByClass(CItem::sOffHandClass));
 				if (binoculars)

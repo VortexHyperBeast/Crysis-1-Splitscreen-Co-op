@@ -693,6 +693,12 @@ void CCoopRules::UpdateSceneScreen()
 
 void CCoopRules::SendFlowEvent(EFlowEvent kind, const string& text, const string& arg)
 {
+    if (kind == eFlow_SuitMode)
+    {
+        if (text == "Add" || text == "Remove") m_suitState["a" + arg] = { text, arg };
+        else if (text == "SetDefect" || text == "Repair") m_suitState["d" + arg] = { text, arg };
+        else if (text == "CloakLevel") m_suitState["c"] = { text, arg };
+    }
     if (kind == eFlow_SequenceStart) m_sequenceStarts[text] = arg;
     else if (kind == eFlow_SequenceStop) m_sequenceStarts.erase(text);
     else if (kind == eFlow_Progress)
@@ -969,6 +975,7 @@ bool CCoopRules::OnClientEnteredGame(int channelId, bool isReset)
             m_startHoldEntered.insert(channelId);
             HoldSpectator(GetActorByChannelId(channelId), true);
         }
+        if (!m_suitState.empty()) m_suitReplay[channelId] = gEnv->pTimer->GetCurrTime() + 1.5f;
         m_visibility.SendSnapshot(*this, channelId);
         m_objectives.SendSnapshot(*this, channelId);
         m_radar.SendSnapshot(*this, channelId);
@@ -3014,6 +3021,7 @@ void CCoopRules::RevivePlayer(CActor* actor, const Vec3& pos, const Ang3& angles
         m_joinedChannels.insert(actor->GetChannelId());
         m_pendingEquipment.insert(actor->GetEntityId());
         m_revive.OnRevived(actor->GetEntityId());
+        if (!m_suitState.empty()) m_suitReplay[int(actor->GetChannelId())] = gEnv->pTimer->GetCurrTime() + 1.5f;
         if (CoopMode::Ascension()) m_vtols.OnRevive(actor->GetEntityId());
         CryLogAlways("[CrysisCoop] COOP spawn channel=%u checkpoint=%d killed=%d x=%.3f y=%.3f z=%.3f",
             actor->GetChannelId(), m_checkpoint, m_progress, pos.x, pos.y, pos.z);
@@ -4086,6 +4094,28 @@ void CCoopRules::UpdateReviveTest(float frameTime)
     }
 }
 
+void CCoopRules::UpdateSuitReplay()
+{
+    const float now = gEnv->pTimer->GetCurrTime();
+    for (auto it = m_suitReplay.begin(); it != m_suitReplay.end();)
+    {
+        if (now < it->second) { ++it; continue; }
+        if (m_pGameFramework->GetNetChannel(it->first))
+        {
+            for (const auto& entry : m_suitState)
+            {
+                FlowEventParams params;
+                params.kind = eFlow_SuitMode;
+                params.text = entry.second.first;
+                params.arg = entry.second.second;
+                GetGameObject()->InvokeRMI(ClFlowEvent(), params, eRMI_ToClientChannel, it->first);
+            }
+            CryLogAlways("[CrysisCoop] FLOW suit state replay channel=%d entries=%d", it->first, int(m_suitState.size()));
+        }
+        it = m_suitReplay.erase(it);
+    }
+}
+
 void CCoopRules::UpdateAliveInventory()
 {
     // Every few seconds, each living player's inventory, for one who is dead when the level ends.
@@ -4749,6 +4779,7 @@ void CCoopRules::PostUpdate(float frameTime)
         m_revive.UpdateServer(frameTime, *this);
         UpdateZeroGRegroup();
         UpdateAliveInventory();
+        UpdateSuitReplay();
         if (!static_cast<CCoopGame*>(g_pGame)->Intro().BlocksGameplay())
         {
             UpdateIsland();
