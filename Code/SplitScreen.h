@@ -36,6 +36,9 @@ bool BackReserved();
 bool PadButtonDown(unsigned short mask);
 // The player's own pad's right trigger is pulled past half way.
 bool PadRightTrigger();
+// A cutscene takes the player's control: one window per monitor shows it full size.
+void SetCinema(bool scene);
+bool CinemaOn();
 void UpdateBackHold();
 // The in-game SPLITSCREEN CO-OP screen is open (the Flash menu ignores the mouse).
 bool MenuOpen();

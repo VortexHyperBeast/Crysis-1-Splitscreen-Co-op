@@ -5260,6 +5260,15 @@ void CCoopRules::Update(float frameTime)
     DrawFade(frameTime);
     // Split-screen overlays: drawn here, as the fade, so they land in this frame's scene.
     if (gEnv->bClient) static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawInGame();
+    // Split-screen: while a scene has the player's control, one view per monitor shows it.
+    if (gEnv->bClient && !gEnv->bServer && SplitScreen::Enabled())
+    {
+        IViewSystem* views = g_pGame->GetIGameFramework()->GetIViewSystem();
+        const bool scene = !SplitScreen::LobbyWaiting() && !SplitScreen::MenuOpen() &&
+            ((views && views->IsPlayingCutScene()) || m_sceneFrozen || m_localStaged ||
+             static_cast<CCoopGame*>(g_pGame)->Intro().BlocksGameplay());
+        SplitScreen::SetCinema(scene);
+    }
     if (!static_cast<CCoopGame*>(g_pGame)->Intro().BlocksGameplay()) DrawCutsceneVote();
     DrawStartHold();
     // The last word before the frame renders, after the scene graphs' updates.

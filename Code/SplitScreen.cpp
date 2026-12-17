@@ -25,6 +25,10 @@ bool g_mute = false;
 int g_subtitles = -1;     // hud_subtitles for every window, -1 = profile's
 RECT g_rect = {};
 bool g_hasRect = false;
+// -split_cinema: this window covers the monitor while a cutscene plays (the first player on it).
+RECT g_cinema = {};
+bool g_hasCinema = false;
+bool g_cinemaOn = false;
 int g_autoStart = 0;       // server side
 
 HWND g_window = nullptr;
@@ -291,9 +295,17 @@ void ApplyWindow()
     LONG_PTR exStyle = GetWindowLongPtr(g_window, GWL_EXSTYLE);
     LONG_PTR wantedEx = exStyle & ~(WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_DLGMODALFRAME);
     if (!g_kbm) wantedEx |= WS_EX_NOACTIVATE;
+    const RECT& rect = g_cinemaOn && g_hasCinema ? g_cinema : g_rect;
     RECT current = {};
     GetWindowRect(g_window, &current);
-    const bool moved = current.left != g_rect.left || current.top != g_rect.top || current.right != g_rect.right || current.bottom != g_rect.bottom;
+    const bool moved = current.left != rect.left || current.top != rect.top || current.right != rect.right || current.bottom != rect.bottom;
+    // During a cutscene the other windows on the monitor stay behind the one that covers it.
+    if (g_cinemaOn && !g_hasCinema)
+    {
+        if (exStyle & WS_EX_TOPMOST) SetWindowPos(g_window, HWND_NOTTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowPos(g_window, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        return;
+    }
     // Above the taskbar, like a fullscreen game.
     const bool topmost = (exStyle & WS_EX_TOPMOST) != 0;
     if (style == wanted && (exStyle | WS_EX_TOPMOST) == (wantedEx | WS_EX_TOPMOST) && topmost && !moved)
@@ -305,9 +317,9 @@ void ApplyWindow()
     }
     SetWindowLongPtr(g_window, GWL_STYLE, wanted);
     SetWindowLongPtr(g_window, GWL_EXSTYLE, wantedEx);
-    SetWindowPos(g_window, HWND_TOPMOST, g_rect.left, g_rect.top, g_rect.right - g_rect.left, g_rect.bottom - g_rect.top,
+    SetWindowPos(g_window, HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
         SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-    CryLogAlways("[SplitScreen] Window placed at %ld,%ld %ldx%ld", g_rect.left, g_rect.top, g_rect.right - g_rect.left, g_rect.bottom - g_rect.top);
+    CryLogAlways("[SplitScreen] Window placed at %ld,%ld %ldx%ld", rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
 }
 }
 
@@ -323,6 +335,15 @@ void SplitScreen::Init()
     g_kbm = Flag("split_kbm");
     g_mute = Flag("split_mute");
     if (const char* subtitles = Arg("split_subtitles")) g_subtitles = atoi(subtitles);
+    if (const char* cinema = Arg("split_cinema"))
+    {
+        int x = 0, y = 0, w = 0, h = 0;
+        if (sscanf(cinema, "%d,%d,%d,%d", &x, &y, &w, &h) == 4 && w > 0 && h > 0)
+        {
+            g_cinema = {x, y, x + w, y + h};
+            g_hasCinema = true;
+        }
+    }
     if (const char* rect = Arg("split_rect"))
     {
         int x = 0, y = 0, w = 0, h = 0;
@@ -495,6 +516,28 @@ bool SplitScreen::PadRightTrigger()
     struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
     return g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && state.rt > 128;
 }
+// Called every frame with whether the player's control is taken for a scene. Waits a moment
+// both ways so the views do not flicker between shots.
+void SplitScreen::SetCinema(bool scene)
+{
+    if (!g_player || !g_hasRect || !gEnv->pTimer) return;
+    static float s_since = -1;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (scene == g_cinemaOn) { s_since = -1; return; }
+    if (s_since < 0) { s_since = now; return; }
+    if (now - s_since < (scene ? 0.3f : 1.0f)) return;
+    s_since = -1;
+    g_cinemaOn = scene;
+    if (g_hasCinema)
+    {
+        const RECT& rect = scene ? g_cinema : g_rect;
+        if (ICVar* width = gEnv->pConsole->GetCVar("r_Width")) width->Set(int(rect.right - rect.left));
+        if (ICVar* height = gEnv->pConsole->GetCVar("r_Height")) height->Set(int(rect.bottom - rect.top));
+    }
+    ApplyWindow();
+    CryLogAlways("[SplitScreen] Cutscene view %s (%s)", scene ? "on" : "off", g_hasCinema ? "covers the monitor" : "behind");
+}
+bool SplitScreen::CinemaOn() { return g_cinemaOn; }
 bool SplitScreen::BackReserved()
 {
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
