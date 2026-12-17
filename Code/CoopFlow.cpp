@@ -2694,6 +2694,7 @@ public:
         if (event == eFE_Initialize)
         {
             m_active = false;
+            m_rideStarted = false;
             Attach(info->pEntity);
             info->pGraph->SetRegularlyUpdated(info->myID, true);
             return;
@@ -2812,7 +2813,8 @@ private:
         }
         else if (!matched) m_active = false;
         // The ride waits for the whole team and a gunner; say so (Exodus' LTV: nothing showed).
-        if (!matched && isGunnerSeat(seat) && !aboard.empty() && rules)
+        if (matched) m_rideStarted = true;
+        if (!matched && !m_rideStarted && isGunnerSeat(seat) && !aboard.empty() && rules)
         {
             const float now = gEnv->pTimer->GetCurrTime();
             if (now >= m_nextHint)
@@ -2827,6 +2829,7 @@ private:
     EntityId m_vehicleId = 0;
     bool m_active = false;
     float m_nextHint = 0;
+    bool m_rideStarted = false; // after the ride set off, the seats change without a hint
 };
 
 // Input:ActionFilter for vehicle_no_seat_change_and_exit. Relays the filter state to every
