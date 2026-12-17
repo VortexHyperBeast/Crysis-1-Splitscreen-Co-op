@@ -302,8 +302,8 @@ void ApplyWindow()
     // During a cutscene the other windows on the monitor stay behind the one that covers it.
     if (g_cinemaOn && !g_hasCinema)
     {
-        if (exStyle & WS_EX_TOPMOST) SetWindowPos(g_window, HWND_NOTTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        SetWindowPos(g_window, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        if (exStyle & WS_EX_TOPMOST) SetWindowPos(g_window, reinterpret_cast<HWND>(-2) /* HWND_NOTTOPMOST */, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowPos(g_window, reinterpret_cast<HWND>(1) /* HWND_BOTTOM */, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
         return;
     }
     // Above the taskbar, like a fullscreen game.

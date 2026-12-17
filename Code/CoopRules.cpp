@@ -5083,6 +5083,23 @@ void CCoopRules::UpdateServerTimeOfDay(float frameTime)
     time->GetAdvancedInfo(info);
     auto* storage = g_pGame->GetServerSynchedStorage();
     if (!storage) return;
+    // e_time_of_day_speed reaches the clients from here, and multiplayer's day cycle writes it
+    // every frame: 0 while the cycle is off, so the clients' clock stood still (Relic's
+    // sunset). The cycle runs at the mission clock's speed instead (sv_timeofdaylength hours
+    // per day), and is off while the mission clock stands.
+    const float missionSpeed = m_missionClockKnown ? m_missionClock.fAnimSpeed : 0.0f;
+    if (fabs_tpl(missionSpeed - m_cycleSpeed) > 0.0000001f)
+    {
+        m_cycleSpeed = missionSpeed;
+        ICVar* cycle = gEnv->pConsole->GetCVar("sv_timeofdayenable");
+        ICVar* length = gEnv->pConsole->GetCVar("sv_timeofdaylength");
+        if (cycle && length)
+        {
+            if (missionSpeed > 0.0000001f) length->Set(24.0f / (missionSpeed * 3600.0f));
+            cycle->Set(missionSpeed > 0.0000001f ? 1 : 0);
+            CryLogAlways("[CrysisCoop] TOD day cycle speed=%.6f length=%.4f on=%d", missionSpeed, length->GetFVal(), cycle->GetIVal());
+        }
+    }
     if (!m_timeOfDayStarted)
     {
         // A new level starts from its own moon; the last level's must not reach
@@ -5207,11 +5224,6 @@ void CCoopRules::UpdateClientTimeOfDay(float frameTime)
         info.fStartTime = start / TimeOfDayHourScale;
         info.fEndTime = end / TimeOfDayHourScale;
         time->SetAdvancedInfo(info);
-        // The engine applies e_time_of_day_speed every frame (0 on these peers), which stopped
-        // the client's clock (Relic's sunset): it follows the synced speed instead.
-        if (ICVar* engineSpeed = gEnv->pConsole->GetCVar("e_time_of_day_speed"))
-            if (fabs_tpl(engineSpeed->GetFVal() - info.fAnimSpeed) > 0.0000005f && engineSpeed->GetFVal() >= 0)
-                engineSpeed->Set(info.fAnimSpeed);
         // Relic's clock reads back slightly off and is applied again every frame: log a change only.
         static int s_loggedSpeed = -1, s_loggedStart = -1, s_loggedEnd = -1;
         static float s_nextReadbackLog = 0;

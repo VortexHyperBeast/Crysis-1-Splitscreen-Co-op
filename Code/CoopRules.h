@@ -469,6 +469,7 @@ private:
     float m_hudRebreakAt = -1;
     // A team fail broke every HUD on its way (Exodus' deserting): repaired at the restart.
     bool m_failRepairHud = false;
+    float m_cycleSpeed = -1; // the mission speed multiplayer's day cycle runs at (server)
     void UpdateHudBreak();
     // Each playing scene's screen effects as it started; a skipped one gets them back.
     std::map<string, std::vector<float>> m_sceneScreens;
