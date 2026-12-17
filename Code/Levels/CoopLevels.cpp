@@ -2357,6 +2357,7 @@ protected:
         for (pugi::xml_node node : Elements(nodes))
             nextId = std::max(nextId, std::atoi(Attr(node, "Id").c_str()));
         std::unordered_map<std::string, std::pair<std::string, std::string>> relays;
+        std::unordered_map<std::string, pugi::xml_node> relaySenders;
         for (pugi::xml_node edge : Elements(clientEdges))
         {
             if (!kept.count(Attr(edge, "nodeIn")))
@@ -2383,9 +2384,22 @@ protected:
                 Set(receive, "Class", "Coop:ClientRelay");
                 Set(receive.append_child("Inputs"), "Relay", relay);
                 relays[key] = {relay, clientNode};
+                relaySenders[key] = send;
             }
             Set(edge, "nodeOut", relays[key].second);
             Set(edge, "portOut", "Out");
+        }
+        // A trigger whose Enter and Leave both reach the client turns an effect on while a
+        // player is inside (Exodus' SphereFX blur): it is that player's alone.
+        for (const auto& sender : relaySenders)
+        {
+            const std::string nodeOut = sender.first.substr(0, sender.first.find('.'));
+            if (!In(Attr(byId(nodeOut), "Class").c_str(), {"entity:AreaTrigger", "entity:ProximityTrigger"}) ||
+                !relaySenders.count(nodeOut + ".Enter") || !relaySenders.count(nodeOut + ".Leave"))
+                continue;
+            const std::string port = sender.first.substr(sender.first.find('.') + 1);
+            if (port == "Enter" || port == "Leave")
+                Set(sender.second.child("Inputs"), "ToEntered", "1");
         }
         for (const std::string& id : moved)
         {

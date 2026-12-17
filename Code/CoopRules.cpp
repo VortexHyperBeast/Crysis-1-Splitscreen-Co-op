@@ -721,7 +721,7 @@ void CCoopRules::UpdateSceneScreen()
         gEnv->p3DEngine->SetPostEffectParam(SceneScreenParams[i], m_sceneScreenRestore[i]);
 }
 
-void CCoopRules::SendFlowEvent(EFlowEvent kind, const string& text, const string& arg)
+void CCoopRules::SendFlowEvent(EFlowEvent kind, const string& text, const string& arg, int channel)
 {
     if (kind == eFlow_SuitMode)
     {
@@ -744,7 +744,8 @@ void CCoopRules::SendFlowEvent(EFlowEvent kind, const string& text, const string
     params.kind = kind;
     params.text = text;
     params.arg = arg;
-    GetGameObject()->InvokeRMI(ClFlowEvent(), params, eRMI_ToAllClients);
+    if (channel) GetGameObject()->InvokeRMI(ClFlowEvent(), params, eRMI_ToClientChannel, channel);
+    else GetGameObject()->InvokeRMI(ClFlowEvent(), params, eRMI_ToAllClients);
 }
 
 string CCoopRules::EntityEventArg(const string& event, const TFlowInputData& value)

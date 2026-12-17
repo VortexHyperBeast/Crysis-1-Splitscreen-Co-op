@@ -1538,7 +1538,7 @@ public:
     void GetMemoryStatistics(ICrySizer* sizer) override { sizer->Add(*this); }
     void GetConfiguration(SFlowNodeConfig& config) override
     {
-        static const SInputPortConfig inputs[] = { InputPortConfig_AnyType("In"), InputPortConfig<string>("Relay"), {0} };
+        static const SInputPortConfig inputs[] = { InputPortConfig_AnyType("In"), InputPortConfig<string>("Relay"), InputPortConfig<bool>("ToEntered", false), {0} };
         static const SOutputPortConfig outputs[] = { OutputPortConfig_AnyType("Out"), {0} };
         config.pInputPorts = inputs;
         config.pOutputPorts = outputs;
@@ -1555,7 +1555,17 @@ public:
         if (event != eFE_Activate || !IsPortActive(info, 0) || !gEnv->bServer || !Rules()) return;
         string value;
         info->pInputPorts[0].GetValueWithConversion(value);
-        Rules()->SendFlowEvent(CCoopRules::eFlow_Relay, GetPortString(info, 1), value);
+        // An area's own effect (Exodus' SphereFX blur, on while inside): the trigger's Enter and
+        // Leave carry the player's id, and only that player's client gets them.
+        int channel = 0;
+        if (GetPortBool(info, 2))
+        {
+            EntityId id = 0;
+            info->pInputPorts[0].GetValueWithConversion(id);
+            IActor* actor = id ? g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(id) : nullptr;
+            if (actor && actor->IsPlayer()) channel = int(actor->GetChannelId());
+        }
+        Rules()->SendFlowEvent(CCoopRules::eFlow_Relay, GetPortString(info, 1), value, channel);
     }
     static void Notify(const string& relay, const string& value)
     {

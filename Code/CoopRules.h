@@ -231,7 +231,7 @@ public:
     bool IsPlayerTransferringToVehicle(EntityId playerId, EntityId vehicleId) const;
     bool IsSeatReservedByTransfer(EntityId vehicleId, TVehicleSeatId seatId) const;
     void SetVehicleLockFilter(bool enable, int channel = 0);
-    void SendFlowEvent(EFlowEvent kind, const string& text, const string& arg = "");
+    void SendFlowEvent(EFlowEvent kind, const string& text, const string& arg = "", int channel = 0);
     // Coop:PlayDialog. Each client plays the script itself and, as the dialog system does,
     // times its next line by its own voice: a line waits for neither the network nor a
     // voice still loading, and a language's own lengths keep its lines apart. actors:
