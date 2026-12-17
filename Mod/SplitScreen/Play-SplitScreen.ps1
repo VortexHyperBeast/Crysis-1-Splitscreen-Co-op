@@ -204,15 +204,15 @@ try {
         # Cutscenes play once per monitor: the first player on each monitor's window covers it
         # while the scene runs (the others stay behind it), then the split comes back.
         $center = New-Object System.Drawing.Point(([int]$r[0] + [int]($r[2] / 2)), ([int]$r[1] + [int]($r[3] / 2)))
-        $monitor = [System.Windows.Forms.Screen]::FromPoint($center).Bounds
+        $cinemaBounds = [System.Windows.Forms.Screen]::FromPoint($center).Bounds
         $lead = $true
         for ($other = 1; $other -lt $player; ++$other) {
             $o = $regions[$other - 1]
             $otherCenter = New-Object System.Drawing.Point(([int]$o[0] + [int]($o[2] / 2)), ([int]$o[1] + [int]($o[3] / 2)))
-            if ([System.Windows.Forms.Screen]::FromPoint($otherCenter).Bounds -eq $monitor) { $lead = $false }
+            if ([System.Windows.Forms.Screen]::FromPoint($otherCenter).Bounds -eq $cinemaBounds) { $lead = $false }
         }
-        if ($lead -and ($monitor.Width -ne $r[2] -or $monitor.Height -ne $r[3])) {
-            $launchArgs += @('-split_cinema', ('{0},{1},{2},{3}' -f $monitor.X, $monitor.Y, $monitor.Width, $monitor.Height))
+        if ($lead -and ($cinemaBounds.Width -ne $r[2] -or $cinemaBounds.Height -ne $r[3])) {
+            $launchArgs += @('-split_cinema', ('{0},{1},{2},{3}' -f $cinemaBounds.X, $cinemaBounds.Y, $cinemaBounds.Width, $cinemaBounds.Height))
         }
         if ($player -eq $KeyboardPlayer) { $launchArgs += @('-split_kbm', '1') }
         if ($SoundPlayer1Only -and $player -ne 1) { $launchArgs += @('-split_mute', '1') }
