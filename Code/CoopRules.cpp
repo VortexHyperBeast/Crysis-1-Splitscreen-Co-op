@@ -5199,13 +5199,22 @@ void CCoopRules::UpdateClientTimeOfDay(float frameTime)
     const float hour = value / TimeOfDayHourScale;
     const bool clockChanged = fabs_tpl(info.fAnimSpeed - speed / TimeOfDaySpeedScale) > 0.0000005f ||
         ScaledHour(info.fStartTime) != start || ScaledHour(info.fEndTime) != end;
+    const float readSpeed = info.fAnimSpeed;
+    const int readStart = ScaledHour(info.fStartTime), readEnd = ScaledHour(info.fEndTime);
     if (clockChanged)
     {
         info.fAnimSpeed = speed / TimeOfDaySpeedScale;
         info.fStartTime = start / TimeOfDayHourScale;
         info.fEndTime = end / TimeOfDayHourScale;
         time->SetAdvancedInfo(info);
-        CryLogAlways("[CrysisCoop] TOD apply speed=%.5f range=%.3f-%.3f", info.fAnimSpeed, info.fStartTime, info.fEndTime);
+        // Relic's clock reads back slightly off and is applied again every frame: log a change only.
+        static int s_loggedSpeed = -1, s_loggedStart = -1, s_loggedEnd = -1;
+        if (speed != s_loggedSpeed || start != s_loggedStart || end != s_loggedEnd)
+        {
+            s_loggedSpeed = speed; s_loggedStart = start; s_loggedEnd = end;
+            CryLogAlways("[CrysisCoop] TOD apply speed=%.5f range=%.3f-%.3f (readback speed=%.7f start=%d end=%d)",
+                info.fAnimSpeed, info.fStartTime, info.fEndTime, readSpeed, readStart, readEnd);
+        }
     }
     const float now = gEnv->pTimer->GetCurrTime();
     if (sequence != m_timeOfDaySequence)
