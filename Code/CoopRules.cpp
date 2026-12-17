@@ -641,7 +641,17 @@ void CCoopRules::UpdateHudBreak()
     if (IActor* local = g_pGame->GetIGameFramework()->GetClientActor())
     {
         const float now = gEnv->pTimer->GetCurrTime();
-        if (local->GetHealth() <= 0) m_localWasDead = true;
+        if (local->GetHealth() <= 0)
+        {
+            m_localWasDead = true;
+            // The objectives map takes the fire button; RT on a dead player's pad closes it,
+            // so the next pull respawns as the screen says.
+            if (SplitScreen::Enabled() && m_hud && m_hud->IsPDAActive() && SplitScreen::PadRightTrigger())
+            {
+                m_hud->ShowPDA(false);
+                CryLogAlways("[SplitScreen] map closed by RT while dead");
+            }
+        }
         else if (m_localWasDead)
         {
             m_localWasDead = false;

@@ -34,6 +34,8 @@ void NoteSkipVote();
 bool BackReserved();
 // The player's own pad has these buttons down right now (XINPUT_GAMEPAD_* mask).
 bool PadButtonDown(unsigned short mask);
+// The player's own pad's right trigger is pulled past half way.
+bool PadRightTrigger();
 void UpdateBackHold();
 // The in-game SPLITSCREEN CO-OP screen is open (the Flash menu ignores the mouse).
 bool MenuOpen();
