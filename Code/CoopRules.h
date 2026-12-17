@@ -467,6 +467,8 @@ private:
     bool m_hudIsBroken = false;
     bool m_localWasDead = false;
     float m_hudRebreakAt = -1;
+    // A team fail broke every HUD on its way (Exodus' deserting): repaired at the restart.
+    bool m_failRepairHud = false;
     void UpdateHudBreak();
     // Each playing scene's screen effects as it started; a skipped one gets them back.
     std::map<string, std::vector<float>> m_sceneScreens;

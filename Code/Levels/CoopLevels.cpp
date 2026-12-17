@@ -2590,6 +2590,97 @@ protected:
     int m_nextClientGraphId = 5400;
     int m_nextRelayId = 1;
     std::unordered_set<std::string> m_clientTokens;
+protected:
+    // Game:DamageActor on the local player, as a trigger is entered (Reckoning's
+    // water and jet blast): the player who entered it.
+    static void DamageEnteringPlayers(pugi::xml_node graph, pugi::xml_node graphOwner, const std::unordered_map<std::string, std::string>& names, bool allowFail = true)
+    {
+        pugi::xml_node nodes = graph.child("Nodes");
+        pugi::xml_node edges = graph.child("Edges");
+        auto byId = [&](const std::string& id) { return One(nodes, "Node[@Id='" + id + "']"); };
+        for (pugi::xml_node damage : All(nodes, "Node[@Class='Game:DamageActor']"))
+        {
+            const std::string id = Attr(damage, "Id");
+            pugi::xml_node owner = One(edges, "Edge[@nodeIn='" + id + "' and @portIn='entityId']");
+            if (!owner || !In(Attr(byId(Attr(owner, "nodeOut")), "Class").c_str(), {"Game:LocalPlayer", "Coop:FirstPlayer"}))
+                continue;
+            std::vector<std::string> open = {id}, areas, areaNodes;
+            bool presented = false;
+            std::unordered_set<std::string> seen = {id};
+            while (!open.empty())
+            {
+                const std::string current = open.back();
+                open.pop_back();
+                for (pugi::xml_node edge : All(edges, "Edge[@nodeIn='" + current + "']"))
+                {
+                    if (current == id && !Same(Attr(edge, "portIn").c_str(), "Trigger"))
+                        continue;
+                    pugi::xml_node source = byId(Attr(edge, "nodeOut"));
+                    const std::string sourceClass = Attr(source, "Class");
+                    if (In(sourceClass.c_str(), {"entity:AreaTrigger", "entity:ProximityTrigger"}) && Same(Attr(edge, "portOut").c_str(), "Enter"))
+                    {
+                        // A trigger graph's own entity (Exodus' Kill_trigger) has no GUID on the node.
+                        const auto name = names.find(Lower(source.attribute("GraphEntity") ? Attr(graphOwner, "EntityGuid") : Attr(source, "EntityGUID_64")));
+                        if (name != names.end()) areas.push_back(name->second);
+                        areaNodes.push_back(Attr(source, "Id"));
+                    }
+                    else if (In(sourceClass.c_str(), {"Logic:Any", "Time:Delay", "Logic:Blocker", "Logic:Once"}) && seen.insert(Attr(source, "Id")).second)
+                        open.push_back(Attr(source, "Id"));
+                    // Exodus' cliff: Enter fades out, the fade plays a sound, the sound's Done kills.
+                    // The headless server plays no sound; the chain is replaced by Enter below.
+                    else if (In(sourceClass.c_str(), {"Sound:PlaySoundEvent", "CrysisFX:ScreenFader", "Coop:ScreenFader"}) && seen.insert(Attr(source, "Id")).second)
+                    {
+                        open.push_back(Attr(source, "Id"));
+                        presented = true;
+                    }
+                }
+            }
+            if (areas.empty())
+            {
+                // Outside any trigger, a lethal hit on the player is a fail state: the team
+                // fails together. The same moment's HUD break or fade stays off every screen.
+                const int amount = std::atoi(Attr(damage.child("Inputs"), "damage").c_str());
+                if (!allowFail || amount < 500)
+                    continue;
+                Set(damage, "Class", "Coop:TeamFail");
+                edges.remove_child(owner);
+                for (pugi::xml_node cause : All(edges, "Edge[@nodeIn='" + id + "' and @portIn='Trigger']"))
+                    for (pugi::xml_node edge : All(edges, "Edge[@nodeOut='" + Attr(cause, "nodeOut") + "' and @portOut='" + Attr(cause, "portOut") + "']"))
+                    {
+                        const std::string targetClass = Attr(byId(Attr(edge, "nodeIn")), "Class");
+                        if (In(targetClass.c_str(), {"CrysisFX:ScreenFader", "Coop:ScreenFader"}) ||
+                            (In(targetClass.c_str(), {"HUD:HUDControl", "Coop:HudControl"}) && Same(Attr(edge, "portIn").c_str(), "BreakSeq")))
+                            edges.remove_child(edge);
+                    }
+                continue;
+            }
+            std::string list;
+            for (const std::string& area : areas)
+                list += (list.empty() ? "" : ",") + area;
+            Set(damage, "Class", "Coop:DamageEntered");
+            Set(damage.child("Inputs") ? damage.child("Inputs") : damage.append_child("Inputs"), "Areas", list);
+            edges.remove_child(owner);
+            if (presented)
+            {
+                for (pugi::xml_node edge : All(edges, "Edge[@nodeIn='" + id + "' and @portIn='Trigger']"))
+                    edges.remove_child(edge);
+                for (const std::string& area : areaNodes)
+                    AddElement(edges, "Edge", {{"nodeIn", id}, {"nodeOut", area}, {"portIn", "Trigger"}, {"portOut", "Enter"}, {"enabled", "1"}});
+            }
+            // The same entry fading the screen out or breaking the HUD (Exodus' cliff
+            // Kill_trigger) did it for every player, for good: single player reloaded a save.
+            for (const std::string& area : areaNodes)
+                for (pugi::xml_node edge : All(edges, "Edge[@nodeOut='" + area + "' and @portOut='Enter']"))
+                {
+                    pugi::xml_node target = byId(Attr(edge, "nodeIn"));
+                    const std::string targetClass = Attr(target, "Class");
+                    if (In(targetClass.c_str(), {"CrysisFX:ScreenFader", "Coop:ScreenFader"}) ||
+                        (In(targetClass.c_str(), {"HUD:HUDControl", "Coop:HudControl"}) && Same(Attr(edge, "portIn").c_str(), "BreakSeq")))
+                        edges.remove_child(edge);
+                }
+        }
+    }
+
 };
 
 class IntroBuilder : public CampaignGraphs
@@ -2909,6 +3000,9 @@ private:
                     SplitSceneTimedGraph(copy, objects);
                     SplitClientPresentation(copy, objects);
                     ConvertFlowGraph(graph);
+                    // Contact's water landing hurt the first player, not the one who landed.
+                    if (Same(name.c_str(), "Water_Splash") && !original.child("Area"))
+                        DamageEnteringPlayers(graph, copy, {{Lower(Attr(copy, "EntityGuid")), name}}, false);
                 }
                 else
                     copy.remove_child(graph);
@@ -3101,6 +3195,11 @@ public:
                         BypassInventory(graph, node, "Trigger");
                 RecycleAmbientFlights(graph);
                 DamageEnteringPlayers(graph, entity, entityNames);
+                // Exodus: a player leaving the fight failed the mission, and its dialog took the
+                // marines away for good (their jeeps then never unlock). The team plays on.
+                if (map == "CoopSphere" && Same(Attr(entity, "Name").c_str(), "AB1_PlayerDeserts"))
+                    for (pugi::xml_node area : All(graph, "Nodes/Node[@Class='entity:AreaTrigger' or @Class='entity:ProximityTrigger']"))
+                        RemoveEdges(graph, "Edges/Edge", Attr(area, "Id"));
                 for (pugi::xml_node node : All(graph, "Nodes/Node"))
                     // The rules equip the team with the level's starting pack.
                     // A pack given to a soldier (Reckoning's marine) stays.
@@ -3584,96 +3683,6 @@ private:
             for (pugi::xml_node edge : All(edges, "Edge[@nodeIn='" + tid + "' or @nodeOut='" + tid + "']"))
                 edges.remove_child(edge);
             nodes.remove_child(timer);
-        }
-    }
-
-    // Game:DamageActor on the local player, as a trigger is entered (Reckoning's
-    // water and jet blast): the player who entered it.
-    static void DamageEnteringPlayers(pugi::xml_node graph, pugi::xml_node graphOwner, const std::unordered_map<std::string, std::string>& names)
-    {
-        pugi::xml_node nodes = graph.child("Nodes");
-        pugi::xml_node edges = graph.child("Edges");
-        auto byId = [&](const std::string& id) { return One(nodes, "Node[@Id='" + id + "']"); };
-        for (pugi::xml_node damage : All(nodes, "Node[@Class='Game:DamageActor']"))
-        {
-            const std::string id = Attr(damage, "Id");
-            pugi::xml_node owner = One(edges, "Edge[@nodeIn='" + id + "' and @portIn='entityId']");
-            if (!owner || !In(Attr(byId(Attr(owner, "nodeOut")), "Class").c_str(), {"Game:LocalPlayer", "Coop:FirstPlayer"}))
-                continue;
-            std::vector<std::string> open = {id}, areas, areaNodes;
-            bool presented = false;
-            std::unordered_set<std::string> seen = {id};
-            while (!open.empty())
-            {
-                const std::string current = open.back();
-                open.pop_back();
-                for (pugi::xml_node edge : All(edges, "Edge[@nodeIn='" + current + "']"))
-                {
-                    if (current == id && !Same(Attr(edge, "portIn").c_str(), "Trigger"))
-                        continue;
-                    pugi::xml_node source = byId(Attr(edge, "nodeOut"));
-                    const std::string sourceClass = Attr(source, "Class");
-                    if (In(sourceClass.c_str(), {"entity:AreaTrigger", "entity:ProximityTrigger"}) && Same(Attr(edge, "portOut").c_str(), "Enter"))
-                    {
-                        // A trigger graph's own entity (Exodus' Kill_trigger) has no GUID on the node.
-                        const auto name = names.find(Lower(source.attribute("GraphEntity") ? Attr(graphOwner, "EntityGuid") : Attr(source, "EntityGUID_64")));
-                        if (name != names.end()) areas.push_back(name->second);
-                        areaNodes.push_back(Attr(source, "Id"));
-                    }
-                    else if (In(sourceClass.c_str(), {"Logic:Any", "Time:Delay", "Logic:Blocker"}) && seen.insert(Attr(source, "Id")).second)
-                        open.push_back(Attr(source, "Id"));
-                    // Exodus' cliff: Enter fades out, the fade plays a sound, the sound's Done kills.
-                    // The headless server plays no sound; the chain is replaced by Enter below.
-                    else if (In(sourceClass.c_str(), {"Sound:PlaySoundEvent", "CrysisFX:ScreenFader", "Coop:ScreenFader"}) && seen.insert(Attr(source, "Id")).second)
-                    {
-                        open.push_back(Attr(source, "Id"));
-                        presented = true;
-                    }
-                }
-            }
-            if (areas.empty())
-            {
-                // Outside any trigger, a lethal hit on the player is a fail state: the team
-                // fails together. The same moment's HUD break or fade stays off every screen.
-                const int amount = std::atoi(Attr(damage.child("Inputs"), "damage").c_str());
-                if (amount < 500)
-                    continue;
-                Set(damage, "Class", "Coop:TeamFail");
-                edges.remove_child(owner);
-                for (pugi::xml_node cause : All(edges, "Edge[@nodeIn='" + id + "' and @portIn='Trigger']"))
-                    for (pugi::xml_node edge : All(edges, "Edge[@nodeOut='" + Attr(cause, "nodeOut") + "' and @portOut='" + Attr(cause, "portOut") + "']"))
-                    {
-                        const std::string targetClass = Attr(byId(Attr(edge, "nodeIn")), "Class");
-                        if (In(targetClass.c_str(), {"CrysisFX:ScreenFader", "Coop:ScreenFader"}) ||
-                            (In(targetClass.c_str(), {"HUD:HUDControl", "Coop:HudControl"}) && Same(Attr(edge, "portIn").c_str(), "BreakSeq")))
-                            edges.remove_child(edge);
-                    }
-                continue;
-            }
-            std::string list;
-            for (const std::string& area : areas)
-                list += (list.empty() ? "" : ",") + area;
-            Set(damage, "Class", "Coop:DamageEntered");
-            Set(damage.child("Inputs") ? damage.child("Inputs") : damage.append_child("Inputs"), "Areas", list);
-            edges.remove_child(owner);
-            if (presented)
-            {
-                for (pugi::xml_node edge : All(edges, "Edge[@nodeIn='" + id + "' and @portIn='Trigger']"))
-                    edges.remove_child(edge);
-                for (const std::string& area : areaNodes)
-                    AddElement(edges, "Edge", {{"nodeIn", id}, {"nodeOut", area}, {"portIn", "Trigger"}, {"portOut", "Enter"}, {"enabled", "1"}});
-            }
-            // The same entry fading the screen out or breaking the HUD (Exodus' cliff
-            // Kill_trigger) did it for every player, for good: single player reloaded a save.
-            for (const std::string& area : areaNodes)
-                for (pugi::xml_node edge : All(edges, "Edge[@nodeOut='" + area + "' and @portOut='Enter']"))
-                {
-                    pugi::xml_node target = byId(Attr(edge, "nodeIn"));
-                    const std::string targetClass = Attr(target, "Class");
-                    if (In(targetClass.c_str(), {"CrysisFX:ScreenFader", "Coop:ScreenFader"}) ||
-                        (In(targetClass.c_str(), {"HUD:HUDControl", "Coop:HudControl"}) && Same(Attr(edge, "portIn").c_str(), "BreakSeq")))
-                        edges.remove_child(edge);
-                }
         }
     }
 

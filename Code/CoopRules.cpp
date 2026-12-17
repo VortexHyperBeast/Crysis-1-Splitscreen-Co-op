@@ -1651,6 +1651,14 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         else if (params.text == "Hide") m_hud->Show(false);
         else if (params.text == "BootSeq") RebootHud();
         else if (params.text == "BreakSeq") BreakHud();
+        else if (params.text == "Repair")
+        {
+            m_hudIsBroken = false;
+            m_hudRebreakAt = -1;
+            m_hudBreakFrames = -1;
+            m_hud->BreakHUD(0);
+            CryLogAlways("[CrysisCoop] HUD repaired after team fail");
+        }
     }
     else if (params.kind == eFlow_Interference && m_hud)
     {
@@ -3175,6 +3183,7 @@ void CCoopRules::FailTeam(const char* reason)
         ServerHit(hit);
         ++killed;
     }
+    m_failRepairHud = true;
     CryLogAlways("[CrysisCoop] COOP team fail reason=%s killed=%d", reason, killed);
 }
 
@@ -4332,6 +4341,11 @@ void CCoopRules::UpdateRespawn(float frameTime)
     if (m_retryChannels.empty())
     {
         CryLogAlways("[CrysisCoop] COOP wipe complete checkpoint=%d killed=%d elapsed=%.3f", m_checkpoint, m_progress, m_wipeTimer);
+        if (m_failRepairHud)
+        {
+            m_failRepairHud = false;
+            SendFlowEvent(eFlow_Hud, "Repair");
+        }
         m_wipeTimer = -1;
         m_retry = 0;
         if (auto* storage = g_pGame->GetServerSynchedStorage()) storage->SetGlobalValue(RetryKey, 0);

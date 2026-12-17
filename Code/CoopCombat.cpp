@@ -913,6 +913,10 @@ float CoopCombat::DamageScale(EntityId shooterId, EntityId targetId)
 {
     if (!Active() || !shooterId || shooterId == targetId) return 1;
     IEntity* target = gEnv->pEntitySystem->GetEntity(targetId);
+    // Split-screen: Paradise Lost fails when Barnes dies, and a team restart cannot bring
+    // him back (his death also shuts the level's exit). He takes no damage.
+    if (target && SplitScreen::AutoStartPlayers() > 0 && CoopMode::Ice() && !stricmp(target->GetName(), "Barnes"))
+        return 0;
     IActor* shooter = SourcePlayer(shooterId);
     // Exploding props have no actor owner. Protect friendly NPCs from that
     // collateral too, while retaining hits from enemy AI and scripted events.
