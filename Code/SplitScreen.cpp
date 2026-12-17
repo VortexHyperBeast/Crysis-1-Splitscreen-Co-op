@@ -484,6 +484,12 @@ void SplitScreen::UpdateBackHold()
     if (held && now - g_skipVoteSeen < 0.5f) g_backHeldSinceVote = true;
     if (g_backHeldSinceVote && !held) { g_backHeldSinceVote = false; g_skipVoteSeen = now - 2.0f; }
 }
+// The player's own pad has these buttons down right now (XINPUT_GAMEPAD_* mask).
+bool SplitScreen::PadButtonDown(unsigned short mask)
+{
+    struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
+    return g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && (state.buttons & mask) == mask;
+}
 bool SplitScreen::BackReserved()
 {
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;

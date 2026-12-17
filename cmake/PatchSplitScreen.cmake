@@ -27,6 +27,22 @@ string(REPLACE "\t\tm_xi_deltaMovement.x = value;\n\t}"
     source "${source}")
 string(REPLACE "if(fabsf(value)>0.001 && !m_bUseXIInput)" "if((fabsf(value)>0.001 || fabsf(m_xi_deltaMovement.x)>0.001) && !m_bUseXIInput)" source "${source}")
 string(REPLACE "else if(fabsf(value)<=0.001 && m_bUseXIInput)" "else if(fabsf(value)<=0.001 && fabsf(m_xi_deltaMovement.x)<=0.001 && m_bUseXIInput)" source "${source}")
+# Pads have no prone button (B is crouch). In split-screen, holding B for half a second lies
+# down (the toggle_stance timer below turns crouch into prone); tapping B while prone stands up.
+foreach(fragment
+        "\t\tif (activationMode == eAAM_OnPress)\n\t\t{\n\t\t\tm_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);\n\t\t}\n\n\t\tif (g_pGameCVars->cl_crouchToggle)"
+        "if((fNow - m_fCrouchPressedTime) > 300.0f)")
+    string(FIND "${source}" "${fragment}" found)
+    if(found LESS 0)
+        message(FATAL_ERROR "The pinned PlayerInput prone patch no longer matches: ${fragment}")
+    endif()
+endforeach()
+string(REPLACE "\t\tif (activationMode == eAAM_OnPress)\n\t\t{\n\t\t\tm_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);\n\t\t}\n\n\t\tif (g_pGameCVars->cl_crouchToggle)"
+    "\t\tif (activationMode == eAAM_OnPress)\n\t\t{\n\t\t\tm_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);\n\t\t}\n\n\t\tif (SplitScreen::Enabled() && value > 0.0f && SplitScreen::PadButtonDown(0x2000))\n\t\t{\n\t\t\tif (m_actions & ACTION_PRONE)\n\t\t\t{\n\t\t\t\tm_actions &= ~(ACTION_PRONE | ACTION_CROUCH);\n\t\t\t\tm_fCrouchPressedTime = -1.0f;\n\t\t\t\treturn false;\n\t\t\t}\n\t\t\tm_fCrouchPressedTime = gEnv->pTimer->GetAsyncTime().GetMilliSeconds();\n\t\t}\n\t\telse if (SplitScreen::Enabled() && value <= 0.0f)\n\t\t\tm_fCrouchPressedTime = -1.0f;\n\n\t\tif (g_pGameCVars->cl_crouchToggle)"
+    source "${source}")
+string(REPLACE "if((fNow - m_fCrouchPressedTime) > 300.0f)"
+    "if((fNow - m_fCrouchPressedTime) > (SplitScreen::Enabled() ? 500.0f : 300.0f))"
+    source "${source}")
 string(REPLACE "#include \"StdAfx.h\"" "#include \"StdAfx.h\"\n#include \"SplitScreen.h\"" source "${source}")
 set(COOP_PLAYER_INPUT "${CMAKE_BINARY_DIR}/generated/PlayerInput.cpp")
 set(previous "")
