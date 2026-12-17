@@ -2281,9 +2281,10 @@ protected:
         auto weather = [&](pugi::xml_node node)
         {
             const std::string nodeClass = Attr(node, "Class");
-            // Also a sound the area starts and stops (Reckoning's Geiger counter).
+            // Also a sound the area starts and stops (Reckoning's Geiger counter is a Sound:Dialog);
+            // both Enter and Leave must reach it, so a spoken line stays the team's.
             return moved.count(Attr(node, "Id")) && (ScreenEffect(nodeClass.c_str()) || Same(nodeClass.c_str(), "entity:Lightning") ||
-                Same(nodeClass.c_str(), "Sound:PlaySoundEvent"));
+                In(nodeClass.c_str(), {"Sound:PlaySoundEvent", "Sound:Dialog"}));
         };
         for (pugi::xml_node area : Elements(nodes))
         {
