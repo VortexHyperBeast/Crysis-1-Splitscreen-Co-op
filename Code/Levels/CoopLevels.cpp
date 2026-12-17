@@ -3195,6 +3195,15 @@ public:
                         BypassInventory(graph, node, "Trigger");
                 RecycleAmbientFlights(graph);
                 DamageEnteringPlayers(graph, entity, entityNames);
+                // Paradise Lost: Barnes freezing to death shut the level's exit and failed the
+                // mission; a team restart cannot thaw him. His suit energy check no longer kills him.
+                if (map == "CoopIce")
+                    for (pugi::xml_node edge : All(graph, "Edges/Edge[@nodeOut='1390' and @portOut='true' and @nodeIn='2457']"))
+                        if (Same(Attr(One(graph, "Nodes/Node[@Id='2457']"), "Class").c_str(), "Logic:Once"))
+                        {
+                            edge.parent().remove_child(edge);
+                            std::printf("CoopIce: Barnes freeze death link removed\n");
+                        }
                 // Exodus: a player leaving the fight failed the mission, and its dialog took the
                 // marines away for good (their jeeps then never unlock). The team plays on.
                 if (map == "CoopSphere" && Same(Attr(entity, "Name").c_str(), "AB1_PlayerDeserts"))

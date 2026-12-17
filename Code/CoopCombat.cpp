@@ -917,6 +917,11 @@ float CoopCombat::DamageScale(EntityId shooterId, EntityId targetId)
     // him back (his death also shuts the level's exit). He takes no damage.
     if (target && SplitScreen::AutoStartPlayers() > 0 && CoopMode::Ice() && !stricmp(target->GetName(), "Barnes"))
         return 0;
+    // Exodus fails when both marine jeeps are wrecked, and a restart cannot bring them or the
+    // marines back: the team would have no way on. They take no damage.
+    if (target && SplitScreen::AutoStartPlayers() > 0 && CoopMode::Sphere() &&
+        (!stricmp(target->GetName(), "Marines_LTV_1") || !stricmp(target->GetName(), "Marines_LTV_2") || !stricmp(target->GetName(), "AB2_Prophet_LTV")))
+        return 0;
     IActor* shooter = SourcePlayer(shooterId);
     // Exploding props have no actor owner. Protect friendly NPCs from that
     // collateral too, while retaining hits from enemy AI and scripted events.

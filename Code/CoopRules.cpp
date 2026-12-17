@@ -4345,6 +4345,13 @@ void CCoopRules::UpdateRespawn(float frameTime)
         {
             m_failRepairHud = false;
             SendFlowEvent(eFlow_Hud, "Repair");
+            // The fail's scene may have locked the team in place (Exodus' jeeps-lost dialog)
+            // and its unlock never runs: single player reloaded instead.
+            if (!m_staging.empty())
+            {
+                SendStaging(string("0,0,0,0,0,0,-1"), 0, false);
+                CryLogAlways("[CrysisCoop] STAGE released after team fail");
+            }
         }
         m_wipeTimer = -1;
         m_retry = 0;
