@@ -3086,7 +3086,7 @@ public:
                     for (pugi::xml_node node : All(graph, "Nodes/Node[@Class='Inventory:StorePlayerInventory']"))
                         BypassInventory(graph, node, "Trigger");
                 RecycleAmbientFlights(graph);
-                DamageEnteringPlayers(graph, entityNames);
+                DamageEnteringPlayers(graph, entity, entityNames);
                 for (pugi::xml_node node : All(graph, "Nodes/Node"))
                     // The rules equip the team with the level's starting pack.
                     // A pack given to a soldier (Reckoning's marine) stays.
@@ -3575,7 +3575,7 @@ private:
 
     // Game:DamageActor on the local player, as a trigger is entered (Reckoning's
     // water and jet blast): the player who entered it.
-    static void DamageEnteringPlayers(pugi::xml_node graph, const std::unordered_map<std::string, std::string>& names)
+    static void DamageEnteringPlayers(pugi::xml_node graph, pugi::xml_node owner, const std::unordered_map<std::string, std::string>& names)
     {
         pugi::xml_node nodes = graph.child("Nodes");
         pugi::xml_node edges = graph.child("Edges");
@@ -3601,7 +3601,8 @@ private:
                     const std::string sourceClass = Attr(source, "Class");
                     if (In(sourceClass.c_str(), {"entity:AreaTrigger", "entity:ProximityTrigger"}) && Same(Attr(edge, "portOut").c_str(), "Enter"))
                     {
-                        const auto name = names.find(Lower(Attr(source, "EntityGUID_64")));
+                        // A trigger graph's own entity (Exodus' Kill_trigger) has no GUID on the node.
+                        const auto name = names.find(Lower(source.attribute("GraphEntity") ? Attr(owner, "EntityGuid") : Attr(source, "EntityGUID_64")));
                         if (name != names.end()) areas.push_back(name->second);
                         areaNodes.push_back(Attr(source, "Id"));
                     }

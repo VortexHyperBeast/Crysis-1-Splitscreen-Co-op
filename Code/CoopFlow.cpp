@@ -800,7 +800,19 @@ public:
             if (end < 0) end = areas.length();
             const string name = areas.substr(start, end - start);
             start = end + 1;
-            IEntity* area = gEnv->pEntitySystem->FindEntityByName(name.c_str());
+            // By name and class: Exodus also has an AreaShape named kill_trigger, and names
+            // are matched without case.
+            IEntity* area = nullptr;
+            IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
+            while (IEntity* entity = entities->Next())
+            {
+                const char* className = entity->GetClass()->GetName();
+                if (!stricmp(entity->GetName(), name.c_str()) && (!stricmp(className, "AreaTrigger") || !stricmp(className, "ProximityTrigger")))
+                {
+                    area = entity;
+                    break;
+                }
+            }
             IScriptTable* script = area ? area->GetScriptTable() : nullptr;
             SmartScriptTable who;
             ScriptHandle id;
