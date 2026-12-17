@@ -1596,6 +1596,20 @@ protected:
                     Set(range, "Class", "Coop:TeamInRange");
                     edges.remove_child(edge);
                 }
+        // The player as Entity2 (Village, Assault, Reckoning, Onslaught): the other entity
+        // becomes the target the team is measured from.
+        for (pugi::xml_node range : All(nodes, "Node[@Class='Entity:EntitiesInRange']"))
+            for (pugi::xml_node edge : All(edges, "Edge[@nodeIn='" + Attr(range, "Id") + "' and @portIn='Entity2']"))
+                if (In(Attr(byId(Attr(edge, "nodeOut")), "Class").c_str(), {"Game:LocalPlayer", "Coop:FirstPlayer"}))
+                {
+                    Set(range, "Class", "Coop:TeamInRange");
+                    edges.remove_child(edge);
+                    for (pugi::xml_node other : All(edges, "Edge[@nodeIn='" + Attr(range, "Id") + "' and @portIn='Entity1']"))
+                        Set(other, "portIn", "Entity2");
+                    if (pugi::xml_node inputs = range.child("Inputs"))
+                        if (pugi::xml_attribute fixed = inputs.attribute("Entity1"))
+                            Set(inputs, "Entity2", fixed.value());
+                }
         // The player's first-person weapon animation (Core's weapon floating as the
         // gravity goes): each client plays it on its own selected item.
         for (pugi::xml_node animation : All(nodes, "Node[@Class='Crysis:ItemAnimation']"))

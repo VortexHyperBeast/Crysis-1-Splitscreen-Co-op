@@ -5209,8 +5209,13 @@ void CCoopRules::UpdateClientTimeOfDay(float frameTime)
         time->SetAdvancedInfo(info);
         // Relic's clock reads back slightly off and is applied again every frame: log a change only.
         static int s_loggedSpeed = -1, s_loggedStart = -1, s_loggedEnd = -1;
-        if (speed != s_loggedSpeed || start != s_loggedStart || end != s_loggedEnd)
+        static float s_nextReadbackLog = 0;
+        const float logNow = gEnv->pTimer->GetCurrTime();
+        if (speed != s_loggedSpeed || start != s_loggedStart || end != s_loggedEnd || logNow >= s_nextReadbackLog)
         {
+            s_nextReadbackLog = logNow + 30.0f;
+            if (ICVar* override = gEnv->pConsole->GetCVar("e_time_of_day_speed"))
+                CryLogAlways("[CrysisCoop] TOD readback e_time_of_day_speed=%.5f", override->GetFVal());
             s_loggedSpeed = speed; s_loggedStart = start; s_loggedEnd = end;
             CryLogAlways("[CrysisCoop] TOD apply speed=%.5f range=%.3f-%.3f (readback speed=%.7f start=%d end=%d)",
                 info.fAnimSpeed, info.fStartTime, info.fEndTime, readSpeed, readStart, readEnd);
