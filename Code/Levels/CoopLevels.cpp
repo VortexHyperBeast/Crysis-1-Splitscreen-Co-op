@@ -3587,6 +3587,7 @@ private:
             if (!owner || !In(Attr(byId(Attr(owner, "nodeOut")), "Class").c_str(), {"Game:LocalPlayer", "Coop:FirstPlayer"}))
                 continue;
             std::vector<std::string> open = {id}, areas, areaNodes;
+            bool presented = false;
             std::unordered_set<std::string> seen = {id};
             while (!open.empty())
             {
@@ -3606,6 +3607,13 @@ private:
                     }
                     else if (In(sourceClass.c_str(), {"Logic:Any", "Time:Delay", "Logic:Blocker"}) && seen.insert(Attr(source, "Id")).second)
                         open.push_back(Attr(source, "Id"));
+                    // Exodus' cliff: Enter fades out, the fade plays a sound, the sound's Done kills.
+                    // The headless server plays no sound; the chain is replaced by Enter below.
+                    else if (In(sourceClass.c_str(), {"Sound:PlaySoundEvent", "CrysisFX:ScreenFader", "Coop:ScreenFader"}) && seen.insert(Attr(source, "Id")).second)
+                    {
+                        open.push_back(Attr(source, "Id"));
+                        presented = true;
+                    }
                 }
             }
             if (areas.empty())
@@ -3616,6 +3624,13 @@ private:
             Set(damage, "Class", "Coop:DamageEntered");
             Set(damage.child("Inputs") ? damage.child("Inputs") : damage.append_child("Inputs"), "Areas", list);
             edges.remove_child(owner);
+            if (presented)
+            {
+                for (pugi::xml_node edge : All(edges, "Edge[@nodeIn='" + id + "' and @portIn='Trigger']"))
+                    edges.remove_child(edge);
+                for (const std::string& area : areaNodes)
+                    AddElement(edges, "Edge", {{"nodeIn", id}, {"nodeOut", area}, {"portIn", "Trigger"}, {"portOut", "Enter"}, {"enabled", "1"}});
+            }
             // The same entry fading the screen out or breaking the HUD (Exodus' cliff
             // Kill_trigger) did it for every player, for good: single player reloaded a save.
             for (const std::string& area : areaNodes)
