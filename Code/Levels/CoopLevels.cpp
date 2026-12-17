@@ -2281,14 +2281,21 @@ protected:
         auto weather = [&](pugi::xml_node node)
         {
             const std::string nodeClass = Attr(node, "Class");
-            return moved.count(Attr(node, "Id")) && (ScreenEffect(nodeClass.c_str()) || Same(nodeClass.c_str(), "entity:Lightning"));
+            // Also a sound the area starts and stops (Reckoning's Geiger counter).
+            return moved.count(Attr(node, "Id")) && (ScreenEffect(nodeClass.c_str()) || Same(nodeClass.c_str(), "entity:Lightning") ||
+                Same(nodeClass.c_str(), "Sound:PlaySoundEvent"));
         };
         for (pugi::xml_node area : Elements(nodes))
         {
-            if (!Same(Attr(area, "Class").c_str(), "entity:AreaTrigger") || m_sceneTriggers.count(Attr(area, "EntityGUID_64")))
+            // The graph's own trigger (Exodus' SphereFX) names no entity: it is the graph's.
+            const std::string areaGuid = area.attribute("GraphEntity") ? Attr(entity, "EntityGuid") : Attr(area, "EntityGUID_64");
+            if (!Same(Attr(area, "Class").c_str(), "entity:AreaTrigger") || m_sceneTriggers.count(areaGuid))
                 continue;
-            pugi::xml_node placed = One(objects, "Entity[@EntityGuid='" + Attr(area, "EntityGUID_64") + "']");
+            pugi::xml_node placed = One(objects, "Entity[@EntityGuid='" + areaGuid + "']");
             if (!placed || !Same(Attr(placed, "EntityClass").c_str(), "AreaTrigger"))
+                continue;
+            // A scene's light cue (Core's AB8_cine_lightsequence_HUD) is the whole team's.
+            if (Lower(Attr(placed, "Name")).find("cine") != std::string::npos)
                 continue;
             std::unordered_set<std::string> chain;
             bool both = true;
@@ -2353,11 +2360,16 @@ protected:
                 clientNodes.remove_child(node);
             else if (Same(Attr(node, "Class").c_str(), "Game:LocalPlayer"))
                 Set(node, "Class", "Coop:LocalPlayer");
+            else if (node.attribute("GraphEntity") && viewerAreas.count(Attr(node, "Id")))
+            {
+                // In its copy, the graph's own trigger is named: the copy belongs to another entity.
+                node.remove_attribute("GraphEntity");
+                Set(node, "EntityGUID_64", Attr(entity, "EntityGuid"));
+            }
         int nextId = 0;
         for (pugi::xml_node node : Elements(nodes))
             nextId = std::max(nextId, std::atoi(Attr(node, "Id").c_str()));
         std::unordered_map<std::string, std::pair<std::string, std::string>> relays;
-        std::unordered_map<std::string, pugi::xml_node> relaySenders;
         for (pugi::xml_node edge : Elements(clientEdges))
         {
             if (!kept.count(Attr(edge, "nodeIn")))
@@ -2384,22 +2396,9 @@ protected:
                 Set(receive, "Class", "Coop:ClientRelay");
                 Set(receive.append_child("Inputs"), "Relay", relay);
                 relays[key] = {relay, clientNode};
-                relaySenders[key] = send;
             }
             Set(edge, "nodeOut", relays[key].second);
             Set(edge, "portOut", "Out");
-        }
-        // A trigger whose Enter and Leave both reach the client turns an effect on while a
-        // player is inside (Exodus' SphereFX blur): it is that player's alone.
-        for (const auto& sender : relaySenders)
-        {
-            const std::string nodeOut = sender.first.substr(0, sender.first.find('.'));
-            if (!In(Attr(byId(nodeOut), "Class").c_str(), {"entity:AreaTrigger", "entity:ProximityTrigger"}) ||
-                !relaySenders.count(nodeOut + ".Enter") || !relaySenders.count(nodeOut + ".Leave"))
-                continue;
-            const std::string port = sender.first.substr(sender.first.find('.') + 1);
-            if (port == "Enter" || port == "Leave")
-                Set(sender.second.child("Inputs"), "ToEntered", "1");
         }
         for (const std::string& id : moved)
         {
