@@ -27,23 +27,21 @@ string(REPLACE "\t\tm_xi_deltaMovement.x = value;\n\t}"
     source "${source}")
 string(REPLACE "if(fabsf(value)>0.001 && !m_bUseXIInput)" "if((fabsf(value)>0.001 || fabsf(m_xi_deltaMovement.x)>0.001) && !m_bUseXIInput)" source "${source}")
 string(REPLACE "else if(fabsf(value)<=0.001 && m_bUseXIInput)" "else if(fabsf(value)<=0.001 && fabsf(m_xi_deltaMovement.x)<=0.001 && m_bUseXIInput)" source "${source}")
-# Pads have no prone button. B is binoculars on a tap and push-to-talk when held over 0.5 s
-# (online only); in split-screen that hold toggles prone instead. Clicking the left stick
-# (crouch) while prone stands up rather than crouching and dropping back down on release.
-foreach(fragment
-        "\t\t\tm_binocularsTime = 0.0f;\n\t\t\tif(gEnv->bMultiplayer)"
-        "\t\tif (activationMode == eAAM_OnPress)\n\t\t{\n\t\t\tm_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);\n\t\t}\n\n\t\tif (g_pGameCVars->cl_crouchToggle)")
+# Split-screen pad layout (cmake/snippets): stick click = sprint, B = crouch / hold for prone,
+# LB = binoculars, push-to-talk removed. Remapped in CPlayerInput by the pad's physical buttons.
+file(READ "${CMAKE_CURRENT_LIST_DIR}/snippets/SplitPadActions.inc" pad_actions)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/snippets/SplitPadUpdate.inc" pad_update)
+set(pad_action_anchor "\tbool canMove = CanMove();\n\n\t// disable movement while standing up\n\tif (!canMove)\n\t\tm_deltaMovement.zero();\n")
+set(pad_update_anchor "\tif(m_fCrouchPressedTime>0.0f)\n")
+foreach(fragment "${pad_action_anchor}" "${pad_update_anchor}")
     string(FIND "${source}" "${fragment}" found)
     if(found LESS 0)
-        message(FATAL_ERROR "The pinned PlayerInput prone patch no longer matches: ${fragment}")
+        message(FATAL_ERROR "The pinned PlayerInput pad layout patch no longer matches: ${fragment}")
     endif()
 endforeach()
-string(REPLACE "\t\t\tm_binocularsTime = 0.0f;\n\t\t\tif(gEnv->bMultiplayer)"
-    "\t\t\tm_binocularsTime = 0.0f;\n\t\t\tif(SplitScreen::Enabled())\n\t\t\t{\n\t\t\t\tif(CanMove() && !m_pPlayer->GetLinkedVehicle() && !m_pPlayer->m_stats.mountedWeaponID)\n\t\t\t\t{\n\t\t\t\t\tm_actions &= ~ACTION_CROUCH;\n\t\t\t\t\tOnActionProne(0, g_pGame->Actions().prone, eAAM_OnPress, 1.0f);\n\t\t\t\t\tCryLogAlways(\"[SplitScreen] Hold B: prone=%d\", (m_actions & ACTION_PRONE) ? 1 : 0);\n\t\t\t\t}\n\t\t\t}\n\t\t\telse if(gEnv->bMultiplayer)"
-    source "${source}")
-string(REPLACE "\t\tif (activationMode == eAAM_OnPress)\n\t\t{\n\t\t\tm_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);\n\t\t}\n\n\t\tif (g_pGameCVars->cl_crouchToggle)"
-    "\t\tif (activationMode == eAAM_OnPress)\n\t\t{\n\t\t\tm_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);\n\t\t}\n\n\t\tif (SplitScreen::Enabled() && value > 0.0f && (m_actions & ACTION_PRONE) && SplitScreen::PadButtonDown(0x0040))\n\t\t{\n\t\t\tm_actions &= ~(ACTION_PRONE | ACTION_CROUCH);\n\t\t\treturn false;\n\t\t}\n\n\t\tif (g_pGameCVars->cl_crouchToggle)"
-    source "${source}")
+string(REPLACE "${pad_action_anchor}" "${pad_action_anchor}\n${pad_actions}" source "${source}")
+string(REPLACE "${pad_update_anchor}" "${pad_update}${pad_update_anchor}" source "${source}")
+string(REPLACE "#include <IInteractor.h>\n" "#include <IInteractor.h>\n\nnamespace { float s_padStanceSince = -1.0f; int s_padStanceAtPress = 0; bool s_padStickDown = false; bool s_padSprinting = false; bool s_padBinocularsFromLB = false; }\n" source "${source}")
 string(REPLACE "#include \"StdAfx.h\"" "#include \"StdAfx.h\"\n#include \"SplitScreen.h\"" source "${source}")
 set(COOP_PLAYER_INPUT "${CMAKE_BINARY_DIR}/generated/PlayerInput.cpp")
 set(previous "")
