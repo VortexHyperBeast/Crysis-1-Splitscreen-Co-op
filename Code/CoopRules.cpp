@@ -3157,6 +3157,27 @@ bool CCoopRules::Campaign() const
     return m_save.count > 0 || static_cast<CCoopGame*>(g_pGame)->Intro().Enabled() || CoopMode::LaterLevel();
 }
 
+void CCoopRules::FailTeam(const char* reason)
+{
+    if (!gEnv->bServer || m_wipeTimer >= 0) return;
+    int killed = 0;
+    for (int channel : m_joinedChannels)
+    {
+        CActor* actor = GetActorByChannelId(channel);
+        if (!actor || actor->GetHealth() <= 0) continue;
+        HitInfo hit(actor->GetEntityId(), actor->GetEntityId(), 0);
+        hit.damage = 10000.0f;
+        hit.type = GetHitTypeId("normal");
+        hit.pos = actor->GetEntity()->GetWorldPos();
+        hit.dir = Vec3(0, 0, -1);
+        hit.normal = -hit.dir;
+        CCoopRevive::ForceDeath lethal;
+        ServerHit(hit);
+        ++killed;
+    }
+    CryLogAlways("[CrysisCoop] COOP team fail reason=%s killed=%d", reason, killed);
+}
+
 void CCoopRules::ReachCheckpoint(const string& name)
 {
     if (!m_coop || !gEnv->bServer) return;

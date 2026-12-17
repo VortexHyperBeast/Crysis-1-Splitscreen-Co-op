@@ -3632,7 +3632,24 @@ private:
                 }
             }
             if (areas.empty())
+            {
+                // Outside any trigger, a lethal hit on the player is a fail state: the team
+                // fails together. The same moment's HUD break or fade stays off every screen.
+                const int amount = std::atoi(Attr(damage.child("Inputs"), "damage").c_str());
+                if (amount < 500)
+                    continue;
+                Set(damage, "Class", "Coop:TeamFail");
+                edges.remove_child(owner);
+                for (pugi::xml_node cause : All(edges, "Edge[@nodeIn='" + id + "' and @portIn='Trigger']"))
+                    for (pugi::xml_node edge : All(edges, "Edge[@nodeOut='" + Attr(cause, "nodeOut") + "' and @portOut='" + Attr(cause, "portOut") + "']"))
+                    {
+                        const std::string targetClass = Attr(byId(Attr(edge, "nodeIn")), "Class");
+                        if (In(targetClass.c_str(), {"CrysisFX:ScreenFader", "Coop:ScreenFader"}) ||
+                            (In(targetClass.c_str(), {"HUD:HUDControl", "Coop:HudControl"}) && Same(Attr(edge, "portIn").c_str(), "BreakSeq")))
+                            edges.remove_child(edge);
+                    }
                 continue;
+            }
             std::string list;
             for (const std::string& area : areas)
                 list += (list.empty() ? "" : ",") + area;

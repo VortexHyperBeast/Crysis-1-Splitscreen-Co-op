@@ -264,6 +264,9 @@ public:
     void SetActorCollider(IEntity* entity, int mode, int channel = 0);
     // A save point of the level (System:SaveGame) was reached.
     void ReachCheckpoint(const string& name);
+    // A single player mission failure (a fail trigger, Barnes dead, Checkpoint Load): the
+    // whole team dies and respawns at the last save point, as single player reloads it.
+    void FailTeam(const char* reason);
     // Inventory:StorePlayerInventory: what each living player takes into the next level.
     void StoreTeamInventory();
     // Mission:EndLevelNew: the campaign goes on to its next level (the source's name).

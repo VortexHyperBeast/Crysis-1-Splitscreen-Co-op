@@ -777,6 +777,28 @@ public:
 
 // Game:DamageActor on the local player as a trigger is entered (Reckoning's
 // water and jet blast): the players the named triggers last let in, while inside.
+// Game:DamageActor killing the local player outside any trigger: a single player fail
+// state (Barnes dead at the evacuation point, Exodus' deserting and lost jeeps).
+class CCoopTeamFailNode : public CFlowBaseNode
+{
+public:
+    explicit CCoopTeamFailNode(SActivationInfo*) {}
+    void GetMemoryStatistics(ICrySizer* sizer) override { sizer->Add(*this); }
+    void GetConfiguration(SFlowNodeConfig& config) override
+    {
+        static const SInputPortConfig inputs[] = { InputPortConfig_Void("Trigger"), InputPortConfig<int>("damage", 0),
+            InputPortConfig<Vec3>("Position"), {0} };
+        config.pInputPorts = inputs;
+        config.sDescription = _HELP("Fails the mission for the whole team");
+        config.SetCategory(EFLN_WIP);
+    }
+    void ProcessEvent(EFlowEvent event, SActivationInfo* info) override
+    {
+        if (event == eFE_Activate && IsPortActive(info, 0) && gEnv->bServer && Rules())
+            Rules()->FailTeam("level fail");
+    }
+};
+
 class CCoopDamageEnteredNode : public CFlowBaseNode
 {
 public:
@@ -1924,6 +1946,9 @@ public:
             Rules()->ReachCheckpoint(GetPortString(info, 2));
             ActivateOutput(info, 0, true);
         }
+        // Load is single player's failure (Paradise Lost's kill zone, Barnes dead).
+        if (event == eFE_Activate && IsPortActive(info, 1) && gEnv->bServer && Rules())
+            Rules()->FailTeam("checkpoint load");
     }
 };
 
@@ -3140,6 +3165,7 @@ REGISTER_FLOW_NODE("Coop:TeamItem", CCoopTeamItemNode);
 REGISTER_FLOW_NODE("Coop:RemoveAllItems", CCoopRemoveAllItemsNode);
 REGISTER_FLOW_NODE("Coop:EquipPack", CCoopEquipPackNode);
 REGISTER_FLOW_NODE("Coop:DamageEntered", CCoopDamageEnteredNode);
+REGISTER_FLOW_NODE("Coop:TeamFail", CCoopTeamFailNode);
 REGISTER_FLOW_NODE("Coop:RecycleActor", CCoopRecycleActorNode);
 REGISTER_FLOW_NODE("Coop:PlayerLink", CCoopPlayerLinkNode);
 REGISTER_FLOW_NODE("Coop:SuitMode", CCoopSuitModeNode);
