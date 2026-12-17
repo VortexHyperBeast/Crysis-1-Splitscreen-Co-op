@@ -812,7 +812,8 @@ public:
     {
         static const SInputPortConfig inputs[] = { InputPortConfig_Void("Trigger"), InputPortConfig<EntityId>("Entity1"),
             InputPortConfig<EntityId>("Entity2"), InputPortConfig<float>("Range", 1.0f), {0} };
-        static const SOutputPortConfig outputs[] = { OutputPortConfig<bool>("Output"), OutputPortConfig_Void("True"),
+        // Entity:EntitiesInRange's own output names: the level's edges keep them.
+        static const SOutputPortConfig outputs[] = { OutputPortConfig<bool>("InRange"), OutputPortConfig_Void("True"),
             OutputPortConfig_Void("False"), OutputPortConfig<float>("Distance"), {0} };
         config.pInputPorts = inputs;
         config.pOutputPorts = outputs;
