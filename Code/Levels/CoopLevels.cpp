@@ -1587,6 +1587,15 @@ protected:
                     Same(sourceClass.c_str(), "Entity:EntityId"))
                     edges.remove_child(edge);
             }
+        // A range check from the player (Exodus' LTV push waits until the player is 5 m away):
+        // the whole team's (Coop:TeamInRange).
+        for (pugi::xml_node range : All(nodes, "Node[@Class='Entity:EntitiesInRange']"))
+            for (pugi::xml_node edge : All(edges, "Edge[@nodeIn='" + Attr(range, "Id") + "' and @portIn='Entity1']"))
+                if (In(Attr(byId(Attr(edge, "nodeOut")), "Class").c_str(), {"Game:LocalPlayer", "Coop:FirstPlayer"}))
+                {
+                    Set(range, "Class", "Coop:TeamInRange");
+                    edges.remove_child(edge);
+                }
         // The player's first-person weapon animation (Core's weapon floating as the
         // gravity goes): each client plays it on its own selected item.
         for (pugi::xml_node animation : All(nodes, "Node[@Class='Crysis:ItemAnimation']"))

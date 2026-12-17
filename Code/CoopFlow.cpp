@@ -799,6 +799,50 @@ public:
     }
 };
 
+// Entity:EntitiesInRange with the local player as Entity1 (Exodus pushes the LTV off the cliff
+// once the player is 5 m from it): true while any living player is in range of Entity2 by
+// world position, or rides it. It looked at one player, and a seated player's position
+// read far away, so the jeep went over with a teammate still inside.
+class CCoopTeamInRangeNode : public CFlowBaseNode
+{
+public:
+    explicit CCoopTeamInRangeNode(SActivationInfo*) {}
+    void GetMemoryStatistics(ICrySizer* sizer) override { sizer->Add(*this); }
+    void GetConfiguration(SFlowNodeConfig& config) override
+    {
+        static const SInputPortConfig inputs[] = { InputPortConfig_Void("Trigger"), InputPortConfig<EntityId>("Entity1"),
+            InputPortConfig<EntityId>("Entity2"), InputPortConfig<float>("Range", 1.0f), {0} };
+        static const SOutputPortConfig outputs[] = { OutputPortConfig<bool>("Output"), OutputPortConfig_Void("True"),
+            OutputPortConfig_Void("False"), OutputPortConfig<float>("Distance"), {0} };
+        config.pInputPorts = inputs;
+        config.pOutputPorts = outputs;
+        config.sDescription = _HELP("Whether any living player is within range of Entity2");
+        config.SetCategory(EFLN_WIP);
+    }
+    void ProcessEvent(EFlowEvent event, SActivationInfo* info) override
+    {
+        if (event != eFE_Activate || !IsPortActive(info, 0) || !gEnv->bServer) return;
+        IEntity* target = gEnv->pEntitySystem->GetEntity(GetPortEntityId(info, 2));
+        if (!target) return;
+        const float range = GetPortFloat(info, 3);
+        const Vec3 at = target->GetWorldPos();
+        float nearest = 1e9f;
+        bool near = false;
+        IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+        while (IActor* actor = actors->Next())
+        {
+            if (!actor->IsPlayer() || actor->GetHealth() <= 0 || static_cast<CActor*>(actor)->GetSpectatorMode()) continue;
+            IVehicle* vehicle = actor->GetLinkedVehicle();
+            const float distance = (vehicle && vehicle->GetEntityId() == target->GetId()) ? 0.0f : actor->GetEntity()->GetWorldPos().GetDistance(at);
+            nearest = min(nearest, distance);
+            near = near || distance <= range;
+        }
+        ActivateOutput(info, 0, near);
+        ActivateOutput(info, near ? 1 : 2, true);
+        ActivateOutput(info, 3, nearest);
+    }
+};
+
 class CCoopDamageEnteredNode : public CFlowBaseNode
 {
 public:
@@ -3181,6 +3225,7 @@ REGISTER_FLOW_NODE("Coop:RemoveAllItems", CCoopRemoveAllItemsNode);
 REGISTER_FLOW_NODE("Coop:EquipPack", CCoopEquipPackNode);
 REGISTER_FLOW_NODE("Coop:DamageEntered", CCoopDamageEnteredNode);
 REGISTER_FLOW_NODE("Coop:TeamFail", CCoopTeamFailNode);
+REGISTER_FLOW_NODE("Coop:TeamInRange", CCoopTeamInRangeNode);
 REGISTER_FLOW_NODE("Coop:RecycleActor", CCoopRecycleActorNode);
 REGISTER_FLOW_NODE("Coop:PlayerLink", CCoopPlayerLinkNode);
 REGISTER_FLOW_NODE("Coop:SuitMode", CCoopSuitModeNode);
