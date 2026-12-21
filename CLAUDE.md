@@ -44,18 +44,10 @@ fed by its own pad.
 - Split-screen must be set up from the in-game menu, not only launcher args.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
-## Current state (2026-12-21, PAUSED until owner says resume)
-- Latest build test57 (cutscenes fullscreen: first player's window per monitor covers the scene at full res,
-  r_Width/r_Height switched at runtime). Result: cinema view correct 2-4P, skip votes OK. Ally rolled back to test55.
-- Commit 0efe73b (launcher `$cinemaBounds` no longer shadows `-Monitor`) is not in a build yet.
-- Verified through test57: all 11 chapters, 3P/4P sessions up to 1 h stable, 16 vehicle types all seats, revive/respawn,
-  team wipe restart (FailTeam), menu 1-4P layouts, pad unplug/replug, pad layout above.
-
-## TODO on resume
-1. Non-lead windows stay behind desktop after a cutscene: keep them topmost, place just behind the lead window.
-2. Don't treat `black_bars` sequences as cutscenes (players can move).
-3. Relic: clock runs past 17:30 with MP day cycle on; turn the cycle off at range end.
-4. Paradise: once seen, late skip caused a 60 m fall.
+## Current state (2026-12-21)
+- Latest build test58 (eda0b72), installed on the Ally. Verified: all 11 chapters load; after cutscenes all windows stay visible (keyboard P1 and P2 cases); black_bars no longer counts as a scene; Relic clock stops at 17:30.
+- Not checked: several monitors, KB+M key press after a scene, a scene ending by itself.
+- A session on the Ally has no git: it sends edits through the coordinator to the build thread to push.
 
 ## Known bugs (unfixed)
 - "Nomad connected" join message before rename.
