@@ -49,9 +49,9 @@ fed by its own pad.
 - Latest build test60 (4170f21): adds the stuck-blur safety net after skipped scenes (test60 not yet verified on the Ally).
 - test59 2P playthrough (2026-12-21): Recovery, Relic, Assault, Onslaught, Awakening, Core reach the next level (Contact done earlier); Paradise, Exodus, Ascension, Reckoning left.
 - 2026-12-21, 2 players, virtual pads + scripted teleports/kills: every chapter progresses through to "COOP campaign complete". test59 up to Paradise; test60 for Exodus, Ascension, Reckoning. Awakening cine_3_prisoner blur fixed on test60. Not tested: 3-4 players, real combat/driving, loadcheck.ps1 on test60.
-- Open bug 1 (Ascension): wipe near the sphere (~2060,850,340) respawns at 2090,847,340 (checkpoint=0, "ASCENSION pilot ... damage=0.00") and wipes again about every 10 s, 21+ times, no recovery. Reached by teleporting VTOLs, unproven with real flying. Check how Ascension picks the respawn position. Wipe at level start recovers normally.
+- Bug 1 (Ascension wipe loop) FIXED in test61: restart moves the aircraft out of the sphere; 2 wipes recovered in 5 s. Unproven: health set to 0 while seated in a VTOL -> wipe never completes. One Ascension client once showed the MP menu fullscreen (cause unknown).
 - Open bug 2 (Exodus, seen once on test59): both clients dropped to menu during cine_3_p3_vtolEvac, server "Remote disconnected: Malformed packet" / CClientContextView:EndUpdateObject, while test ServerExplosions were running. Not seen on test60 replay.
-- Open item 3: after campaign complete there is no end screen or return to menu. Needs a decision.
+- Campaign ending (test63, untested): after "COOP campaign complete" the server sends eFlow_Credits; every client rolls scrolling credits full screen (cinema view; A/click skips after 3 s), then quits (split) or disconnects; Play-SplitScreen.ps1 restarts the menu if the server log has "COOP campaign complete". Test: log "[CrysisCoop] CREDITS start/end".
 - Minor: binocular overlay covers only middle 960 px; yellow-orange sphere at Relic graveyard (2600,1500); Village radio repeats ~30 s.
 - Logs and RESULTS.md on the Ally in _splittest\test60 and _splittest\playthrough\work.
 - Not checked: several monitors.
