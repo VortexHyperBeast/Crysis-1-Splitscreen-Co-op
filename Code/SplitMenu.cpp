@@ -518,9 +518,12 @@ bool CSplitMenu::DrawCredits(float since) const
         const float step = line.size > 0 ? spacing + (line.size > 13 ? 6 : 0) : spacing * 0.6f;
         if (line.size > 0 && y > -30 && y < 610)
         {
-            const float fade = std::min(1.0f, std::min(y / 80.0f, (600 - y) / 80.0f));
+            float fade = y / 80.0f;
+            if ((600 - y) / 80.0f < fade) fade = (600 - y) / 80.0f;
+            if (fade > 1) fade = 1;
+            if (fade < 0) fade = 0;
             const bool head = line.size > 13;
-            DrawLabel(400, y, line.text, line.size, head ? 0.95f : 0.8f, head ? 0.85f : 0.8f, head ? 0.5f : 0.8f, std::max(0.0f, fade), true);
+            DrawLabel(400, y, line.text, line.size, head ? 0.95f : 0.8f, head ? 0.85f : 0.8f, head ? 0.5f : 0.8f, fade, true);
         }
         y += step;
     }
