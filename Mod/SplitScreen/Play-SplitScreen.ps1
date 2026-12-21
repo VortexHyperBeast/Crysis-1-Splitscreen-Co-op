@@ -128,6 +128,15 @@ function Get-Regions {
     return $quarters
 }
 
+# The players run windowed in the same profile and save r_Fullscreen = 0; a fullscreen menu start on top of that crashes the game.
+function Reset-MenuFullscreen([string]$profile) {
+    $cfg = Join-Path $profile 'game.cfg'
+    if (-not (Test-Path -LiteralPath $cfg)) { return }
+    $text = [IO.File]::ReadAllText($cfg)
+    $fixed = [regex]::Replace($text, '(?im)^(\s*r_Fullscreen\s*=\s*)0', '${1}1')
+    if ($fixed -ne $text) { [IO.File]::WriteAllText($cfg, $fixed) }
+}
+
 $server = $null
 if ($PSBoundParameters.Count -eq 0) { $Menu = $true }
 try {
@@ -142,6 +151,7 @@ try {
         $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
         $profile = Join-Path $dataRoot 'Player1'
         New-Item -ItemType Directory -Path $profile -Force | Out-Null
+        Reset-MenuFullscreen $profile
         $menuArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', 'Menu.log',
             '+r_Fullscreen', '1', '+r_Width', "$($b.Width)", '+r_Height', "$($b.Height)", '+g_startFirstTime', '0')
         if ($ExtraArgs) { $menuArgs += ($ExtraArgs -split ' ') }
@@ -244,6 +254,7 @@ try {
         Add-Type -AssemblyName System.Windows.Forms
         $profile = Join-Path $dataRoot 'Player1'
         $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        Reset-MenuFullscreen $profile
         $menuArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', 'Menu.log',
             '+r_Fullscreen', '1', '+r_Width', "$($b.Width)", '+r_Height', "$($b.Height)", '+g_startFirstTime', '0')
         Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $menuArgs -WorkingDirectory $gameRoot | Out-Null
