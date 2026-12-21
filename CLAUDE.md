@@ -68,3 +68,4 @@ fed by its own pad.
 CrysisCoop own code MIT; SDK-derived code under CryENGINE 2 Mod SDK licence (non-commercial, ship
 LICENSE-CryENGINE2-SDK.txt). c1-launcher has no licence: don't copy its code.
 - Menu crash (heap corruption 0xc0000374 ~5 s after start) when Player1\game.cfg holds r_Fullscreen = 0 (saved by windowed players) and the menu starts fullscreen. Launcher now resets it to 1 before every menu start (Reset-MenuFullscreen).
+- test64 PASS (2026-12-21): ending replayed 2P, A skips credits, menu relaunches and stays up. Mouse-click skip untested.
