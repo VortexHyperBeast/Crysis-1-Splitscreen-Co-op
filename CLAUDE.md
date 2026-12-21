@@ -46,11 +46,14 @@ fed by its own pad.
 
 ## Current state (2026-12-21)
 - Latest build test59 (352b9eb), installed on the Ally. Verified: all 11 chapters load; after cutscenes all windows stay visible (keyboard P1 and P2 cases); black_bars no longer counts as a scene; Relic clock stops at 17:30; guns on hidden vehicles; no ENTER prompt on locked jeeps; mouse click closes the map while dead; KB+M after a scene; a scene ending by itself.
+- Latest build test60 (4170f21): adds the stuck-blur safety net after skipped scenes (test60 not yet verified on the Ally).
+- test59 2P playthrough (2026-12-21): Recovery, Relic, Assault, Onslaught, Awakening, Core reach the next level (Contact done earlier); Paradise, Exodus, Ascension, Reckoning left.
 - Not checked: several monitors.
 - The Ally's battery sleep/hibernate timeouts were set to never at the owner's request (were 30 and 60 min).
 - A session on the Ally has no git: it sends edits through the coordinator to the build thread to push.
 
 ## Known bugs (unfixed)
+- CoopMine: skipping cine_3_prisoner leaves FilterBlur stuck; test60 clears it after 2 min watch, verify.
 - Server thinks a bare-handed player holds a pistol; spare ammo can differ server vs client.
 - "Hold [Mouse 3]" tip is original text; X reloads before use (original binding).
 - Console vehicle spawn can cause "Malformed packet" (test-only).
