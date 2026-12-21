@@ -287,6 +287,35 @@ void ApplyDevices()
     CryLogAlways("[SplitScreen] Devices: keyboard+mouse=%d pad=%d mute=%d", g_kbm ? 1 : 0, g_pad, g_mute ? 1 : 0);
 }
 
+// Another player's game window that covers the whole monitor this window is on.
+struct CoverSearch { RECT monitor; char name[128]; HWND found; };
+
+BOOL CALLBACK FindCover(HWND window, LPARAM param)
+{
+    CoverSearch& search = *reinterpret_cast<CoverSearch*>(param);
+    DWORD process = 0;
+    GetWindowThreadProcessId(window, &process);
+    if (process == GetCurrentProcessId() || !IsWindowVisible(window)) return TRUE;
+    char name[128] = {};
+    RECT rect = {};
+    if (!GetClassNameA(window, name, sizeof(name)) || strcmp(name, search.name) != 0 ||
+        !GetWindowRect(window, &rect) || !EqualRect(&rect, &search.monitor)) return TRUE;
+    search.found = window;
+    return FALSE;
+}
+
+HWND CoveringWindow()
+{
+    MONITORINFO info = {};
+    info.cbSize = sizeof(info);
+    if (!GetMonitorInfoA(MonitorFromRect(&g_rect, MONITOR_DEFAULTTONEAREST), &info)) return nullptr;
+    CoverSearch search = {};
+    search.monitor = info.rcMonitor;
+    if (!GetClassNameA(g_window, search.name, sizeof(search.name))) return nullptr;
+    EnumWindows(&FindCover, reinterpret_cast<LPARAM>(&search));
+    return search.found;
+}
+
 void ApplyWindow()
 {
     if (!g_hasRect || !g_window) return;
@@ -299,12 +328,16 @@ void ApplyWindow()
     RECT current = {};
     GetWindowRect(g_window, &current);
     const bool moved = current.left != rect.left || current.top != rect.top || current.right != rect.right || current.bottom != rect.bottom;
-    // During a cutscene the other windows on the monitor stay behind the one that covers it.
+    // During a cutscene the other windows on the monitor wait right behind the one that
+    // covers it. They stay topmost: a window without the keyboard focus cannot get that
+    // back afterwards. Until that window is found (or alone on a monitor) leave them as they are.
     if (g_cinemaOn && !g_hasCinema)
     {
-        if (exStyle & WS_EX_TOPMOST) SetWindowPos(g_window, reinterpret_cast<HWND>(-2) /* HWND_NOTTOPMOST */, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        SetWindowPos(g_window, reinterpret_cast<HWND>(1) /* HWND_BOTTOM */, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-        return;
+        if (HWND cover = CoveringWindow())
+        {
+            SetWindowPos(g_window, cover, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            return;
+        }
     }
     // Above the taskbar, like a fullscreen game.
     const bool topmost = (exStyle & WS_EX_TOPMOST) != 0;

@@ -5087,7 +5087,14 @@ void CCoopRules::UpdateServerTimeOfDay(float frameTime)
     // every frame: 0 while the cycle is off, so the clients' clock stood still (Relic's
     // sunset). The cycle runs at the mission clock's speed instead (sv_timeofdaylength hours
     // per day), and is off while the mission clock stands.
-    const float missionSpeed = m_missionClockKnown ? m_missionClock.fAnimSpeed : 0.0f;
+    // The day cycle ignores the clock's range (Relic ran past its 17:30), so it is
+    // switched off once a range that does not wrap reaches its end.
+    const bool holds = !(m_missionClock.fStartTime <= 0.05f && m_missionClock.fEndTime >= 23.5f) &&
+        fabs_tpl(m_missionClock.fStartTime - m_missionClock.fEndTime) > 0.05f;
+    const bool atEnd = m_missionClockKnown && holds && m_missionClock.fAnimSpeed > 0 &&
+        time->GetTime() >= m_missionClock.fEndTime - 0.001f;
+    if (atEnd && time->GetTime() > m_missionClock.fEndTime + 0.001f) time->SetTime(m_missionClock.fEndTime);
+    const float missionSpeed = m_missionClockKnown && !atEnd ? m_missionClock.fAnimSpeed : 0.0f;
     if (fabs_tpl(missionSpeed - m_cycleSpeed) > 0.0000001f)
     {
         m_cycleSpeed = missionSpeed;
@@ -5267,6 +5274,21 @@ void CCoopRules::UpdateClientTimeOfDay(float frameTime)
     else if (fabs_tpl(drift) > 0.0005f) time->SetTime(time->GetTime() + drift * min(1.0f, frameTime * 2));
 }
 
+// The chapter-start black_bars sequence only draws bars; the players can already move.
+static bool OnlyBlackBarsPlaying()
+{
+    bool bars = false, scene = false;
+    if (gEnv->pMovieSystem)
+        if (ISequenceIt* sequences = gEnv->pMovieSystem->GetSequences(true, false))
+        {
+            for (IAnimSequence* sequence = sequences->first(); sequence; sequence = sequences->next())
+                if (sequence->GetFlags() & IAnimSequence::CUT_SCENE)
+                    (stricmp(sequence->GetName(), "black_bars") == 0 ? bars : scene) = true;
+            sequences->Release();
+        }
+    return bars && !scene;
+}
+
 void CCoopRules::Update(float frameTime)
 {
     DrawFade(frameTime);
@@ -5277,7 +5299,7 @@ void CCoopRules::Update(float frameTime)
     {
         IViewSystem* views = g_pGame->GetIGameFramework()->GetIViewSystem();
         const bool scene = !SplitScreen::LobbyWaiting() && !SplitScreen::MenuOpen() &&
-            ((views && views->IsPlayingCutScene()) || m_sceneFrozen || m_localStaged ||
+            ((views && views->IsPlayingCutScene() && !OnlyBlackBarsPlaying()) || m_sceneFrozen || m_localStaged ||
              static_cast<CCoopGame*>(g_pGame)->Intro().BlocksGameplay());
         SplitScreen::SetCinema(scene);
     }
