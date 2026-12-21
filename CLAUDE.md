@@ -48,12 +48,17 @@ fed by its own pad.
 - Latest build test59 (352b9eb), installed on the Ally. Verified: all 11 chapters load; after cutscenes all windows stay visible (keyboard P1 and P2 cases); black_bars no longer counts as a scene; Relic clock stops at 17:30; guns on hidden vehicles; no ENTER prompt on locked jeeps; mouse click closes the map while dead; KB+M after a scene; a scene ending by itself.
 - Latest build test60 (4170f21): adds the stuck-blur safety net after skipped scenes (test60 not yet verified on the Ally).
 - test59 2P playthrough (2026-12-21): Recovery, Relic, Assault, Onslaught, Awakening, Core reach the next level (Contact done earlier); Paradise, Exodus, Ascension, Reckoning left.
+- 2026-12-21, 2 players, virtual pads + scripted teleports/kills: every chapter progresses through to "COOP campaign complete". test59 up to Paradise; test60 for Exodus, Ascension, Reckoning. Awakening cine_3_prisoner blur fixed on test60. Not tested: 3-4 players, real combat/driving, loadcheck.ps1 on test60.
+- Open bug 1 (Ascension): wipe near the sphere (~2060,850,340) respawns at 2090,847,340 (checkpoint=0, "ASCENSION pilot ... damage=0.00") and wipes again about every 10 s, 21+ times, no recovery. Reached by teleporting VTOLs, unproven with real flying. Check how Ascension picks the respawn position. Wipe at level start recovers normally.
+- Open bug 2 (Exodus, seen once on test59): both clients dropped to menu during cine_3_p3_vtolEvac, server "Remote disconnected: Malformed packet" / CClientContextView:EndUpdateObject, while test ServerExplosions were running. Not seen on test60 replay.
+- Open item 3: after campaign complete there is no end screen or return to menu. Needs a decision.
+- Minor: binocular overlay covers only middle 960 px; yellow-orange sphere at Relic graveyard (2600,1500); Village radio repeats ~30 s.
+- Logs and RESULTS.md on the Ally in _splittest\test60 and _splittest\playthrough\work.
 - Not checked: several monitors.
 - The Ally's battery sleep/hibernate timeouts were set to never at the owner's request (were 30 and 60 min).
 - A session on the Ally has no git: it sends edits through the coordinator to the build thread to push.
 
 ## Known bugs (unfixed)
-- CoopMine: skipping cine_3_prisoner leaves FilterBlur stuck; test60 clears it after 2 min watch, verify.
 - Server thinks a bare-handed player holds a pistol; spare ammo can differ server vs client.
 - "Hold [Mouse 3]" tip is original text; X reloads before use (original binding).
 - Console vehicle spawn can cause "Malformed packet" (test-only).
