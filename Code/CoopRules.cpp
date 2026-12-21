@@ -740,6 +740,7 @@ void CCoopRules::SaveSceneScreen(const string& scene)
     if (!gEnv->bClient || !gEnv->p3DEngine) return;
     // A new scene's graph sets its own effects from here on.
     m_sceneScreenUntil = -1;
+    m_sceneScreenWatchUntil = -1;
     std::vector<float>& values = m_sceneScreens[scene];
     values.resize(sizeof(SceneScreenParams) / sizeof(SceneScreenParams[0]));
     for (size_t i = 0; i < values.size(); ++i)
@@ -755,6 +756,8 @@ void CCoopRules::RestoreSceneScreen(const string& scene)
         m_sceneScreenRestore = saved->second;
         m_sceneScreens.erase(saved);
         m_sceneScreenUntil = gEnv->pTimer->GetCurrTime() + SceneScreenRestoreTime;
+        m_sceneScreenWatch = m_sceneScreenRestore;
+        m_sceneScreenWatchUntil = gEnv->pTimer->GetCurrTime() + 120.0f;
         UpdateSceneScreen();
     }
     if (IView* view = g_pGame->GetIGameFramework()->GetIViewSystem()->GetActiveView()) view->ResetShaking();
@@ -771,6 +774,32 @@ void CCoopRules::RestoreSceneScreen(const string& scene)
 
 void CCoopRules::UpdateSceneScreen()
 {
+    // For two minutes after a skip, a blur much stronger than the scene started with is the
+    // scene's, left on by its flushed events: put it back. A new scene ends the watch.
+    if (m_sceneScreenWatchUntil >= 0 && gEnv->p3DEngine)
+    {
+        const float now = gEnv->pTimer->GetCurrTime();
+        if (now > m_sceneScreenWatchUntil) { m_sceneScreenWatchUntil = -1; m_sceneScreenWatch.clear(); }
+        else if (m_sceneScreenUntil < 0)
+        {
+            // "FilterBlurring_Amount" and "FilterRadialBlurring_Amount": entries 4 and 5.
+            for (size_t i : { size_t(4), size_t(5) })
+            {
+                if (i >= m_sceneScreenWatch.size()) break;
+                float live = 0;
+                gEnv->p3DEngine->GetPostEffectParam(SceneScreenParams[i], live);
+                if (live > m_sceneScreenWatch[i] + 0.3f)
+                {
+                    gEnv->p3DEngine->SetPostEffectParam(SceneScreenParams[i], m_sceneScreenWatch[i]);
+                    if (now >= m_sceneScreenWatchLog)
+                    {
+                        m_sceneScreenWatchLog = now + 5.0f;
+                        CryLogAlways("[CrysisCoop] SCENE stuck %s=%.3f cleared (saved %.3f)", SceneScreenParams[i], live, m_sceneScreenWatch[i]);
+                    }
+                }
+            }
+        }
+    }
     if (m_sceneScreenUntil < 0 || !gEnv->p3DEngine) return;
     if (gEnv->pTimer->GetCurrTime() > m_sceneScreenUntil)
     {

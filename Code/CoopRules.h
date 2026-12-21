@@ -478,6 +478,11 @@ private:
     // Each playing scene's screen effects as it started; a skipped one gets them back.
     std::map<string, std::vector<float>> m_sceneScreens;
     std::vector<float> m_sceneScreenRestore;
+    // After the restore: a full-screen blur a skipped scene left behind is cleared for a while
+    // (Awakening's punch blur, whose Enter the skip flushes after the scene's cancel).
+    std::vector<float> m_sceneScreenWatch;
+    float m_sceneScreenWatchUntil = -1;
+    float m_sceneScreenWatchLog = 0;
     float m_sceneScreenUntil = -1;
     void UpdateSceneScreen();
     void UpdateRespawn(float frameTime);
