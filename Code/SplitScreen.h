@@ -36,6 +36,7 @@ bool BackReserved();
 bool PadButtonDown(unsigned short mask);
 // The player's own pad's right trigger is pulled past half way.
 bool PadRightTrigger();
+bool KbmFire();
 // A cutscene takes the player's control: one window per monitor shows it full size.
 void SetCinema(bool scene);
 bool CinemaOn();

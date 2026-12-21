@@ -549,6 +549,11 @@ bool SplitScreen::PadRightTrigger()
     struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
     return g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && state.rt > 128;
 }
+// The keyboard player's left mouse button, only while their window has the focus.
+bool SplitScreen::KbmFire()
+{
+    return g_kbm && g_window && GetForegroundWindow() == g_window && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+}
 // Called every frame with whether the player's control is taken for a scene. Waits a moment
 // both ways so the views do not flicker between shots.
 void SplitScreen::SetCinema(bool scene)

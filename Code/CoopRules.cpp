@@ -635,6 +635,57 @@ void CCoopRules::RebootHud()
     if (CHUD* hud = g_pGame->GetHUD()) hud->ShowBootSequence();
 }
 
+void CCoopRules::UpdateVehicleSweep()
+{
+    const float now = gEnv->pTimer->GetCurrTime();
+    if (now < m_nextVehicleSweep && m_nextVehicleSweep - now < 2) return;
+    m_nextVehicleSweep = now + 1;
+    IVehicleSystem* vehicles = g_pGame->GetIGameFramework()->GetIVehicleSystem();
+    IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
+    while (vehicles && !entities->IsEnd())
+    {
+        IEntity* entity = entities->Next();
+        IVehicle* vehicle = entity ? vehicles->GetVehicle(entity->GetId()) : nullptr;
+        if (!vehicle) continue;
+        if (gEnv->bServer)
+        {
+            bool locked = vehicle->GetSeatCount() > 0;
+            for (int id = 1; locked && id <= int(vehicle->GetSeatCount()); ++id)
+                if (IVehicleSeat* seat = vehicle->GetSeatById(TVehicleSeatId(id))) locked = seat->IsLocked();
+            const string name = entity->GetName();
+            auto sent = m_lockedVehicles.find(name);
+            if (locked && (sent == m_lockedVehicles.end() || now >= sent->second || sent->second - now > 10))
+            {
+                m_lockedVehicles[name] = now + 10;
+                SendFlowEvent(eFlow_VehiclePrompt, name, "1");
+            }
+            else if (!locked && sent != m_lockedVehicles.end())
+            {
+                m_lockedVehicles.erase(sent);
+                SendFlowEvent(eFlow_VehiclePrompt, name, "0");
+            }
+        }
+        if (!gEnv->bClient) continue;
+        // Hiding a vehicle leaves its mounted gun floating on clients.
+        const bool hidden = entity->IsHidden();
+        for (int i = 0; i < entity->GetChildCount(); ++i)
+        {
+            IEntity* child = entity->GetChild(i);
+            if (!child || g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(child->GetId())) continue;
+            auto* proxy = static_cast<IEntityRenderProxy*>(child->GetProxy(ENTITY_PROXY_RENDER));
+            IRenderNode* node = proxy ? proxy->GetRenderNode() : nullptr;
+            if (!node) continue;
+            if (hidden && (!(node->GetRndFlags() & ERF_HIDDEN)))
+            {
+                node->SetRndFlags(ERF_HIDDEN, true);
+                m_hiddenMounts.insert(child->GetId());
+                CryLogAlways("[CrysisCoop] mount hidden with its vehicle: %s", child->GetName());
+            }
+            else if (!hidden && m_hiddenMounts.erase(child->GetId())) node->SetRndFlags(ERF_HIDDEN, false);
+        }
+    }
+}
+
 void CCoopRules::UpdateHudBreak()
 {
     // The respawn rebuilds the HUD whole; break it again while the level still has it broken.
@@ -646,10 +697,10 @@ void CCoopRules::UpdateHudBreak()
             m_localWasDead = true;
             // The objectives map takes the fire button; RT on a dead player's pad closes it,
             // so the next pull respawns as the screen says.
-            if (SplitScreen::Enabled() && m_hud && m_hud->IsPDAActive() && SplitScreen::PadRightTrigger())
+            if (SplitScreen::Enabled() && m_hud && m_hud->IsPDAActive() && (SplitScreen::PadRightTrigger() || SplitScreen::KbmFire()))
             {
                 m_hud->ShowPDA(false);
-                CryLogAlways("[SplitScreen] map closed by RT while dead");
+                CryLogAlways("[SplitScreen] map closed by fire while dead");
             }
         }
         else if (m_localWasDead)
@@ -1950,6 +2001,15 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
             }
         }
         return true;
+    }
+    else if (params.kind == eFlow_VehiclePrompt)
+    {
+        // Seat locks exist on the server only; without this a client offers ENTER on a locked vehicle.
+        string code;
+        code.Format("local e=System.GetEntityByName(\"%s\") if e then if %s then if not e.CoopLocked then e.CoopLocked=true "
+            "e.CoopIsUsable=rawget(e,\"IsUsable\") e.IsUsable=function() return 0 end end elseif e.CoopLocked then "
+            "e.CoopLocked=nil e.IsUsable=e.CoopIsUsable end end", params.text.c_str(), params.arg == "1" ? "true" : "false");
+        gEnv->pScriptSystem->ExecuteBuffer(code.c_str(), code.size());
     }
     else if (params.kind == eFlow_VehicleLeave)
     {
@@ -4721,6 +4781,7 @@ void CCoopRules::PostUpdate(float frameTime)
     m_lobby.UpdateClient(*this);
     UpdateTimeOfDay(frameTime);
     UpdateUse();
+    if (m_coop) UpdateVehicleSweep();
     UpdateReinforcementFlares();
     auto* framework = g_pGame->GetIGameFramework();
     if (gEnv->bClient && !m_hud && g_pGame->GetHUD())
