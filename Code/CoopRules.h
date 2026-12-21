@@ -223,7 +223,7 @@ public:
         eFlow_Progress, eFlow_Material, eFlow_MusicLogic, eFlow_Fade, eFlow_Staging, eFlow_Collider, eFlow_Airstrike, eFlow_Transform,
         eFlow_SuitMode, eFlow_CameraShake, eFlow_ItemAnimation, eFlow_PlayerLink, eFlow_GameToken, eFlow_VTOLReset, eFlow_VTOLPlace, eFlow_MaterialParam,
         eFlow_Relay, eFlow_LineStop, eFlow_Rotate, eFlow_ActorBeam, eFlow_NanoMaterial, eFlow_Dialog, eFlow_VehicleTransition,
-        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt };
+        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits };
     // Safe seat transfers (Exit -> delay -> Enter) so CVehicle::NetSerialize on clients
     // never unlinks a passenger moved to a lower-indexed seat in the same frame.
     bool TransferPlayerSeat(EntityId playerId, IVehicle* vehicle, TVehicleSeatId targetSeat);
@@ -469,6 +469,7 @@ private:
     float m_hudRebreakAt = -1;
     // A team fail broke every HUD on its way (Exodus' deserting): repaired at the restart.
     bool m_failRepairHud = false;
+    float m_creditsStart = 0;   // client: when the end credits began (0 = not running)
     float m_cycleSpeed = -1; // the mission speed multiplayer's day cycle runs at (server)
     void UpdateHudBreak();
     void UpdateVehicleSweep();

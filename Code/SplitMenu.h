@@ -18,6 +18,8 @@ public:
     void Update();
     // In-game overlays (waiting, downed, respawn), drawn from the game rules update.
     void DrawInGame();
+    // The end credits, full screen. Returns true once they have rolled through.
+    bool DrawCredits(float since) const;
     bool IsOpen() const { return m_open; }
 
     // IGameFrameworkListener

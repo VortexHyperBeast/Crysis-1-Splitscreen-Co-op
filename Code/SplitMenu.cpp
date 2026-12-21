@@ -494,6 +494,39 @@ void CSplitMenu::OnPostUpdate(float)
     }
 }
 
+bool CSplitMenu::DrawCredits(float since) const
+{
+    struct Line { float size; const char* text; };
+    static const Line Lines[] = {
+        { 30, "CRYSIS" }, { 16, "SPLIT-SCREEN CO-OP" }, { 0, "" },
+        { 12, "The campaign is complete." }, { 12, "Thank you for playing together." }, { 0, "" }, { 0, "" },
+        { 14, "CRYSIS" }, { 11, "created by Crytek" }, { 0, "" },
+        { 14, "NETWORKED CAMPAIGN CO-OP" }, { 11, "CrysisCoop by Kroniver (Mucahit Yurtlu)" }, { 0, "" },
+        { 14, "GAME LAUNCHER FIXES" }, { 11, "c1-launcher by ccomrade" }, { 0, "" },
+        { 14, "MOD SDK" }, { 11, "CryENGINE 2 Mod SDK by Crytek" }, { 11, "c1-mod-sdk by ccomrade" }, { 0, "" },
+        { 14, "SPLIT-SCREEN CO-OP" }, { 11, "VortexHyperBeast" }, { 11, "Built with Claude by Anthropic" }, { 0, "" }, { 0, "" },
+        { 12, "A free, non-commercial fan project." }, { 12, "Crysis is a trademark of Crytek." }, { 0, "" }, { 0, "" },
+        { 16, "THE END" },
+    };
+    const float speed = 38, spacing = 24;
+    float total = 0;
+    for (const Line& line : Lines) total += line.size > 0 ? spacing + (line.size > 13 ? 6 : 0) : spacing * 0.6f;
+    DrawRect(0, 0, 800, 600, 0, 0, 0, 1);
+    float y = 620 - since * speed;
+    for (const Line& line : Lines)
+    {
+        const float step = line.size > 0 ? spacing + (line.size > 13 ? 6 : 0) : spacing * 0.6f;
+        if (line.size > 0 && y > -30 && y < 610)
+        {
+            const float fade = std::min(1.0f, std::min(y / 80.0f, (600 - y) / 80.0f));
+            const bool head = line.size > 13;
+            DrawLabel(400, y, line.text, line.size, head ? 0.95f : 0.8f, head ? 0.85f : 0.8f, head ? 0.5f : 0.8f, std::max(0.0f, fade), true);
+        }
+        y += step;
+    }
+    return 620 - since * speed + total < 280 - 4 * speed;
+}
+
 void CSplitMenu::DrawInGame()
 {
     // Split windows never Init the menu (it lives on the main menu only): no m_framework here.

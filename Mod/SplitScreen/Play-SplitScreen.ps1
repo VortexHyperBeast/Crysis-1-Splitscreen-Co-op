@@ -238,4 +238,14 @@ try {
     exit 1
 } finally {
     if ($server -and -not $server.HasExited) { $server.Kill(); $server.WaitForExit() }
+    # The campaign is over and the credits have rolled: back to the main menu (SPLITSCREEN CO-OP screen).
+    if ($serverLog -and (Test-Path -LiteralPath $serverLog) -and (Select-String -LiteralPath $serverLog -Pattern 'COOP campaign complete' -Quiet)) {
+        Say 'Campaign complete. Back to the menu.' 'Green'
+        Add-Type -AssemblyName System.Windows.Forms
+        $profile = Join-Path $dataRoot 'Player1'
+        $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $menuArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', 'Menu.log',
+            '+r_Fullscreen', '1', '+r_Width', "$($b.Width)", '+r_Height', "$($b.Height)", '+g_startFirstTime', '0')
+        Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $menuArgs -WorkingDirectory $gameRoot | Out-Null
+    }
 }

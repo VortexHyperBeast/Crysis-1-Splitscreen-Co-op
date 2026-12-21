@@ -2031,6 +2031,13 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         }
         return true;
     }
+    else if (params.kind == eFlow_Credits)
+    {
+        // The campaign is over: the end credits roll full screen for every player.
+        if (m_creditsStart <= 0) m_creditsStart = gEnv->pTimer->GetAsyncTime().GetSeconds();
+        CryLogAlways("[CrysisCoop] CREDITS start");
+        return true;
+    }
     else if (params.kind == eFlow_VehiclePrompt)
     {
         // Seat locks exist on the server only; without this a client offers ENTER on a locked vehicle.
@@ -3400,7 +3407,8 @@ void CCoopRules::EndLevel(const string& next)
         // Reckoning ends the campaign: the single-player game leaves the level here.
         CryLogAlways("[CrysisCoop] COOP campaign complete");
         SendFade(true, 3, Vec3(0, 0, 0), true);
-        SendFlowEvent(eFlow_Message, "@coop_campaign_complete");
+        // The scene graphs have faded to black: the credits roll, then every player leaves.
+        SendFlowEvent(eFlow_Credits, "");
         return;
     }
     // The level after this one is not ported yet. Its graph faded the screen out.
@@ -5382,6 +5390,18 @@ static bool OnlyBlackBarsPlaying()
 void CCoopRules::Update(float frameTime)
 {
     DrawFade(frameTime);
+    if (gEnv->bClient && m_creditsStart > 0)
+    {
+        const float since = gEnv->pTimer->GetAsyncTime().GetSeconds() - m_creditsStart;
+        const bool skip = since > 3 && (SplitScreen::PadButtonDown(0x1000) || SplitScreen::KbmFire());
+        if (static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawCredits(since) || skip)
+        {
+            // Split windows close (the launcher brings the menu back); a single window returns to the menu.
+            CryLogAlways("[CrysisCoop] CREDITS end: leaving");
+            m_creditsStart = 0;
+            gEnv->pConsole->ExecuteString(SplitScreen::Enabled() ? "quit" : "disconnect");
+        }
+    }
     // Split-screen overlays: drawn here, as the fade, so they land in this frame's scene.
     if (gEnv->bClient) static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawInGame();
     // Split-screen: while a scene has the player's control, one view per monitor shows it.
@@ -5389,7 +5409,7 @@ void CCoopRules::Update(float frameTime)
     {
         IViewSystem* views = g_pGame->GetIGameFramework()->GetIViewSystem();
         const bool scene = !SplitScreen::LobbyWaiting() && !SplitScreen::MenuOpen() &&
-            ((views && views->IsPlayingCutScene() && !OnlyBlackBarsPlaying()) || m_sceneFrozen || m_localStaged ||
+            ((views && views->IsPlayingCutScene() && !OnlyBlackBarsPlaying()) || m_sceneFrozen || m_localStaged || m_creditsStart > 0 ||
              static_cast<CCoopGame*>(g_pGame)->Intro().BlocksGameplay());
         SplitScreen::SetCinema(scene);
     }
