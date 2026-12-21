@@ -216,6 +216,25 @@ void CCoopVTOL::Update(CCoopRules& rules)
                 const float offset = following ? float(slot + 1) * 55 : float(slot) * 55;
                 position -= rotation.GetColumn1() * offset;
                 position.z += following ? float(slot + 1) * 12 : float(slot) * 12;
+                // The sphere keeps growing while the team is down: a restart inside it freezes the new
+                // aircraft at once and wipes the team again, over and over. Start outside it, facing away.
+                if (IEntity* sphere = gEnv->pEntitySystem->GetEntity(gEnv->pEntitySystem->FindEntityByGuid(0x473EDC07C1AA4959ULL)))
+                    if (m_radius > 0)
+                    {
+                        const Vec3 center = sphere->GetWorldPos();
+                        const float margin = m_radius + 250.0f + float(slot) * 55;
+                        Vec3 away = position - center;
+                        away.z = 0;
+                        if (away.GetLengthSquared() < 1) away = -rotation.GetColumn1();
+                        if (position.GetDistance(center) < margin)
+                        {
+                            away.NormalizeSafe();
+                            position.x = center.x + away.x * margin;
+                            position.y = center.y + away.y * margin;
+                            rotation = Quat::CreateRotationVDir(away);
+                            CryLogAlways("[CrysisCoop] ASCENSION restart moved out of the sphere radius=%.1f slot=%d", m_radius, int(slot));
+                        }
+                    }
                 for (int x = -1; x <= 1; ++x)
                     for (int y = -1; y <= 1; ++y)
                         position.z = max(position.z, gEnv->p3DEngine->GetTerrainElevation(position.x + x * 12, position.y + y * 12) + 30);
