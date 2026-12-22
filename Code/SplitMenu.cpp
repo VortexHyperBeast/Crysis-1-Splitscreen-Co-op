@@ -499,32 +499,46 @@ void CSplitMenu::DrawTeammates(IActor* local) const
 {
     if (!local || local->GetHealth() <= 0 || SplitScreen::CinemaOn() || SplitScreen::MenuOpen()) return;
     IActorSystem* actors = g_pGame->GetIGameFramework()->GetIActorSystem();
-    if (!actors) return;
-    const Vec3 eye = gEnv->pSystem->GetViewCamera().GetPosition();
+    if (!actors || gEnv->pRenderer->GetWidth() <= 0) return;
+    const CCamera& camera = gEnv->pSystem->GetViewCamera();
+    const Matrix34 inverse = camera.GetMatrix().GetInvertedFast();
+    const float tanHalf = tanf(camera.GetFov() * 0.5f);
+    const float aspect = float(gEnv->pRenderer->GetWidth()) / float(gEnv->pRenderer->GetHeight());
+    int drawn = 0, others = 0, skipped = 0;
     IActorIteratorPtr it = actors->CreateActorIterator();
     while (IActor* actor = it->Next())
     {
         if (actor == local || !actor->IsPlayer() || actor->GetHealth() <= 0) continue;
+        ++others;
         IEntity* entity = actor->GetEntity();
         int number = 0;
-        if (sscanf(entity->GetName(), "Player%d", &number) != 1 || number < 1 || number > MaxPlayers) continue;
-        const Vec3 pos = entity->GetWorldPos() + Vec3(0, 0, 2.25f);
-        Vec3 screen;
-        gEnv->pRenderer->ProjectToScreen(pos.x, pos.y, pos.z, &screen.x, &screen.y, &screen.z);
-        if (screen.z < 0 || screen.z > 1 || screen.x < 3 || screen.x > 97 || screen.y < 4 || screen.y > 96) continue;
-        const float x = screen.x * 8, y = screen.y * 6;
+        if (sscanf(entity->GetName(), "Player%d", &number) != 1 || number < 1 || number > MaxPlayers) { ++skipped; continue; }
+        const Vec3 world = entity->GetWorldPos() + Vec3(0, 0, 2.25f);
+        const Vec3 view = inverse * world;   // x right, y forward, z up
+        if (view.y < 0.5f || tanHalf <= 0) { ++skipped; continue; }
+        const float nx = view.x / (view.y * tanHalf * aspect), ny = view.z / (view.y * tanHalf);
+        if (nx < -0.92f || nx > 0.92f || ny < -0.9f || ny > 0.88f) { ++skipped; continue; }
+        const float x = (0.5f + nx * 0.5f) * 800, y = (0.5f - ny * 0.5f) * 600;
         const float* c = kPlayerColor[number - 1];
-        const float meters = (pos - eye).GetLength();
         char text[48];
-        sprintf_s(text, "P%d  %dm", number, int(meters));
-        DrawRect(x - 28, y - 25, 56, 17, 0, 0, 0, 0.45f);
-        DrawLabel(x, y - 24, text, 11, c[0], c[1], c[2], 1, true);
+        sprintf_s(text, "P%d  %dm", number, int(view.y));
+        DrawRect(x - 44, y - 38, 88, 26, 0, 0, 0, 0.6f);
+        DrawRect(x - 44, y - 38, 88, 2, c[0], c[1], c[2], 1);
+        DrawLabel(x, y - 35, text, 16, c[0], c[1], c[2], 1, true);
         const float max = float(actor->GetMaxHealth() > 0 ? actor->GetMaxHealth() : 100);
         float fraction = actor->GetHealth() / max;
         if (fraction > 1) fraction = 1;
-        DrawRect(x - 24, y - 7, 48, 4, 0, 0, 0, 0.6f);
-        DrawRect(x - 24, y - 7, 48 * fraction, 4, fraction > 0.35f ? c[0] : 0.95f, fraction > 0.35f ? c[1] : 0.25f, fraction > 0.35f ? c[2] : 0.2f, 0.95f);
-        DrawRect(x - 3, y, 6, 6, c[0], c[1], c[2], 0.9f);
+        DrawRect(x - 36, y - 8, 72, 7, 0, 0, 0, 0.7f);
+        DrawRect(x - 35, y - 7, 70 * fraction, 5, fraction > 0.35f ? c[0] : 0.95f, fraction > 0.35f ? c[1] : 0.25f, fraction > 0.35f ? c[2] : 0.2f, 1);
+        DrawRect(x - 4, y + 2, 8, 8, c[0], c[1], c[2], 1);
+        ++drawn;
+    }
+    static float s_logged = 0;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (others > 0 && now - s_logged > 10)
+    {
+        s_logged = now;
+        CryLogAlways("[SplitScreen] TAGS teammates=%d drawn=%d skipped=%d", others, drawn, skipped);
     }
 }
 

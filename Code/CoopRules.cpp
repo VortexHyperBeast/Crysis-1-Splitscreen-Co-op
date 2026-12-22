@@ -4426,6 +4426,21 @@ void CCoopRules::UpdateRespawn(float frameTime)
         if (actor && actor->GetHealth() <= 0)
         {
             const int before = actor->GetHealth();
+            // Health set to zero without the death rules (a script, not a hit) leaves the revive refused:
+            // run the normal death once so the respawn path accepts it.
+            static bool s_deathRun = false;
+            if (m_wipeTimer < 3) s_deathRun = false;
+            if (m_wipeTimer > 14 && !s_deathRun)
+            {
+                s_deathRun = true;
+                IScriptTable* rulesScript = GetEntity()->GetScriptTable();
+                IScriptTable* playerScript = actor->GetEntity()->GetScriptTable();
+                if (rulesScript && playerScript)
+                {
+                    CryLogAlways("[CrysisCoop] COOP wipe: still dead after %.0f s, running the death rules once", m_wipeTimer);
+                    Script::CallMethod(rulesScript, "KillPlayer", playerScript);
+                }
+            }
             // A pilot who died in the seat cannot be revived while still linked to the aircraft.
             if (m_wipeTimer > 8 && actor->GetLinkedVehicle())
             {
@@ -5411,7 +5426,7 @@ void CCoopRules::Update(float frameTime)
         }
     }
     // Split-screen overlays: drawn here, as the fade, so they land in this frame's scene.
-    if (gEnv->bClient) static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawInGame();
+    if (gEnv->bClient && m_creditsStart <= 0) static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawInGame();
     // Split-screen: while a scene has the player's control, one view per monitor shows it.
     if (gEnv->bClient && !gEnv->bServer && SplitScreen::Enabled())
     {

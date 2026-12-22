@@ -2,9 +2,10 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test65 (building)
-- **Teammate tags.** Each teammate shows a readable tag in your view: their player colour, P-number, distance and a health bar. Not tested.
-- Pilot dead in the seat is freed so the team restart finishes. Not tested.
+## test66 (building)
+- **Teammate tags, second try.** The first version of the tags did not show on the Ally. Now bigger: player colour, P-number, distance and a health bar on a dark plate, projected by the mod itself, with a log line to see why a tag is skipped. Not tested.
+- **Credits** no longer get "PRESS RT TO RESPAWN" drawn over them when a player is dead as the scene ends. Not tested.
+- **Wipe with players at zero health in aircraft:** a player stuck dead (health set to 0 by a script, so the normal death never ran) is freed from the seat and, after 14 s, gets the normal death so the restart can finish. This did not work in test65; the new step is not tested. A real death (aircraft destroyed) already recovered fine.
 
 ## test64 (and the end of the campaign)
 - **Campaign ending.** After the last cutscene of Reckoning the credits roll full screen for everyone, then the windows close and the main menu comes back. A pad A press or a click skips the credits. Tested (A on pads); mouse skip not tested.
