@@ -2,6 +2,9 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test80 (queued)
+- **Ride:** once the team is aboard (or the ride has gone on without some), players who get out at the destination are no longer moved back into the vehicle by the seat fallback. Not tested.
+
 ## test79 (build of the queued test78 changes)
 - **Exodus ride:** seats the level has not opened yet no longer count as "full" (the ride started with one player in test77 when the other seats were still locked). The 12 s and 45 s steps apply again, and any player left out when the ride starts, however it starts, is placed beside the vehicle once it stops. Not tested.
 - **Credits skip for the keyboard player:** a click, Space or Enter skips the credits even when another player's window is the one in front. Not tested.

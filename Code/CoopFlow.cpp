@@ -2572,6 +2572,8 @@ public:
         {
             m_aboard.clear();
             m_allIn = false;
+            m_rideDone = false;
+            m_waitSince = m_lastForce = 0;
             info->pGraph->SetRegularlyUpdated(info->myID, true);
             return;
         }
@@ -2586,6 +2588,11 @@ public:
             if (!actor->IsPlayer() || actor->GetHealth() <= 0 || player->GetSpectatorMode()) continue;
             team.push_back(player);
             if (!first || actor->GetChannelId() < first->GetChannelId()) first = player;
+        }
+        if (event == eFE_Activate && IsPortActive(info, InTrigger))
+        {
+            m_rideDone = false;
+            m_waitSince = m_lastForce = 0;
         }
         if (event == eFE_Activate && IsPortActive(info, InTrigger))
             SeatTeam(vehicle, team, GetPortEntityId(info, ActorIdPort) ? GetPortEntityId(info, ActorIdPort) : first ? first->GetEntityId() : 0,
@@ -2609,7 +2616,7 @@ public:
         // Seats that refuse a player standing outside (Exodus' LTV seats 2 and 3 show free yet cannot be boarded):
         // after a while the server moves the others in through the staged transfer, and if even that fails
         // the ride goes on once every player who could board has.
-        if (!allIn && !aboard.empty())
+        if (!allIn && !aboard.empty() && !m_rideDone)
         {
             const float now = gEnv->pTimer->GetCurrTime();
             if (m_waitSince <= 0) m_waitSince = now;
@@ -2694,6 +2701,7 @@ public:
         if (allIn && !m_allIn)
         {
             m_allIn = true;
+            m_rideDone = true;   // players who get out later are not forced back in
             // Whoever is not aboard when the ride starts joins the team again once the vehicle stands still.
             m_left.clear();
             for (CActor* player : team)
@@ -2776,7 +2784,7 @@ private:
             unsigned(team.size()), unsigned(lead));
     }
     std::set<EntityId> m_aboard;
-    bool m_allIn = false;
+    bool m_allIn = false, m_rideDone = false;
     float m_waitSince = 0, m_lastForce = 0, m_lastCatchUp = 0;
     std::set<EntityId> m_left;
 };
