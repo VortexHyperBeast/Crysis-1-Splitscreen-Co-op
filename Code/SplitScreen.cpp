@@ -555,6 +555,29 @@ bool SplitScreen::PadRightTrigger()
     return g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && state.rt > 128;
 }
 // The keyboard player's left mouse button, only while their window has the focus.
+static bool SameGameProcess(DWORD pid)
+{
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return false;
+    char other[MAX_PATH] = {}, mine[MAX_PATH] = {};
+    DWORD otherSize = MAX_PATH, mineSize = MAX_PATH;
+    const bool ok = QueryFullProcessImageNameA(process, 0, other, &otherSize) &&
+        QueryFullProcessImageNameA(GetCurrentProcess(), 0, mine, &mineSize) && _stricmp(other, mine) == 0;
+    CloseHandle(process);
+    return ok;
+}
+// The credits: the keyboard player's click, Space or Enter skips them, whichever split window of this
+// game is in front (the covering cutscene window may be another player's).
+bool SplitScreen::KbmSkip()
+{
+    if (!g_kbm) return false;
+    if (!((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_SPACE) | GetAsyncKeyState(VK_RETURN)) & 0x8000)) return false;
+    HWND front = GetForegroundWindow();
+    if (!front) return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(front, &pid);
+    return pid == GetCurrentProcessId() || SameGameProcess(pid);
+}
 bool SplitScreen::KbmFire()
 {
     return g_kbm && g_window && GetForegroundWindow() == g_window && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;

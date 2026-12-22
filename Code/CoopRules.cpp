@@ -5479,7 +5479,7 @@ void CCoopRules::Update(float frameTime)
     if (gEnv->bClient && m_creditsStart > 0)
     {
         const float since = gEnv->pTimer->GetAsyncTime().GetSeconds() - m_creditsStart;
-        const bool skip = since > 3 && (SplitScreen::PadButtonDown(0x1000) || SplitScreen::KbmFire());
+        const bool skip = since > 3 && (SplitScreen::PadButtonDown(0x1000) || SplitScreen::KbmSkip());
         if (static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawCredits(since) || skip)
         {
             // Split windows close (the launcher brings the menu back); a single window returns to the menu.
