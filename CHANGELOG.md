@@ -2,7 +2,8 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test82 (queued)
+## test82 (building)
+- The credits log what ended them (pad A, click/key, or finishing). Not tested.
 - **Exodus ride:** players are let out (and left-out players placed beside the vehicle) only after the vehicle has driven at least 60 m and stood still for 15 s; if it never drives, after 2 minutes. In test81 they were let out 6 s after boarding, before the ride began. Not tested.
 
 ## test81

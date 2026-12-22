@@ -5493,9 +5493,12 @@ void CCoopRules::Update(float frameTime)
     if (gEnv->bClient && m_creditsStart > 0)
     {
         const float since = gEnv->pTimer->GetAsyncTime().GetSeconds() - m_creditsStart;
-        const bool skip = since > 3 && (SplitScreen::PadButtonDown(0x1000) || SplitScreen::KbmSkip());
-        if (static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawCredits(since) || skip)
+        const bool padSkip = since > 3 && SplitScreen::PadButtonDown(0x1000);
+        const bool kbmSkip = since > 3 && SplitScreen::KbmSkip();
+        const bool finished = static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawCredits(since);
+        if (finished || padSkip || kbmSkip)
         {
+            CryLogAlways("[CrysisCoop] CREDITS ended by %s after %.1f s", padSkip ? "pad A" : kbmSkip ? "click/key" : "finishing", since);
             // Split windows close (the launcher brings the menu back); a single window returns to the menu.
             CryLogAlways("[CrysisCoop] CREDITS end: leaving");
             m_creditsStart = 0;
