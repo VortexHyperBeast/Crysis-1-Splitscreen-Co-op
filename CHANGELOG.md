@@ -2,8 +2,12 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test83 (building)
-- **Credits:** when one player skips them (pad A, click, Space or Enter), they end for everyone; the log says which. Not tested.
+## test84 (building)
+- **Credits shared skip, second try:** in test83 the skipping window quit in the same moment it sent the request, so the request never left. Now it waits 0.8 s first. Server and client log every step (request sent, request received, broadcast). Not tested.
+- **Exodus with 4 players** now plays to the level end (walk into End_trigger). Tested.
+
+## test83
+- **Credits:** shared skip did not work in test83 (the other three ran on to the end); fixed in test84.
 
 ## test82
 - The credits log what ended them. Tested: a click skip works ("ended by click/key after 4.6 s").

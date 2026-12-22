@@ -1728,7 +1728,12 @@ IMPLEMENT_RMI(CCoopRules, SvAirstrike)
     if (params.kind == eFlow_Credits)
     {
         // A player skipped the credits (the airstrike request channel carries it): everyone ends them.
-        if (m_coop && gEnv->bServer && params.text == "skip") SendFlowEvent(eFlow_Credits, "", "skip");
+        CryLogAlways("[CrysisCoop] CREDITS skip request received on the server (coop=%d text=%s)", m_coop ? 1 : 0, params.text.c_str());
+        if (m_coop && gEnv->bServer && params.text == "skip")
+        {
+            SendFlowEvent(eFlow_Credits, "", "skip");
+            CryLogAlways("[CrysisCoop] CREDITS skip broadcast to all clients");
+        }
         return true;
     }
     CoopAirstrikeServer(g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel), params.text);
@@ -5503,21 +5508,25 @@ void CCoopRules::Update(float frameTime)
         const bool padSkip = since > 3 && SplitScreen::PadButtonDown(0x1000);
         const bool kbmSkip = since > 3 && SplitScreen::KbmSkip();
         const bool finished = static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawCredits(since);
-        if ((padSkip || kbmSkip) && !m_creditsSkipped && !gEnv->bServer)
+        if ((padSkip || kbmSkip) && !m_creditsSkipped && m_creditsLeaveAt <= 0 && !gEnv->bServer)
         {
             // One skip ends the credits for every player.
             FlowEventParams skip;
             skip.kind = eFlow_Credits;
             skip.text = "skip";
             GetGameObject()->InvokeRMI(SvAirstrike(), skip, eRMI_ToServer);
+            m_creditsLeaveAt = gEnv->pTimer->GetAsyncTime().GetSeconds() + 0.8f;   // the request must go out before this window quits
+            CryLogAlways("[CrysisCoop] CREDITS skip request sent after %.1f s", since);
         }
-        if (finished || padSkip || kbmSkip || m_creditsSkipped)
+        const bool ownSkip = m_creditsLeaveAt > 0 && gEnv->pTimer->GetAsyncTime().GetSeconds() >= m_creditsLeaveAt;
+        if (finished || ownSkip || m_creditsSkipped)
         {
-            CryLogAlways("[CrysisCoop] CREDITS ended by %s after %.1f s", padSkip ? "pad A" : kbmSkip ? "click/key" : m_creditsSkipped ? "another player's skip" : "finishing", since);
+            CryLogAlways("[CrysisCoop] CREDITS ended by %s after %.1f s", ownSkip ? "own skip" : m_creditsSkipped ? "another player's skip" : "finishing", since);
             // Split windows close (the launcher brings the menu back); a single window returns to the menu.
             CryLogAlways("[CrysisCoop] CREDITS end: leaving");
             m_creditsStart = 0;
             m_creditsSkipped = false;
+            m_creditsLeaveAt = 0;
             gEnv->pConsole->ExecuteString(SplitScreen::Enabled() ? "quit" : "disconnect");
         }
     }

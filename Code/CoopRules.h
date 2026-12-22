@@ -469,6 +469,7 @@ private:
     float m_hudRebreakAt = -1;
     // A team fail broke every HUD on its way (Exodus' deserting): repaired at the restart.
     bool m_failRepairHud = false;
+    float m_creditsLeaveAt = 0;     // after this player's own skip: leave once the request has gone out
     bool m_creditsSkipped = false;   // a skip by any player ends the credits for all
     float m_creditsStart = 0;   // client: when the end credits began (0 = not running)
     float m_cycleSpeed = -1; // the mission speed multiplayer's day cycle runs at (server)
