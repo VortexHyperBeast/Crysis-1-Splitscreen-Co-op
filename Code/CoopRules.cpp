@@ -4426,6 +4426,14 @@ void CCoopRules::UpdateRespawn(float frameTime)
         if (actor && actor->GetHealth() <= 0)
         {
             const int before = actor->GetHealth();
+            // A pilot who died in the seat cannot be revived while still linked to the aircraft.
+            if (m_wipeTimer > 8 && actor->GetLinkedVehicle())
+            {
+                IVehicle* vehicle = actor->GetLinkedVehicle();
+                CryLogAlways("[CrysisCoop] COOP wipe: dead player channel=%u freed from vehicle %s", actor->GetChannelId(), vehicle->GetEntity()->GetName());
+                if (IVehicleSeat* seat = vehicle->GetSeatForPassenger(actor->GetEntityId())) seat->Exit(false, true);
+                if (actor->GetLinkedVehicle()) actor->LinkToVehicle(0);
+            }
             CallScript(m_serverScript, "RequestRevive", ScriptHandle(actor->GetEntityId()));
             if (actor->GetHealth() > 0)
                 CryLogAlways("[CrysisCoop] COOP auto revive channel=%u checkpoint=%d killed=%d elapsed=%.3f before=%d after=%d",
