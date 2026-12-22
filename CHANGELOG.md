@@ -2,7 +2,7 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test80 (queued)
+## test80 (building)
 - **Ride:** once the team is aboard (or the ride has gone on without some), players who get out at the destination are no longer moved back into the vehicle by the seat fallback. Not tested.
 
 ## test79 (build of the queued test78 changes)
