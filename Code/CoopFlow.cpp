@@ -2698,7 +2698,7 @@ public:
                 if (IActor* actor = g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(id))
                     left = left || (actor->GetHealth() > 0 && !static_cast<CActor*>(actor)->GetSpectatorMode());
         m_aboard.swap(aboard);
-        if (allIn && !m_allIn)
+        if (allIn && !m_allIn && !m_rideDone)
         {
             m_allIn = true;
             m_rideDone = true;   // players who get out later are not forced back in
