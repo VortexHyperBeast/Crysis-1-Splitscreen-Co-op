@@ -648,6 +648,20 @@ void CCoopRules::UpdateHealthSync()
     static float s_logged = 0;
     const bool logNow = t - s_logged > 10;
     if (logNow) s_logged = t;
+    // Onslaught's reserve tank: is it able to drive?
+    if (logNow && CoopMode::Tank())
+        if (IEntity* tank = gEnv->pEntitySystem->FindEntityByName("CoopTeamVehicle2"))
+            if (IVehicle* vehicle = g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(tank->GetId()))
+            {
+                pe_status_dynamics dynamics;
+                IPhysicalEntity* body = tank->GetPhysics();
+                IVehicleMovement* movement = vehicle->GetMovement();
+                IVehicleSeat* seat = vehicle->GetSeatById(1);
+                CryLogAlways("[CrysisCoop] TANKCHECK CoopTeamVehicle2 hidden=%d driver=%u powered=%d contacts=%d speed=%.2f damage=%.2f",
+                    tank->IsHidden() ? 1 : 0, seat ? unsigned(seat->GetPassenger()) : 0u, movement && movement->IsPowered() ? 1 : 0,
+                    movement ? movement->GetWheelContacts() : -1, body && body->GetStatus(&dynamics) ? dynamics.v.GetLength() : -1.0f,
+                    vehicle->GetDamageRatio());
+            }
     // Rescue's graveyard (Objective_11 counts 4 of the NK_Suit_* grunts dying): their state, every 10 s.
     if (logNow && CoopMode::Rescue())
     {

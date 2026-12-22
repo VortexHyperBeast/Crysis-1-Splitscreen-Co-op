@@ -2,7 +2,9 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test81 (queued)
+## test81 (building)
+- **Exodus ride:** players the server seated can no longer be stuck in the vehicle: once it has stood still for 9 s after the ride, they are let out. Not tested.
+- **Onslaught reserve tank:** the engine is started for its driver if it is off; the server logs the tank's state every 10 s (TANKCHECK). Not tested.
 - **Onslaught, 3-4 players:** the second tank is reset once after it is unhidden (and only while empty) so its engine and driving work. Only if it did not move by itself in test80. Not tested.
 
 ## test80

@@ -2463,6 +2463,9 @@ public:
             if (m_entered.count(player.second->GetEntityId())) continue;
             if (!seat || (!seat->Enter(player.second->GetEntityId(), false) && seat->GetPassenger() != player.second->GetEntityId())) return;
             m_entered.insert(player.second->GetEntityId());
+            if (vehicle == extra && seat->IsDriver())
+                if (IVehicleMovement* movement = vehicle->GetMovement())
+                    if (!movement->IsPowered()) movement->StartEngine(player.second->GetEntityId());
             CryLogAlways("[CrysisCoop] COOP vehicle start channel=%d vehicle=%s seat=%u", player.first,
                 vehicle->GetEntity()->GetName(), unsigned(seat->GetSeatId()));
         }
@@ -2653,6 +2656,7 @@ public:
                     IVehicleSeat* seat = FreeSeat(vehicle, nullptr);
                     if (!seat) break;
                     const bool moved = rules->TransferPlayerSeat(player->GetEntityId(), vehicle, seat->GetSeatId());
+                    if (moved) m_forced.insert(player->GetEntityId());
                     CryLogAlways("[CrysisCoop] FLOW team force seat vehicle=%s player=%u seat=%d transfer=%d", vehicle->GetEntity()->GetName(),
                         unsigned(player->GetEntityId()), int(seat->GetSeatId()), moved ? 1 : 0);
                 }
@@ -2668,7 +2672,7 @@ public:
         }
         else if (allIn || aboard.empty()) { m_waitSince = 0; m_lastForce = 0; }
         // Players who could not board join the team again once the ride stands still.
-        if (!m_left.empty() && rules)
+        if ((!m_left.empty() || !m_forced.empty()) && rules)
         {
             const float now = gEnv->pTimer->GetCurrTime();
             if (now - m_lastCatchUp > 3)
@@ -2677,6 +2681,18 @@ public:
                 pe_status_dynamics dynamics;
                 IPhysicalEntity* body = vehicle->GetEntity()->GetPhysics();
                 const bool still = body && body->GetStatus(&dynamics) && dynamics.v.GetLength() < 1.5f;
+                m_stillTicks = still ? m_stillTicks + 1 : 0;
+                // Players we seated (their own X may not work in that seat) are let out once the vehicle has stood still for good.
+                if (m_rideDone && m_stillTicks >= 3)
+                    for (EntityId id : m_forced)
+                        if (IActor* actor = g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(id))
+                            if (actor->GetLinkedVehicle() == vehicle)
+                                if (IVehicleSeat* seat = vehicle->GetSeatForPassenger(id))
+                                {
+                                    seat->Exit(false, true);
+                                    CryLogAlways("[CrysisCoop] FLOW team ride: player %u let out of the stopped vehicle", unsigned(id));
+                                }
+                if (m_rideDone && m_stillTicks >= 3) m_forced.clear();
                 for (auto it = m_left.begin(); still && it != m_left.end(); )
                 {
                     CActor* player = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(*it));
@@ -2810,7 +2826,8 @@ private:
     std::set<EntityId> m_aboard;
     bool m_allIn = false, m_rideDone = false;
     float m_waitSince = 0, m_lastForce = 0, m_lastCatchUp = 0;
-    std::set<EntityId> m_left;
+    std::set<EntityId> m_left, m_forced;
+    int m_stillTicks = 0;
 };
 
 // Vehicle:VehicleSeat where the source compares passengerId against Game:LocalPlayer
