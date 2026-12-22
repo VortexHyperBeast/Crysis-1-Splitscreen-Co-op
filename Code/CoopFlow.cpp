@@ -2444,6 +2444,8 @@ public:
                 if (!occupied)
                 {
                     m_extraReset = true;
+                    // The driver's own client simulates the tank: it is reset there too (as the VTOLs are).
+                    if (Rules()) Rules()->SendFlowEvent(CCoopRules::eFlow_VTOLReset, extra->GetEntity()->GetName());
                     extra->Reset(true);
                     if (IVehicleMovement* movement = extra->GetMovement())
                     {

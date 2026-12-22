@@ -638,7 +638,7 @@ void CCoopRules::RebootHud()
 // Onslaught tanks: where each is, how it moves and who drives it (server and client logs side by side).
 void CCoopRules::LogTankState(const char* side)
 {
-    for (const char* name : { "AB1_player_start_tank", "CoopTeamVehicle2" })
+    for (const char* name : { "AB1_player_start_tank", "CoopTeamVehicle2", "US_tank_close_5", "US_tank_close_6" })
     {
         IEntity* tank = gEnv->pEntitySystem->FindEntityByName(name);
         IVehicle* vehicle = tank ? g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(tank->GetId()) : nullptr;
@@ -656,9 +656,9 @@ void CCoopRules::LogTankState(const char* side)
         IVehicleSeat* seat = vehicle->GetSeatById(1);
         const Vec3 pos = tank->GetWorldPos();
         const Vec3 front = tank->GetWorldRotation().GetColumn1();
-        CryLogAlways("[CrysisCoop] TANKCHECK %s %s hidden=%d driver=%u powered=%d contacts=%d pos=%.1f,%.1f,%.1f heading=%.2f,%.2f speed=%.2f "
+        CryLogAlways("[CrysisCoop] TANKCHECK %s %s physics=%d hidden=%d driver=%u powered=%d contacts=%d pos=%.1f,%.1f,%.1f heading=%.2f,%.2f speed=%.2f "
             "angular=%.2f phys=%.1f,%.1f,%.1f awake=%d flags=0x%x mass=%.0f damage=%.2f",
-            side, name, tank->IsHidden() ? 1 : 0, seat ? unsigned(seat->GetPassenger()) : 0u, movement && movement->IsPowered() ? 1 : 0,
+            side, name, body ? 1 : 0, tank->IsHidden() ? 1 : 0, seat ? unsigned(seat->GetPassenger()) : 0u, movement && movement->IsPowered() ? 1 : 0,
             movement ? movement->GetWheelContacts() : -1, pos.x, pos.y, pos.z, front.x, front.y,
             haveDynamics ? dynamics.v.GetLength() : -1.0f, haveDynamics ? dynamics.w.GetLength() : -1.0f,
             havePos ? position.pos.x : 0.0f, havePos ? position.pos.y : 0.0f, havePos ? position.pos.z : 0.0f,
