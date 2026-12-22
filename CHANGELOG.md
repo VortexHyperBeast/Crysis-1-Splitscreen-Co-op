@@ -2,7 +2,11 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test75 (building)
+## test76 (building)
+- **Exodus ride (4 players):** a seat the level keeps locked no longer holds the team back at "Waiting for every player to board"; the server logs each seat's state while it waits. Not tested.
+- **Paradise Lost:** Barnes' fire (his mounted alien gun) can no longer hurt players. Not tested.
+
+## test75
 - **New menu setting "TEAMMATE TAGS" (OFF by default)** in the SPLITSCREEN CO-OP screen: off shows no tags or edge markers at all; on shows the small see-through tags and faint edge markers. Saved with the other settings. Not tested.
 - **Calmer teammate tags** (Vortex's feedback: too big and flashy). Tags are about half the size, much more see-through, with a thin colour line, a small health bar and no marker square; distance changes in 5 m steps so the numbers don't flicker. Edge plates and the downed plates are smaller and fainter too (downed stays red). Not tested.
 

@@ -922,6 +922,10 @@ float CoopCombat::DamageScale(EntityId shooterId, EntityId targetId)
     if (target && SplitScreen::AutoStartPlayers() > 0 && CoopMode::Sphere() &&
         (!stricmp(target->GetName(), "Marines_LTV_1") || !stricmp(target->GetName(), "Marines_LTV_2") || !stricmp(target->GetName(), "AB2_Prophet_LTV")))
         return 0;
+    // Paradise Lost: Barnes' mounted alien gun was killing the team (3 of 4 players after the scout intro). His fire never hurts a player.
+    if (SplitScreen::AutoStartPlayers() > 0 && CoopMode::Ice() && target && Actor(targetId) && Actor(targetId)->IsPlayer())
+        if (IEntity* source = gEnv->pEntitySystem->GetEntity(shooterId))
+            if (!stricmp(source->GetName(), "Barnes")) return 0;
     IActor* shooter = SourcePlayer(shooterId);
     // Exploding props have no actor owner. Protect friendly NPCs from that
     // collateral too, while retaining hits from enemy AI and scripted events.

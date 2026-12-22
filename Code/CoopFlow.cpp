@@ -2604,8 +2604,23 @@ public:
         bool full = !aboard.empty();
         for (TVehicleSeatId id = 1; full && id <= TVehicleSeatId(vehicle->GetSeatCount()); ++id)
             if (IVehicleSeat* seat = vehicle->GetSeatById(id))
-                full = seat->GetPassenger() != 0 || (rules && rules->IsSeatReservedByTransfer(vehId, id));
+                full = seat->GetPassenger() != 0 || seat->IsLocked() || (rules && rules->IsSeatReservedByTransfer(vehId, id));   // locked seats (kept for the level's own passengers) can't take a player
         bool allIn = aboard.size() == team.size() || full;
+        if (!allIn)
+        {
+            // Why a ride waits: every seat's state, every 10 s.
+            static float s_seatLog = 0;
+            const float now = gEnv->pTimer->GetCurrTime();
+            if (now - s_seatLog > 10)
+            {
+                s_seatLog = now;
+                for (TVehicleSeatId id = 1; id <= TVehicleSeatId(vehicle->GetSeatCount()); ++id)
+                    if (IVehicleSeat* seat = vehicle->GetSeatById(id))
+                        CryLogAlways("[CrysisCoop] FLOW team seat vehicle=%s seat=%d passenger=%u locked=%d driver=%d reserved=%d aboard=%u/%u",
+                            vehicle->GetEntity()->GetName(), int(id), unsigned(seat->GetPassenger()), seat->IsLocked() ? 1 : 0, seat->IsDriver() ? 1 : 0,
+                            rules && rules->IsSeatReservedByTransfer(vehId, id) ? 1 : 0, unsigned(aboard.size()), unsigned(team.size()));
+            }
+        }
         const TVehicleSeatId requiredSeat = TVehicleSeatId(GetPortInt(info, SeatIdPort));
         if (allIn && requiredSeat)
         {
