@@ -515,6 +515,7 @@ void CSplitMenu::DrawTeammates(IActor* local) const
     char hp[200] = "";
     char why[160] = "";
     // A teammate out of view: a coloured marker on the screen edge, on the side they are on.
+    const bool inVehicle = static_cast<CActor*>(local)->GetLinkedVehicle() != nullptr;
     auto edge = [&](const Vec3& view, int number, bool downedMate, int seconds)
     {
         float dx = view.x, dy = -view.z;
@@ -525,7 +526,10 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         float scale = 1e9f;
         if (fabsf(dx) > 0.001f) scale = 360.0f / fabsf(dx);
         if (fabsf(dy) > 0.001f && 262.0f / fabsf(dy) < scale) scale = 262.0f / fabsf(dy);
-        const float ex = 400 + dx * scale, ey = 300 + dy * scale;
+        const float ex = 400 + dx * scale;
+        float ey = 300 + dy * scale;
+        // In a vehicle the damage bar and gauges fill the bottom: keep the plates higher.
+        if (inVehicle && ey > 395) ey = 395;
         const float* col = kPlayerColor[number - 1];
         char label[32];
         if (downedMate) sprintf_s(label, "P%d DOWN %d  %dm", number, seconds, int(sqrtf(view.x * view.x + view.y * view.y + view.z * view.z)));
