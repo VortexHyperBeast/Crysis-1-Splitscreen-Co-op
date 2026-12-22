@@ -4428,11 +4428,10 @@ void CCoopRules::UpdateRespawn(float frameTime)
             const int before = actor->GetHealth();
             // Health set to zero without the death rules (a script, not a hit) leaves the revive refused:
             // run the normal death once so the respawn path accepts it.
-            static bool s_deathRun = false;
-            if (m_wipeTimer < 3) s_deathRun = false;
-            if (m_wipeTimer > 14 && !s_deathRun)
+            static std::set<EntityId> s_deathRun;
+            if (m_wipeTimer < 3) s_deathRun.clear();
+            if (m_wipeTimer > 14 && s_deathRun.insert(actor->GetEntityId()).second)
             {
-                s_deathRun = true;
                 IScriptTable* rulesScript = GetEntity()->GetScriptTable();
                 IScriptTable* playerScript = actor->GetEntity()->GetScriptTable();
                 if (rulesScript && playerScript)
