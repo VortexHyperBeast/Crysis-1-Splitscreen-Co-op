@@ -512,7 +512,8 @@ void CSplitMenu::DrawTeammates(IActor* local) const
     const float tanHalf = tanf(camera.GetFov() * 0.5f);
     const float aspect = float(gEnv->pRenderer->GetWidth()) / float(gEnv->pRenderer->GetHeight());
     int drawn = 0, others = 0, skipped = 0;
-    char hp[96] = "";
+    char hp[200] = "";
+    char why[160] = "";
     IActorIteratorPtr it = actors->CreateActorIterator();
     while (IActor* actor = it->Next())
     {
@@ -520,16 +521,16 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         ++others;
         IEntity* entity = actor->GetEntity();
         int number = 0;
-        if (sscanf(entity->GetName(), "Player%d", &number) != 1 || number < 1 || number > MaxPlayers) { ++skipped; continue; }
+        if (sscanf(entity->GetName(), "Player%d", &number) != 1 || number < 1 || number > MaxPlayers) { ++skipped; sprintf_s(why, " P? name=%s", entity->GetName()); continue; }
         const Vec3 world = entity->GetWorldPos() + Vec3(0, 0, 2.25f);
         const Vec3 view = inverse * world;   // x right, y forward, z up
-        if (view.y < 0.5f || tanHalf <= 0) { ++skipped; continue; }
+        if (view.y < 0.5f || tanHalf <= 0) { ++skipped; sprintf_s(why, " P%d behind view=%.1f,%.1f,%.1f", number, view.x, view.y, view.z); continue; }
         const float nx = view.x / (view.y * tanHalf * aspect);
         float ny = view.z / (view.y * tanHalf);
-        if (nx < -0.92f || nx > 0.92f) { ++skipped; continue; }
+        if (nx < -0.92f || nx > 0.92f) { ++skipped; sprintf_s(why, " P%d side nx=%.2f view=%.1f,%.1f,%.1f", number, nx, view.x, view.y, view.z); continue; }
         // Close up the head is above the view: keep the tag at the top edge.
         if (ny > 0.88f && view.y < 6) ny = 0.88f;
-        if (ny < -0.9f || ny > 0.88f) { ++skipped; continue; }
+        if (ny < -0.9f || ny > 0.88f) { ++skipped; sprintf_s(why, " P%d vertical ny=%.2f view=%.1f,%.1f,%.1f", number, ny, view.x, view.y, view.z); continue; }
         const float x = (0.5f + nx * 0.5f) * 800, y = (0.5f - ny * 0.5f) * 600;
         const float* c = kPlayerColor[number - 1];
         char text[48];
@@ -539,13 +540,14 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         DrawLabel(x, y - 35, text, 16, c[0], c[1], c[2], 1, true);
         const float max = float(actor->GetMaxHealth() > 0 ? actor->GetMaxHealth() : 100);
         int health = actor->GetHealth();
-        if (auto* storage = g_pGame->GetServerSynchedStorage()) storage->GetEntityValue(entity->GetId(), 32090, health);
+        bool synced = false;
+        if (auto* storage = g_pGame->GetServerSynchedStorage()) synced = storage->GetEntityValue(entity->GetId(), 32090, health);
         float fraction = health / max;
         if (fraction > 1) fraction = 1;
         DrawRect(x - 36, y - 8, 72, 7, 0, 0, 0, 0.7f);
         DrawRect(x - 35, y - 7, 70 * fraction, 5, fraction > 0.35f ? c[0] : 0.95f, fraction > 0.35f ? c[1] : 0.25f, fraction > 0.35f ? c[2] : 0.2f, 1);
         DrawRect(x - 4, y + 2, 8, 8, c[0], c[1], c[2], 1);
-        if (strlen(hp) < 80) sprintf_s(hp + strlen(hp), sizeof(hp) - strlen(hp), " P%d=%d/%d", number, health, actor->GetMaxHealth());
+        if (strlen(hp) < 150) sprintf_s(hp + strlen(hp), sizeof(hp) - strlen(hp), " P%d=%d/%d(%s local=%d)", number, health, actor->GetMaxHealth(), synced ? "synced" : "none", actor->GetHealth());
         ++drawn;
     }
     static float s_logged = 0;
@@ -553,7 +555,7 @@ void CSplitMenu::DrawTeammates(IActor* local) const
     if (others > 0 && now - s_logged > 10)
     {
         s_logged = now;
-        CryLogAlways("[SplitScreen] TAGS teammates=%d drawn=%d skipped=%d health:%s", others, drawn, skipped, hp);
+        CryLogAlways("[SplitScreen] TAGS teammates=%d drawn=%d skipped=%d health:%s skip:%s", others, drawn, skipped, hp, why);
     }
 }
 

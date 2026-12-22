@@ -2,11 +2,12 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test68 (building)
-- **Teammate tag health** now follows damage: the server publishes each player's health for the tags (remote health was stuck at 100). Not tested.
-- **Tags close up:** a teammate standing next to you keeps a tag at the top edge of your view (it was skipped under about 3 m). Not tested.
-- The engine's small blue name labels are switched off again every second in split windows (the first attempt did not stick). Not tested.
-- The tag log says "(cutscene)" or "(menu)" correctly. Not tested.
+## test69 (building)
+- **Engine name labels:** the small blue label is now removed in the game's own tag code in split windows (setting the console values did not work). Not tested.
+- **Tag health and close teammates:** still not working in test68 (health stayed 100, no tag at 1-2 m). This build adds log lines (server health sent, what each window receives, why a teammate is skipped) so one test shows the cause. Not tested.
+
+## test68
+- Hidden/shown reason in the tag log: cutscene case tested. Tag health, close-up tags and the label switch-off did NOT work.
 
 ## test67
 - Wipe with 4 seated pilots at zero health by script: all 4 revive and re-seat, wipe complete in 16.5 s. Tested.

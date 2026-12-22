@@ -118,6 +118,9 @@ foreach(unit HUD/HUD HUD/HUDRadar HUD/HUDMissionObjectiveSystem HUD/HUDTextEvent
         # The campaign shows no names over characters. Only co-op players keep
         # their tags; NPCs get none when hit, from a spectator or in a vehicle.
         coop_objective_replace(source "#include \"GameRules.h\"" "#include \"GameRules.h\"\n#include \"CoopCombat.h\"")
+        # Split-screen windows draw their own teammate tags (SplitMenu): the engine's small labels stay off.
+        coop_objective_replace(source "#include \"CoopCombat.h\"" "#include \"CoopCombat.h\"\n#include \"SplitScreen.h\"")
+        coop_objective_replace(source "void CHUDTagNames::Update()\n{" "void CHUDTagNames::Update()\n{\n\tif (SplitScreen::Enabled())\n\t\treturn;")
         coop_objective_replace(source "void CHUDTagNames::AddEnemyTagName(EntityId uiEntityId)\n{"
             "void CHUDTagNames::AddEnemyTagName(EntityId uiEntityId)\n{\n\tif (CoopCombat::Active())\n\t\treturn;")
         coop_objective_replace(source "\tCRY_ASSERT(pActor);\n\tif(!pActor)\n\t\treturn;"

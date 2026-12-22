@@ -653,6 +653,12 @@ void CCoopRules::UpdateHealthSync()
         const int now = int(actor->GetHealth());
         if (!storage->GetEntityValue(actor->GetEntityId(), 32090, old) || old != now)
             storage->SetEntityValue(actor->GetEntityId(), 32090, now);
+        static float s_logged = 0;
+        if (t - s_logged > 10)
+        {
+            s_logged = t;
+            CryLogAlways("[CrysisCoop] HEALTHSYNC server publishes %s=%d (stored %d)", actor->GetEntity()->GetName(), now, old);
+        }
     }
 }
 
