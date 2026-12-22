@@ -2606,6 +2606,33 @@ public:
             if (IVehicleSeat* seat = vehicle->GetSeatById(id))
                 full = seat->GetPassenger() != 0 || seat->IsLocked() || (rules && rules->IsSeatReservedByTransfer(vehId, id));   // locked seats (kept for the level's own passengers) can't take a player
         bool allIn = aboard.size() == team.size() || full;
+        // Seats that refuse a player standing outside (Exodus' LTV seats 2 and 3 show free yet cannot be boarded):
+        // after a while the server moves the others in through the staged transfer, and if even that fails
+        // the ride goes on once every player who could board has.
+        if (!allIn && !aboard.empty())
+        {
+            const float now = gEnv->pTimer->GetCurrTime();
+            if (m_waitSince <= 0) m_waitSince = now;
+            if (now - m_waitSince > 12 && now - m_lastForce > 6 && rules)
+            {
+                m_lastForce = now;
+                for (CActor* player : team)
+                {
+                    if (aboard.count(player->GetEntityId())) continue;
+                    IVehicleSeat* seat = FreeSeat(vehicle, nullptr);
+                    if (!seat) break;
+                    const bool moved = rules->TransferPlayerSeat(player->GetEntityId(), vehicle, seat->GetSeatId());
+                    CryLogAlways("[CrysisCoop] FLOW team force seat vehicle=%s player=%u seat=%d transfer=%d", vehicle->GetEntity()->GetName(),
+                        unsigned(player->GetEntityId()), int(seat->GetSeatId()), moved ? 1 : 0);
+                }
+            }
+            if (now - m_waitSince > 45 && m_lastForce > 0)
+            {
+                CryLogAlways("[CrysisCoop] FLOW team ride proceeds with %u of %u players aboard (the other seats refuse boarding)", unsigned(aboard.size()), unsigned(team.size()));
+                allIn = true;
+            }
+        }
+        else if (allIn || aboard.empty()) { m_waitSince = 0; m_lastForce = 0; }
         if (!allIn)
         {
             // Why a ride waits: every seat's state, every 10 s.
@@ -2718,6 +2745,7 @@ private:
     }
     std::set<EntityId> m_aboard;
     bool m_allIn = false;
+    float m_waitSince = 0, m_lastForce = 0;
 };
 
 // Vehicle:VehicleSeat where the source compares passengerId against Game:LocalPlayer
