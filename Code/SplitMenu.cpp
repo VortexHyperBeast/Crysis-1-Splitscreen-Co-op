@@ -515,9 +515,14 @@ void CSplitMenu::DrawTeammates(IActor* local) const
     char hp[200] = "";
     char why[160] = "";
     // A teammate out of view: a coloured marker on the screen edge, on the side they are on.
+    constexpr bool kEdgeMarkers = false;
+    static float s_hover[MaxPlayers + 1] = {};
+    const float clock = gEnv->pTimer->GetAsyncTime().GetSeconds();
     const bool inVehicle = static_cast<CActor*>(local)->GetLinkedVehicle() != nullptr;
     auto edge = [&](const Vec3& view, int number, bool downedMate, int seconds)
     {
+        // Vortex: no indicators for teammates who are not under the crosshair (downed ones too, for now).
+        if (!kEdgeMarkers) return;
         float dx = view.x, dy = -view.z;
         if (view.y < 0) dy = 0.6f;   // behind: the lower edge
         float length = sqrtf(dx * dx + dy * dy);
@@ -577,6 +582,14 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         // Close up the head is above the view: keep the tag at the top edge.
         if (ny > 0.88f && view.y < 6) ny = 0.88f;
         if (ny < -0.9f || ny > 0.88f) { ++skipped; edge(view, number, downedMate, downedSeconds); sprintf_s(why, " P%d vertical ny=%.2f view=%.1f,%.1f,%.1f", number, ny, view.x, view.y, view.z); continue; }
+        // Only the teammate under this player's crosshair shows a tag (kept a moment after the aim leaves).
+        {
+            const Vec3 feet = inverse * entity->GetWorldPos();
+            const float feetY = feet.z / (view.y * tanHalf);
+            const float halfWidth = 0.7f / (view.y * tanHalf * aspect) + 0.04f;
+            if (fabsf(nx) < halfWidth && feetY < 0.06f && ny > -0.06f) s_hover[number] = clock;
+            if (clock - s_hover[number] > 1.0f) { ++skipped; continue; }
+        }
         const float x = (0.5f + nx * 0.5f) * 800, y = (0.5f - ny * 0.5f) * 600;
         const float* c = kPlayerColor[number - 1];
         char text[48];
