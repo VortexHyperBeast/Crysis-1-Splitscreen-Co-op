@@ -3,10 +3,11 @@
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
 ## test78 (queued)
+- **Exodus ride:** seats the level has not opened yet no longer count as "full" (the ride started with one player in test77 when the other seats were still locked). The 12 s and 45 s steps apply again, and any player left out when the ride starts, however it starts, is placed beside the vehicle once it stops. Not tested.
 - **Credits skip for the keyboard player:** a click, Space or Enter skips the credits even when another player's window is the one in front. Not tested.
 
 ## test77
-- **Exodus 4 players, objective 5, no forced tokens:** everyone boards (the server moves the others into free seats), the LTV drives to its stop. Tested.
+- **Exodus 4 players, objective 5:** first run everyone boarded and the LTV drove to its stop; a second run started the ride with one player aboard (locked seats counted as full) and left the others at the start. Fixed in test78.
 - **TEAMMATE TAGS menu row:** reads ON from the settings file and keeps the setting after leaving the menu; tags are off by default; 2-player Contact start fine. Tested (the menu's own click-through and the START command line not checked).
 
 - **Exodus ride (4 players), second try:** if teammates cannot board free seats from outside, after 12 s the server moves them in with the staged seat transfer; if that fails too the ride goes on after 45 s with the players who could board, and the players left out are placed beside the vehicle once it stops. Not tested. (test76's locked-seat change did not help: seats 2 and 3 were not locked.)

@@ -2604,7 +2604,7 @@ public:
         bool full = !aboard.empty();
         for (TVehicleSeatId id = 1; full && id <= TVehicleSeatId(vehicle->GetSeatCount()); ++id)
             if (IVehicleSeat* seat = vehicle->GetSeatById(id))
-                full = seat->GetPassenger() != 0 || seat->IsLocked() || (rules && rules->IsSeatReservedByTransfer(vehId, id));   // locked seats (kept for the level's own passengers) can't take a player
+                full = seat->GetPassenger() != 0 || (rules && rules->IsSeatReservedByTransfer(vehId, id));   // a locked seat may open a moment later: it is not "full"
         bool allIn = aboard.size() == team.size() || full;
         // Seats that refuse a player standing outside (Exodus' LTV seats 2 and 3 show free yet cannot be boarded):
         // after a while the server moves the others in through the staged transfer, and if even that fails
@@ -2694,6 +2694,10 @@ public:
         if (allIn && !m_allIn)
         {
             m_allIn = true;
+            // Whoever is not aboard when the ride starts joins the team again once the vehicle stands still.
+            m_left.clear();
+            for (CActor* player : team)
+                if (!aboard.count(player->GetEntityId())) m_left.insert(player->GetEntityId());
             CryLogAlways("[CrysisCoop] FLOW team aboard vehicle=%s players=%u", vehicle->GetEntity()->GetName(), unsigned(team.size()));
             ActivateOutput(info, ActorIn, first->GetEntityId());
         }
