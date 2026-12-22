@@ -2,11 +2,8 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test87 (queued)
-- **Onslaught tanks:** a tank with a player at the wheel is kept awake (physics woken twice a second if it sleeps), on the server and on the driver's client, because both tanks stopped for good with their physics asleep and input did nothing. Not tested.
-
 ## test86
-- The reserve tank is reset on the clients too and drives about 270 m (past its old stop). Tested. Both tanks then stopped at the bend (physics asleep): fix queued for test87.
+- **Onslaught, 4 players:** the second tank is reset on the clients too and now drives like the front one (past its old stop). Tested. A resting tank starts again by itself (sleeping physics was not the problem). Not tested by a person: both tanks through the bend with 3-4 players, painting the airstrike, picking up the gauss rifle, multiple monitors.
 
 ## test85
 - Onslaught second tank (3-4 players): logging only. Server and client now log both tanks' position, heading, speed, physics state every 10 s to find why the second tank stops after about 30 m. Not tested.
