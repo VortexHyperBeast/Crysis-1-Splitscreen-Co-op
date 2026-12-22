@@ -2,7 +2,8 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test74 (building)
+## test74
+- **Rescue with 4 players to the end of the extraction:** Objective_10 stays completed, killing 4 graveyard grunts completes Objective_11. Tested. (Earlier stall was the test method.) Real weapon kills not tested.
 - Rescue graveyard: the server log now counts the NK_Suit grunts (alive/hidden/dead) every 10 s, to see why Objective_11 does not progress in a test. No player-facing change. Not tested.
 - Edge plates stay higher while you are in a vehicle, clear of the vehicle damage bar. Not tested.
 
