@@ -284,6 +284,9 @@ void ApplyDevices()
     // The cutscene bars are a 16:9 Flash movie and only cover the middle of a
     // wide split-screen view; split-screen shows cutscenes without bars.
     if (ICVar* bars = gEnv->pConsole->GetCVar("hud_panoramicHeight")) bars->Set(0);
+    // The mod draws its own teammate tags: hide the engine's small multiplayer name labels.
+    for (const char* name : { "hud_mpNamesFarDistance", "hud_mpNamesNearDistance" })
+        if (ICVar* tags = gEnv->pConsole->GetCVar(name)) tags->Set(0);
     CryLogAlways("[SplitScreen] Devices: keyboard+mouse=%d pad=%d mute=%d", g_kbm ? 1 : 0, g_pad, g_mute ? 1 : 0);
 }
 

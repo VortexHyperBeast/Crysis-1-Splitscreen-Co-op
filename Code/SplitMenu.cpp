@@ -497,7 +497,14 @@ void CSplitMenu::OnPostUpdate(float)
 // A readable tag over each teammate: the player's colour, name, distance and a health bar.
 void CSplitMenu::DrawTeammates(IActor* local) const
 {
-    if (!local || local->GetHealth() <= 0 || SplitScreen::CinemaOn() || SplitScreen::MenuOpen()) return;
+    static bool s_hidden = false;
+    const bool hide = !local || local->GetHealth() <= 0 || SplitScreen::CinemaOn() || SplitScreen::MenuOpen();
+    if (hide != s_hidden)
+    {
+        s_hidden = hide;
+        CryLogAlways("[SplitScreen] TAGS %s (%s)", hide ? "hidden" : "shown", !local || local->GetHealth() <= 0 ? "dead" : SplitScreen::CinemaOn() ? "cutscene" : "menu");
+    }
+    if (hide) return;
     IActorSystem* actors = g_pGame->GetIGameFramework()->GetIActorSystem();
     if (!actors || gEnv->pRenderer->GetWidth() <= 0) return;
     const CCamera& camera = gEnv->pSystem->GetViewCamera();
@@ -505,6 +512,7 @@ void CSplitMenu::DrawTeammates(IActor* local) const
     const float tanHalf = tanf(camera.GetFov() * 0.5f);
     const float aspect = float(gEnv->pRenderer->GetWidth()) / float(gEnv->pRenderer->GetHeight());
     int drawn = 0, others = 0, skipped = 0;
+    char hp[96] = "";
     IActorIteratorPtr it = actors->CreateActorIterator();
     while (IActor* actor = it->Next())
     {
@@ -531,6 +539,7 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         DrawRect(x - 36, y - 8, 72, 7, 0, 0, 0, 0.7f);
         DrawRect(x - 35, y - 7, 70 * fraction, 5, fraction > 0.35f ? c[0] : 0.95f, fraction > 0.35f ? c[1] : 0.25f, fraction > 0.35f ? c[2] : 0.2f, 1);
         DrawRect(x - 4, y + 2, 8, 8, c[0], c[1], c[2], 1);
+        if (strlen(hp) < 80) sprintf_s(hp + strlen(hp), sizeof(hp) - strlen(hp), " P%d=%d/%d", number, actor->GetHealth(), actor->GetMaxHealth());
         ++drawn;
     }
     static float s_logged = 0;
@@ -538,7 +547,7 @@ void CSplitMenu::DrawTeammates(IActor* local) const
     if (others > 0 && now - s_logged > 10)
     {
         s_logged = now;
-        CryLogAlways("[SplitScreen] TAGS teammates=%d drawn=%d skipped=%d", others, drawn, skipped);
+        CryLogAlways("[SplitScreen] TAGS teammates=%d drawn=%d skipped=%d health:%s", others, drawn, skipped, hp);
     }
 }
 

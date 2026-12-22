@@ -4,9 +4,11 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 
 ## test67 (next, not built yet)
 - Wipe with players at zero health in aircraft: the normal death step now runs for every stuck player, not only the first. Not tested.
+- The engine's small blue name label under the new tag is hidden (it showed twice). Not tested.
+- The tag log now lists each teammate's health and says when tags hide. Not tested.
 
 ## test66
-- **Teammate tags.** Readable now in 4 players: dark plate with player colour, P-number, distance ("P3  134m") and a health bar; tags off screen are skipped. Tested: readable. Not checked: a different colour per player, the health bar following damage, tags hiding in cutscenes.
+- **Teammate tags.** Readable now in 4 players: dark plate with player colour, P-number, distance ("P3  134m") and a health bar; tags off screen are skipped. Tested: readable. Colours checked (P1 orange, P2 blue, P3 green, P4 pink, same in every window). Not yet checked: the health bar following damage, tags hiding in cutscenes.
 - **Credits** show no respawn prompt when players are dead at the end. Tested in 4P.
 - **Pilots killed for real** (aircraft destroyed or lethal hit): the team restart works, all 4 respawn in their aircraft in 5 s. Tested. Setting health to 0 by script only revived one player (script-only case, low priority).
 
