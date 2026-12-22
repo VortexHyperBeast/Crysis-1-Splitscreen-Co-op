@@ -2,6 +2,9 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test75 (queued)
+- **Calmer teammate tags** (Vortex's feedback: too big and flashy). Tags are about half the size, much more see-through, with a thin colour line, a small health bar and no marker square; distance changes in 5 m steps so the numbers don't flicker. Edge plates and the downed plates are smaller and fainter too (downed stays red). Not tested.
+
 ## test74
 - **Rescue with 4 players to the end of the extraction:** Objective_10 stays completed, killing 4 graveyard grunts completes Objective_11. Tested. (Earlier stall was the test method.) Real weapon kills not tested.
 - Rescue graveyard: the server log now counts the NK_Suit grunts (alive/hidden/dead) every 10 s, to see why Objective_11 does not progress in a test. No player-facing change. Not tested.

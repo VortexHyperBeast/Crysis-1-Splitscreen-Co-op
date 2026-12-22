@@ -534,7 +534,7 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         char label[32];
         if (downedMate) sprintf_s(label, "P%d DOWN %d  %dm", number, seconds, int(sqrtf(view.x * view.x + view.y * view.y + view.z * view.z)));
         else sprintf_s(label, "P%d", number);
-        const float half = downedMate ? 62.0f : 15.0f;
+        const float half = downedMate ? 50.0f : 12.0f;
         float px = ex;
         if (px < half + 4) px = half + 4;
         if (px > 796 - half) px = 796 - half;
@@ -544,9 +544,9 @@ void CSplitMenu::DrawTeammates(IActor* local) const
             if (px < 250 + half) px = 250 + half;
             if (px > 550 - half) px = 550 - half;
         }
-        DrawRect(px - half, ey - 10, half * 2, 20, downedMate ? 0.35f : 0, 0, 0, 0.75f);
-        DrawRect(px - half, ey - 10, half * 2, 2, downedMate ? 0.95f : col[0], downedMate ? 0.2f : col[1], downedMate ? 0.15f : col[2], 1);
-        DrawLabel(px, ey - 8, label, 13, col[0], col[1], col[2], 1, true);
+        DrawRect(px - half, ey - 8, half * 2, 15, downedMate ? 0.3f : 0, 0, 0, 0.3f);
+        DrawRect(px - half, ey - 8, half * 2, 1.5f, downedMate ? 0.9f : col[0], downedMate ? 0.25f : col[1], downedMate ? 0.2f : col[2], 0.55f);
+        DrawLabel(px, ey - 7, label, 10, col[0], col[1], col[2], 0.7f, true);
         if (downedMate)
         {
             static float s_edgeLogged = 0;
@@ -580,21 +580,21 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         const float x = (0.5f + nx * 0.5f) * 800, y = (0.5f - ny * 0.5f) * 600;
         const float* c = kPlayerColor[number - 1];
         char text[48];
-        if (downedMate) sprintf_s(text, "P%d  DOWN %d  %dm", number, downedSeconds, int(view.y));
-        else sprintf_s(text, "P%d  %dm", number, int(view.y));
-        const float plate = downedMate ? 62.0f : 44.0f;
-        DrawRect(x - plate, y - 38, plate * 2, 26, downedMate ? 0.35f : 0, 0, 0, 0.7f);
-        DrawRect(x - plate, y - 38, plate * 2, 2, downedMate ? 0.95f : c[0], downedMate ? 0.2f : c[1], downedMate ? 0.15f : c[2], 1);
-        DrawLabel(x, y - 35, text, 16, c[0], c[1], c[2], 1, true);
+        if (downedMate) sprintf_s(text, "P%d  DOWN %d  %dm", number, downedSeconds, int(view.y / 5 + 0.5f) * 5);
+        else sprintf_s(text, "P%d  %dm", number, int(view.y / 5 + 0.5f) * 5);
+        const float plate = downedMate ? 52.0f : 30.0f;
+        DrawRect(x - plate, y - 28, plate * 2, 16, downedMate ? 0.3f : 0, 0, 0, 0.25f);
+        DrawRect(x - plate, y - 28, plate * 2, 1.5f, downedMate ? 0.9f : c[0], downedMate ? 0.25f : c[1], downedMate ? 0.2f : c[2], 0.5f);
+        DrawLabel(x, y - 26, text, 11, c[0], c[1], c[2], 0.75f, true);
         const float max = float(actor->GetMaxHealth() > 0 ? actor->GetMaxHealth() : 100);
         int health = actor->GetHealth();
         bool synced = false;
         if (auto* storage = g_pGame->GetSynchedStorage()) synced = storage->GetEntityValue(entity->GetId(), 32090, health);   // the client copy: the server one is null here
         float fraction = health / max;
         if (fraction > 1) fraction = 1;
-        DrawRect(x - 36, y - 8, 72, 7, 0, 0, 0, 0.7f);
-        DrawRect(x - 35, y - 7, 70 * fraction, 5, fraction > 0.35f ? c[0] : 0.95f, fraction > 0.35f ? c[1] : 0.25f, fraction > 0.35f ? c[2] : 0.2f, 1);
-        DrawRect(x - 4, y + 2, 8, 8, c[0], c[1], c[2], 1);
+        DrawRect(x - 23, y - 9, 46, 4, 0, 0, 0, 0.3f);
+        DrawRect(x - 22.5f, y - 8.5f, 45 * fraction, 3, fraction > 0.35f ? c[0] : 0.95f, fraction > 0.35f ? c[1] : 0.25f, fraction > 0.35f ? c[2] : 0.2f, 0.6f);
+        
         if (strlen(hp) < 150) sprintf_s(hp + strlen(hp), sizeof(hp) - strlen(hp), " P%d=%d/%d(%s local=%d)", number, health, actor->GetMaxHealth(), synced ? "synced" : "none", actor->GetHealth());
         ++drawn;
     }
