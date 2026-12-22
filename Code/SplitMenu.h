@@ -36,6 +36,7 @@ public:
     enum ERow { Row_Players, Row_Layout, Row_Keyboard, Row_Chapter, Row_Difficulty, Row_Subtitles, Row_Sound, Row_Start, Row_Cancel, Row_Count };
 
 private:
+    void DrawTeammates(IActor* local) const;
     struct SPad
     {
         bool connected = false;

@@ -494,6 +494,40 @@ void CSplitMenu::OnPostUpdate(float)
     }
 }
 
+// A readable tag over each teammate: the player's colour, name, distance and a health bar.
+void CSplitMenu::DrawTeammates(IActor* local) const
+{
+    if (!local || local->GetHealth() <= 0 || SplitScreen::CinemaOn() || SplitScreen::MenuOpen()) return;
+    IActorSystem* actors = g_pGame->GetIGameFramework()->GetIActorSystem();
+    if (!actors) return;
+    const Vec3 eye = gEnv->pSystem->GetViewCamera().GetPosition();
+    IActorIteratorPtr it = actors->CreateActorIterator();
+    while (IActor* actor = it->Next())
+    {
+        if (actor == local || !actor->IsPlayer() || actor->GetHealth() <= 0) continue;
+        IEntity* entity = actor->GetEntity();
+        int number = 0;
+        if (sscanf(entity->GetName(), "Player%d", &number) != 1 || number < 1 || number > MaxPlayers) continue;
+        const Vec3 pos = entity->GetWorldPos() + Vec3(0, 0, 2.25f);
+        Vec3 screen;
+        gEnv->pRenderer->ProjectToScreen(pos.x, pos.y, pos.z, &screen.x, &screen.y, &screen.z);
+        if (screen.z < 0 || screen.z > 1 || screen.x < 3 || screen.x > 97 || screen.y < 4 || screen.y > 96) continue;
+        const float x = screen.x * 8, y = screen.y * 6;
+        const float* c = kPlayerColor[number - 1];
+        const float meters = (pos - eye).GetLength();
+        char text[48];
+        sprintf_s(text, "P%d  %dm", number, int(meters));
+        DrawRect(x - 28, y - 25, 56, 17, 0, 0, 0, 0.45f);
+        DrawLabel(x, y - 24, text, 11, c[0], c[1], c[2], 1, true);
+        const float max = float(actor->GetMaxHealth() > 0 ? actor->GetMaxHealth() : 100);
+        float fraction = actor->GetHealth() / max;
+        if (fraction > 1) fraction = 1;
+        DrawRect(x - 24, y - 7, 48, 4, 0, 0, 0, 0.6f);
+        DrawRect(x - 24, y - 7, 48 * fraction, 4, fraction > 0.35f ? c[0] : 0.95f, fraction > 0.35f ? c[1] : 0.25f, fraction > 0.35f ? c[2] : 0.2f, 0.95f);
+        DrawRect(x - 3, y, 6, 6, c[0], c[1], c[2], 0.9f);
+    }
+}
+
 bool CSplitMenu::DrawCredits(float since) const
 {
     struct Line { float size; const char* text; };
@@ -570,6 +604,7 @@ void CSplitMenu::DrawInGame()
     }
     IActor* local = framework->GetClientActor();
     const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    DrawTeammates(local);
     const SplitScreen::DownedPanel& downed = SplitScreen::Downed();
     if (downed.shown && local && local->GetHealth() > 0)
     {

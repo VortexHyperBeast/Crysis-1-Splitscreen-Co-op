@@ -2,6 +2,10 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test65 (building)
+- **Teammate tags.** Each teammate shows a readable tag in your view: their player colour, P-number, distance and a health bar. Not tested.
+- Pilot dead in the seat is freed so the team restart finishes. Not tested.
+
 ## test64 (and the end of the campaign)
 - **Campaign ending.** After the last cutscene of Reckoning the credits roll full screen for everyone, then the windows close and the main menu comes back. A pad A press or a click skips the credits. Tested (A on pads); mouse skip not tested.
 - **Menu crash after a split game fixed.** The menu could crash on start because the players' windowed setting was saved in the same profile. The launcher now repairs it. Tested.
