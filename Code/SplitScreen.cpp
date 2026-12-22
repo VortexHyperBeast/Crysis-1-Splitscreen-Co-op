@@ -557,12 +557,15 @@ bool SplitScreen::PadRightTrigger()
 // The keyboard player's left mouse button, only while their window has the focus.
 static bool SameGameProcess(DWORD pid)
 {
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    // Looked up at run time: the game's headers target an older Windows than this call.
+    typedef BOOL (WINAPI* QueryName)(HANDLE, DWORD, LPSTR, PDWORD);
+    static QueryName query = reinterpret_cast<QueryName>(GetProcAddress(GetModuleHandleA("kernel32.dll"), "QueryFullProcessImageNameA"));
+    if (!query) return false;
+    HANDLE process = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, FALSE, pid);
     if (!process) return false;
     char other[MAX_PATH] = {}, mine[MAX_PATH] = {};
     DWORD otherSize = MAX_PATH, mineSize = MAX_PATH;
-    const bool ok = QueryFullProcessImageNameA(process, 0, other, &otherSize) &&
-        QueryFullProcessImageNameA(GetCurrentProcess(), 0, mine, &mineSize) && _stricmp(other, mine) == 0;
+    const bool ok = query(process, 0, other, &otherSize) && query(GetCurrentProcess(), 0, mine, &mineSize) && _stricmp(other, mine) == 0;
     CloseHandle(process);
     return ok;
 }
