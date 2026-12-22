@@ -648,6 +648,22 @@ void CCoopRules::UpdateHealthSync()
     static float s_logged = 0;
     const bool logNow = t - s_logged > 10;
     if (logNow) s_logged = t;
+    // Rescue's graveyard (Objective_11 counts 4 of the NK_Suit_* grunts dying): their state, every 10 s.
+    if (logNow && CoopMode::Rescue())
+    {
+        int total = 0, hidden = 0, dead = 0, alive = 0;
+        IEntityIt* entities = gEnv->pEntitySystem->GetEntityIterator();
+        while (IEntity* entity = entities->Next())
+        {
+            if (strncmp(entity->GetName(), "NK_Suit_", 8) != 0) continue;
+            ++total;
+            IActor* grunt = actors->GetActor(entity->GetId());
+            if (grunt && grunt->GetHealth() <= 0) ++dead;
+            else if (entity->IsHidden()) ++hidden;
+            else ++alive;
+        }
+        CryLogAlways("[CrysisCoop] RESCUE graveyard NK_Suit total=%d alive=%d hidden=%d dead=%d", total, alive, hidden, dead);
+    }
     IActorIteratorPtr it = actors->CreateActorIterator();
     while (IActor* actor = it->Next())
     {
