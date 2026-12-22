@@ -2682,8 +2682,11 @@ public:
                 IPhysicalEntity* body = vehicle->GetEntity()->GetPhysics();
                 const bool still = body && body->GetStatus(&dynamics) && dynamics.v.GetLength() < 1.5f;
                 m_stillTicks = still ? m_stillTicks + 1 : 0;
+                if (m_rideDone && vehicle->GetEntity()->GetWorldPos().GetDistance(m_rideOrigin) > 60) m_hasDriven = true;
+                // Only after the vehicle has really driven away and stood still for 15 s (or, if it never moves, 2 minutes).
+                const bool arrived = m_hasDriven ? m_stillTicks >= 5 : m_stillTicks >= 40;
                 // Players we seated (their own X may not work in that seat) are let out once the vehicle has stood still for good.
-                if (m_rideDone && m_stillTicks >= 3)
+                if (m_rideDone && arrived)
                     for (EntityId id : m_forced)
                         if (IActor* actor = g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(id))
                             if (actor->GetLinkedVehicle() == vehicle)
@@ -2692,8 +2695,8 @@ public:
                                     seat->Exit(false, true);
                                     CryLogAlways("[CrysisCoop] FLOW team ride: player %u let out of the stopped vehicle", unsigned(id));
                                 }
-                if (m_rideDone && m_stillTicks >= 3) m_forced.clear();
-                for (auto it = m_left.begin(); still && it != m_left.end(); )
+                if (m_rideDone && arrived) m_forced.clear();
+                for (auto it = m_left.begin(); m_rideDone && arrived && it != m_left.end(); )
                 {
                     CActor* player = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(*it));
                     if (!player || player->GetHealth() <= 0) { it = m_left.erase(it); continue; }
@@ -2742,6 +2745,8 @@ public:
         {
             m_allIn = true;
             m_rideDone = true;   // players who get out later are not forced back in
+            m_rideOrigin = vehicle->GetEntity()->GetWorldPos();
+            m_hasDriven = false;
             // Whoever is not aboard when the ride starts joins the team again once the vehicle stands still.
             m_left.clear();
             for (CActor* player : team)
@@ -2828,6 +2833,8 @@ private:
     float m_waitSince = 0, m_lastForce = 0, m_lastCatchUp = 0;
     std::set<EntityId> m_left, m_forced;
     int m_stillTicks = 0;
+    bool m_hasDriven = false;
+    Vec3 m_rideOrigin = Vec3(ZERO);
 };
 
 // Vehicle:VehicleSeat where the source compares passengerId against Game:LocalPlayer

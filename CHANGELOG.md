@@ -2,9 +2,12 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test81 (building)
-- **Exodus ride:** players the server seated can no longer be stuck in the vehicle: once it has stood still for 9 s after the ride, they are let out. Not tested.
-- **Onslaught reserve tank:** the engine is started for its driver if it is off; the server logs the tank's state every 10 s (TANKCHECK). Not tested.
+## test82 (queued)
+- **Exodus ride:** players are let out (and left-out players placed beside the vehicle) only after the vehicle has driven at least 60 m and stood still for 15 s; if it never drives, after 2 minutes. In test81 they were let out 6 s after boarding, before the ride began. Not tested.
+
+## test81
+- **Exodus ride:** the let-out fired 6 s after boarding, before the ride began (fixed in test82).
+- **Onslaught reserve tank:** after the reset it drives (powered, moved, 7 wheel contacts); the TANKCHECK log works. Tested.
 - **Onslaught, 3-4 players:** the second tank is reset once after it is unhidden (and only while empty) so its engine and driving work. Only if it did not move by itself in test80. Not tested.
 
 ## test80
