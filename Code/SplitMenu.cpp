@@ -228,6 +228,7 @@ void CSplitMenu::Change(int row, int direction)
     case Row_Difficulty: m_difficulty = (m_difficulty - 1 + direction + 4) % 4 + 1; break;
     case Row_Subtitles: m_subtitles = (m_subtitles + direction + 3) % 3; break;
     case Row_Sound: m_soundPlayer1Only = !m_soundPlayer1Only; break;
+    case Row_Tags: m_tags = !m_tags; break;
     }
 }
 
@@ -284,9 +285,9 @@ void CSplitMenu::Start()
     for (int p = 0; p < m_players; ++p) { if (p) pads += ","; char value[8]; sprintf(value, "%d", m_padOf[p]); pads += value; }
     string command;
     command.Format("powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File \"%s\\Mods\\CrysisCoop\\SplitScreen\\Play-SplitScreen.ps1\" "
-        "-Players %d -Layout %s -Chapter %s -Difficulty %d -KeyboardPlayer %d -Pads %s -Subtitles %d -WaitForPid %lu%s",
+        "-Players %d -Layout %s -Chapter %s -Difficulty %d -KeyboardPlayer %d -Pads %s -Subtitles %d -WaitForPid %lu%s%s",
         root.c_str(), m_players, kLayoutIds[m_layout], kChapterIds[m_chapter], m_difficulty, m_keyboardPlayer, pads.c_str(), m_subtitles,
-        GetCurrentProcessId(), m_soundPlayer1Only ? " -SoundPlayer1Only" : "");
+        GetCurrentProcessId(), m_soundPlayer1Only ? " -SoundPlayer1Only" : "", m_tags ? " -TeammateTags" : "");
     CryLogAlways("[SplitScreen] Menu START: %s", command.c_str());
     STARTUPINFOA startup = {sizeof(startup)};
     PROCESS_INFORMATION process = {};
@@ -321,6 +322,7 @@ void CSplitMenu::Load()
         else if (!strcmp(key, "chapter")) m_chapter = clamp_tpl(value, 0, kChapterCount - 1);
         else if (!strcmp(key, "difficulty")) m_difficulty = clamp_tpl(value, 1, 4);
         else if (!strcmp(key, "sound1")) m_soundPlayer1Only = value != 0;
+        else if (!strcmp(key, "tags")) m_tags = value != 0;
         else if (!strcmp(key, "subtitles")) m_subtitles = clamp_tpl(value, 0, 2);
         else if (!strncmp(key, "pad", 3) && key[3] >= '1' && key[3] <= '4') m_padOf[key[3] - '1'] = clamp_tpl(value, -1, 3);
     }
@@ -346,8 +348,8 @@ void CSplitMenu::Save() const
 {
     FILE* file = fopen(SettingsPath().c_str(), "w");
     if (!file) return;
-    fprintf(file, "players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\nsubtitles %d\n",
-        m_players, m_layout, m_keyboardPlayer, m_chapter, m_difficulty, m_soundPlayer1Only ? 1 : 0, m_subtitles);
+    fprintf(file, "players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\nsubtitles %d\ntags %d\n",
+        m_players, m_layout, m_keyboardPlayer, m_chapter, m_difficulty, m_soundPlayer1Only ? 1 : 0, m_subtitles, m_tags ? 1 : 0);
     for (int p = 0; p < MaxPlayers; ++p) fprintf(file, "pad%d %d\n", p + 1, m_padOf[p]);
     fclose(file);
 }
@@ -498,6 +500,7 @@ void CSplitMenu::OnPostUpdate(float)
 void CSplitMenu::DrawTeammates(IActor* local) const
 {
     static bool s_hidden = false;
+    if (!SplitScreen::TeammateTags()) return;   // a setting in the split-screen menu, off by default
     const bool hide = !local || local->GetHealth() <= 0 || SplitScreen::CinemaOn() || SplitScreen::MenuOpen();
     if (hide != s_hidden)
     {
@@ -515,13 +518,10 @@ void CSplitMenu::DrawTeammates(IActor* local) const
     char hp[200] = "";
     char why[160] = "";
     // A teammate out of view: a coloured marker on the screen edge, on the side they are on.
-    constexpr bool kEdgeMarkers = false;
-    static float s_hover[MaxPlayers + 1] = {};
-    const float clock = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    constexpr bool kEdgeMarkers = true;
     const bool inVehicle = static_cast<CActor*>(local)->GetLinkedVehicle() != nullptr;
     auto edge = [&](const Vec3& view, int number, bool downedMate, int seconds)
     {
-        // Vortex: no indicators for teammates who are not under the crosshair (downed ones too, for now).
         if (!kEdgeMarkers) return;
         float dx = view.x, dy = -view.z;
         if (view.y < 0) dy = 0.6f;   // behind: the lower edge
@@ -582,14 +582,6 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         // Close up the head is above the view: keep the tag at the top edge.
         if (ny > 0.88f && view.y < 6) ny = 0.88f;
         if (ny < -0.9f || ny > 0.88f) { ++skipped; edge(view, number, downedMate, downedSeconds); sprintf_s(why, " P%d vertical ny=%.2f view=%.1f,%.1f,%.1f", number, ny, view.x, view.y, view.z); continue; }
-        // Only the teammate under this player's crosshair shows a tag (kept a moment after the aim leaves).
-        {
-            const Vec3 feet = inverse * entity->GetWorldPos();
-            const float feetY = feet.z / (view.y * tanHalf);
-            const float halfWidth = 0.7f / (view.y * tanHalf * aspect) + 0.04f;
-            if (fabsf(nx) < halfWidth && feetY < 0.06f && ny > -0.06f) s_hover[number] = clock;
-            if (clock - s_hover[number] > 1.0f) { ++skipped; continue; }
-        }
         const float x = (0.5f + nx * 0.5f) * 800, y = (0.5f - ny * 0.5f) * 600;
         const float* c = kPlayerColor[number - 1];
         char text[48];
@@ -738,7 +730,7 @@ void CSplitMenu::Draw()
     DrawLabel(400, 14, "SPLITSCREEN CO-OP", 26, kAccent[0], kAccent[1], kAccent[2], 1, true);
 
     // Options.
-    const char* labels[] = {"PLAYERS", "SCREEN", "KEYBOARD & MOUSE", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND"};
+    const char* labels[] = {"PLAYERS", "SCREEN", "KEYBOARD & MOUSE", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND", "TEAMMATE TAGS"};
     for (int row = 0; row < Row_Start; ++row)
     {
         float x, y, w, h;
@@ -757,6 +749,7 @@ void CSplitMenu::Draw()
         case Row_Difficulty: value = kDifficulties[m_difficulty]; break;
         case Row_Subtitles: value = m_subtitles == 0 ? "OFF" : m_subtitles == 1 ? "ON" : "CUTSCENES ONLY"; break;
         case Row_Sound: value = m_soundPlayer1Only ? "PLAYER 1 ONLY" : "ALL PLAYERS"; break;
+        case Row_Tags: value = m_tags ? "ON" : "OFF"; break;
         }
         DrawLabel(x + 12, y + 15, (string("<  ") + value + "  >").c_str(), 15, 1, 1, 1, 1);
     }

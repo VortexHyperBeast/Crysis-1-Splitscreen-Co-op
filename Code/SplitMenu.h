@@ -33,7 +33,7 @@ public:
     bool OnInputEvent(const SInputEvent& event) override;
 
     enum { MaxPlayers = 4 };
-    enum ERow { Row_Players, Row_Layout, Row_Keyboard, Row_Chapter, Row_Difficulty, Row_Subtitles, Row_Sound, Row_Start, Row_Cancel, Row_Count };
+    enum ERow { Row_Players, Row_Layout, Row_Keyboard, Row_Chapter, Row_Difficulty, Row_Subtitles, Row_Sound, Row_Tags, Row_Start, Row_Cancel, Row_Count };
 
 private:
     void DrawTeammates(IActor* local) const;
@@ -89,5 +89,6 @@ private:
     void LoadProgress();
     int m_difficulty = 2;       // 1-4
     bool m_soundPlayer1Only = false;
+    bool m_tags = false;        // teammate tags and edge markers (off by default)
     int m_subtitles = 1;        // 0 off, 1 all, 2 cutscenes only
 };

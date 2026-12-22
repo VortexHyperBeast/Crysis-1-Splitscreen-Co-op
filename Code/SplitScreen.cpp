@@ -22,6 +22,7 @@ int g_player = 0;          // 1-based; 0 = split-screen off
 int g_pad = -1;            // XInput user index owned by this player
 bool g_kbm = false;        // owns keyboard and mouse
 bool g_mute = false;
+bool g_tags = false;
 int g_subtitles = -1;     // hud_subtitles for every window, -1 = profile's
 RECT g_rect = {};
 bool g_hasRect = false;
@@ -371,6 +372,7 @@ void SplitScreen::Init()
     g_kbm = Flag("split_kbm");
     g_mute = Flag("split_mute");
     if (const char* subtitles = Arg("split_subtitles")) g_subtitles = atoi(subtitles);
+    if (const char* tags = Arg("split_tags")) g_tags = atoi(tags) != 0;
     if (const char* cinema = Arg("split_cinema"))
     {
         int x = 0, y = 0, w = 0, h = 0;
@@ -612,3 +614,5 @@ SplitScreen::DownedPanel& SplitScreen::Downed()
     static DownedPanel panel;
     return panel;
 }
+
+bool SplitScreen::TeammateTags() { return g_tags; }

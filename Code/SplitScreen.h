@@ -21,6 +21,8 @@ void Init();
 // Called every frame: keeps the window borderless in its region.
 void Update();
 bool Enabled();
+// The split-screen menu setting: teammate tags and edge markers (off by default).
+bool TeammateTags();
 int Player();
 // The pad this window reads, or -1 for keyboard and mouse only.
 int Pad();

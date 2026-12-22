@@ -26,6 +26,8 @@ param(
     [switch]$SoundPlayer1Only,
     # Subtitles in every window: 0 off, 1 on, 2 cutscenes only.
     [ValidateRange(0, 2)][int]$Subtitles = 1,
+    # Teammate tags and edge markers in every window (off by default).
+    [switch]$TeammateTags,
     [ValidateRange(1024, 65533)][int]$Port = 64087,
     [string]$ExtraArgs = '',
     [string]$ServerExtraArgs = ''
@@ -211,6 +213,7 @@ try {
         $launchArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', "Player$player.log",
             '-split_player', "$player", '-split_pad', "$pad", '-split_rect', ('{0},{1},{2},{3}' -f $r[0], $r[1], $r[2], $r[3]))
         $launchArgs += @('-split_subtitles', "$Subtitles")
+        if ($TeammateTags) { $launchArgs += @('-split_tags', '1') }
         # Cutscenes play once per monitor: the first player on each monitor's window covers it
         # while the scene runs (the others stay behind it), then the split comes back.
         $center = New-Object System.Drawing.Point(([int]$r[0] + [int]($r[2] / 2)), ([int]$r[1] + [int]($r[3] / 2)))
