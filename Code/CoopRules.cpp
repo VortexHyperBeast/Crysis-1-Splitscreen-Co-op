@@ -4402,6 +4402,7 @@ void CCoopRules::UpdateRespawn(float frameTime)
         m_wipeTimer = 0;
         m_rollbackStarted = false;
         CryLogAlways("[CrysisCoop] COOP wipe begin checkpoint=%d killed=%d players=%d", m_checkpoint, m_progress, players);
+        CryLogAlways("[CrysisCoop] COOP wipe saves=%d last=%s at %.1f,%.1f,%.1f", m_save.count, m_save.name.c_str(), m_save.pos.x, m_save.pos.y, m_save.pos.z);
     }
     m_wipeTimer += frameTime;
     const int retry = m_wipeTimer < 5 ? 5 - int(m_wipeTimer) : 1;
@@ -4656,6 +4657,15 @@ void CCoopRules::KillPlayer(CActor* actor, bool dropItem, bool ragdoll, EntityId
     float damage, int material, int hitType, const Vec3& impulse)
 {
     if (m_coop && gEnv->bServer && actor && actor->IsPlayer()) m_revive.OnKilled(actor->GetEntityId());
+    if (m_coop && gEnv->bServer && actor && actor->IsPlayer())
+    {
+        IEntity* shooter = gEnv->pEntitySystem->GetEntity(shooterId);
+        IEntity* weapon = gEnv->pEntitySystem->GetEntity(weaponId);
+        const Vec3 pos = actor->GetEntity()->GetWorldPos();
+        CryLogAlways("[CrysisCoop] PLAYER death %s shooter=%s(%s) weapon=%s hitType=%d damage=%.1f pos=%.1f,%.1f,%.1f checkpoint=%d",
+            actor->GetEntity()->GetName(), shooter ? shooter->GetName() : "none", shooter ? shooter->GetClass()->GetName() : "-",
+            weapon ? weapon->GetClass()->GetName() : "none", hitType, damage, pos.x, pos.y, pos.z, m_checkpoint);
+    }
     if (m_coop && actor && !actor->IsPlayer())
     {
         CItem* item = static_cast<CItem*>(actor->GetCurrentItem());

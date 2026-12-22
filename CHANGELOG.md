@@ -2,8 +2,11 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test70 (building)
-- **Tag health** should follow damage now: the cause was found (the window read the server's copy of the shared values, which does not exist in a client). Not tested.
+## test71 (building)
+- No player-facing change. The server log now records every player death (who or what killed them, weapon, damage, position) and the saved checkpoint at a team wipe, to find out why Rescue wiped the 4-player team. Not tested.
+
+## test70
+- **Teammate tag health follows damage** (observer saw P2 at 25/100, bar shrank). Tested. Teammate tag work is done.
 
 ## test69
 - Engine name labels gone, only the new tags show. Tested.
