@@ -635,6 +635,27 @@ void CCoopRules::RebootHud()
     if (CHUD* hud = g_pGame->GetHUD()) hud->ShowBootSequence();
 }
 
+// Remote players' health is not replicated to every window: the server publishes it for the teammate tags.
+void CCoopRules::UpdateHealthSync()
+{
+    static float s_next = 0;
+    const float t = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (t < s_next) return;
+    s_next = t + 0.25f;
+    auto* storage = g_pGame->GetServerSynchedStorage();
+    IActorSystem* actors = g_pGame->GetIGameFramework()->GetIActorSystem();
+    if (!storage || !actors) return;
+    IActorIteratorPtr it = actors->CreateActorIterator();
+    while (IActor* actor = it->Next())
+    {
+        if (!actor->IsPlayer()) continue;
+        int old = -1;
+        const int now = int(actor->GetHealth());
+        if (!storage->GetEntityValue(actor->GetEntityId(), 32090, old) || old != now)
+            storage->SetEntityValue(actor->GetEntityId(), 32090, now);
+    }
+}
+
 void CCoopRules::UpdateVehicleSweep()
 {
     const float now = gEnv->pTimer->GetCurrTime();
@@ -4841,6 +4862,19 @@ void CCoopRules::PostUpdate(float frameTime)
     UpdateTimeOfDay(frameTime);
     UpdateUse();
     if (m_coop) UpdateVehicleSweep();
+    if (m_coop && gEnv->bServer) UpdateHealthSync();
+    // Split windows draw their own teammate tags: the engine's name labels stay off.
+    if (gEnv->bClient && SplitScreen::Enabled())
+    {
+        static float s_labels = 0;
+        const float t = gEnv->pTimer->GetAsyncTime().GetSeconds();
+        if (t - s_labels > 1)
+        {
+            s_labels = t;
+            for (const char* name : { "hud_mpNamesFarDistance", "hud_mpNamesNearDistance" })
+                if (ICVar* tags = gEnv->pConsole->GetCVar(name)) if (tags->GetIVal() != 0) tags->Set(0);
+        }
+    }
     UpdateReinforcementFlares();
     auto* framework = g_pGame->GetIGameFramework();
     if (gEnv->bClient && !m_hud && g_pGame->GetHUD())

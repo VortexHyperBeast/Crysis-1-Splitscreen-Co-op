@@ -473,6 +473,7 @@ private:
     float m_cycleSpeed = -1; // the mission speed multiplayer's day cycle runs at (server)
     void UpdateHudBreak();
     void UpdateVehicleSweep();
+    void UpdateHealthSync();
     std::map<string, float> m_lockedVehicles; // server: name -> when to tell the clients again
     std::set<EntityId> m_hiddenMounts;        // client: mounted guns hidden with their vehicle
     float m_nextVehicleSweep = 0;

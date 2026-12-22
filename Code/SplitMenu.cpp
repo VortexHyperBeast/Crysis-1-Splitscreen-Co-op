@@ -502,7 +502,7 @@ void CSplitMenu::DrawTeammates(IActor* local) const
     if (hide != s_hidden)
     {
         s_hidden = hide;
-        CryLogAlways("[SplitScreen] TAGS %s (%s)", hide ? "hidden" : "shown", !local || local->GetHealth() <= 0 ? "dead" : SplitScreen::CinemaOn() ? "cutscene" : "menu");
+        CryLogAlways("[SplitScreen] TAGS %s (%s)", hide ? "hidden" : "shown", !local || local->GetHealth() <= 0 ? "dead" : SplitScreen::MenuOpen() ? "menu" : "cutscene");
     }
     if (hide) return;
     IActorSystem* actors = g_pGame->GetIGameFramework()->GetIActorSystem();
@@ -524,8 +524,12 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         const Vec3 world = entity->GetWorldPos() + Vec3(0, 0, 2.25f);
         const Vec3 view = inverse * world;   // x right, y forward, z up
         if (view.y < 0.5f || tanHalf <= 0) { ++skipped; continue; }
-        const float nx = view.x / (view.y * tanHalf * aspect), ny = view.z / (view.y * tanHalf);
-        if (nx < -0.92f || nx > 0.92f || ny < -0.9f || ny > 0.88f) { ++skipped; continue; }
+        const float nx = view.x / (view.y * tanHalf * aspect);
+        float ny = view.z / (view.y * tanHalf);
+        if (nx < -0.92f || nx > 0.92f) { ++skipped; continue; }
+        // Close up the head is above the view: keep the tag at the top edge.
+        if (ny > 0.88f && view.y < 6) ny = 0.88f;
+        if (ny < -0.9f || ny > 0.88f) { ++skipped; continue; }
         const float x = (0.5f + nx * 0.5f) * 800, y = (0.5f - ny * 0.5f) * 600;
         const float* c = kPlayerColor[number - 1];
         char text[48];
@@ -534,12 +538,14 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         DrawRect(x - 44, y - 38, 88, 2, c[0], c[1], c[2], 1);
         DrawLabel(x, y - 35, text, 16, c[0], c[1], c[2], 1, true);
         const float max = float(actor->GetMaxHealth() > 0 ? actor->GetMaxHealth() : 100);
-        float fraction = actor->GetHealth() / max;
+        int health = actor->GetHealth();
+        if (auto* storage = g_pGame->GetServerSynchedStorage()) storage->GetEntityValue(entity->GetId(), 32090, health);
+        float fraction = health / max;
         if (fraction > 1) fraction = 1;
         DrawRect(x - 36, y - 8, 72, 7, 0, 0, 0, 0.7f);
         DrawRect(x - 35, y - 7, 70 * fraction, 5, fraction > 0.35f ? c[0] : 0.95f, fraction > 0.35f ? c[1] : 0.25f, fraction > 0.35f ? c[2] : 0.2f, 1);
         DrawRect(x - 4, y + 2, 8, 8, c[0], c[1], c[2], 1);
-        if (strlen(hp) < 80) sprintf_s(hp + strlen(hp), sizeof(hp) - strlen(hp), " P%d=%d/%d", number, actor->GetHealth(), actor->GetMaxHealth());
+        if (strlen(hp) < 80) sprintf_s(hp + strlen(hp), sizeof(hp) - strlen(hp), " P%d=%d/%d", number, health, actor->GetMaxHealth());
         ++drawn;
     }
     static float s_logged = 0;

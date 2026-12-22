@@ -2,10 +2,16 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test67 (next, not built yet)
-- Wipe with players at zero health in aircraft: the normal death step now runs for every stuck player, not only the first. Not tested.
-- The engine's small blue name label under the new tag is hidden (it showed twice). Not tested.
-- The tag log now lists each teammate's health and says when tags hide. Not tested.
+## test68 (building)
+- **Teammate tag health** now follows damage: the server publishes each player's health for the tags (remote health was stuck at 100). Not tested.
+- **Tags close up:** a teammate standing next to you keeps a tag at the top edge of your view (it was skipped under about 3 m). Not tested.
+- The engine's small blue name labels are switched off again every second in split windows (the first attempt did not stick). Not tested.
+- The tag log says "(cutscene)" or "(menu)" correctly. Not tested.
+
+## test67
+- Wipe with 4 seated pilots at zero health by script: all 4 revive and re-seat, wipe complete in 16.5 s. Tested.
+- Tags hide during cutscenes. Tested. Double label (engine name text) still showed. Tag health did not follow damage (fixed in test68).
+- Recovery with 4 players to its end: all carried into Rescue at full health with their items, cutscene fullscreen and back. Tested.
 
 ## test66
 - **Teammate tags.** Readable now in 4 players: dark plate with player colour, P-number, distance ("P3  134m") and a health bar; tags off screen are skipped. Tested: readable. Colours checked (P1 orange, P2 blue, P3 green, P4 pink, same in every window). Not yet checked: the health bar following damage, tags hiding in cutscenes.
