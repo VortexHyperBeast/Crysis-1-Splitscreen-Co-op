@@ -476,6 +476,7 @@ private:
     void UpdateHudBreak();
     void UpdateVehicleSweep();
     void UpdateHealthSync();
+    void LogTankState(const char* side);
     std::map<string, float> m_lockedVehicles; // server: name -> when to tell the clients again
     std::set<EntityId> m_hiddenMounts;        // client: mounted guns hidden with their vehicle
     float m_nextVehicleSweep = 0;

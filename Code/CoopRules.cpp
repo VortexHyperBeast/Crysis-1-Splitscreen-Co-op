@@ -635,6 +635,37 @@ void CCoopRules::RebootHud()
     if (CHUD* hud = g_pGame->GetHUD()) hud->ShowBootSequence();
 }
 
+// Onslaught tanks: where each is, how it moves and who drives it (server and client logs side by side).
+void CCoopRules::LogTankState(const char* side)
+{
+    for (const char* name : { "AB1_player_start_tank", "CoopTeamVehicle2" })
+    {
+        IEntity* tank = gEnv->pEntitySystem->FindEntityByName(name);
+        IVehicle* vehicle = tank ? g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(tank->GetId()) : nullptr;
+        if (!vehicle) continue;
+        IPhysicalEntity* body = tank->GetPhysics();
+        pe_status_dynamics dynamics;
+        pe_status_pos position;
+        pe_status_awake awake;
+        pe_params_flags flags;
+        const bool haveDynamics = body && body->GetStatus(&dynamics);
+        const bool havePos = body && body->GetStatus(&position);
+        const int isAwake = body ? body->GetStatus(&awake) : -1;
+        const bool haveFlags = body && body->GetParams(&flags);
+        IVehicleMovement* movement = vehicle->GetMovement();
+        IVehicleSeat* seat = vehicle->GetSeatById(1);
+        const Vec3 pos = tank->GetWorldPos();
+        const Vec3 front = tank->GetWorldRotation().GetColumn1();
+        CryLogAlways("[CrysisCoop] TANKCHECK %s %s hidden=%d driver=%u powered=%d contacts=%d pos=%.1f,%.1f,%.1f heading=%.2f,%.2f speed=%.2f "
+            "angular=%.2f phys=%.1f,%.1f,%.1f awake=%d flags=0x%x mass=%.0f damage=%.2f",
+            side, name, tank->IsHidden() ? 1 : 0, seat ? unsigned(seat->GetPassenger()) : 0u, movement && movement->IsPowered() ? 1 : 0,
+            movement ? movement->GetWheelContacts() : -1, pos.x, pos.y, pos.z, front.x, front.y,
+            haveDynamics ? dynamics.v.GetLength() : -1.0f, haveDynamics ? dynamics.w.GetLength() : -1.0f,
+            havePos ? position.pos.x : 0.0f, havePos ? position.pos.y : 0.0f, havePos ? position.pos.z : 0.0f,
+            isAwake, haveFlags ? unsigned(flags.flags) : 0u, haveDynamics ? dynamics.mass : -1.0f, vehicle->GetDamageRatio());
+    }
+}
+
 // Remote players' health is not replicated to every window: the server publishes it for the teammate tags.
 void CCoopRules::UpdateHealthSync()
 {
@@ -648,20 +679,8 @@ void CCoopRules::UpdateHealthSync()
     static float s_logged = 0;
     const bool logNow = t - s_logged > 10;
     if (logNow) s_logged = t;
-    // Onslaught's reserve tank: is it able to drive?
-    if (logNow && CoopMode::Tank())
-        if (IEntity* tank = gEnv->pEntitySystem->FindEntityByName("CoopTeamVehicle2"))
-            if (IVehicle* vehicle = g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(tank->GetId()))
-            {
-                pe_status_dynamics dynamics;
-                IPhysicalEntity* body = tank->GetPhysics();
-                IVehicleMovement* movement = vehicle->GetMovement();
-                IVehicleSeat* seat = vehicle->GetSeatById(1);
-                CryLogAlways("[CrysisCoop] TANKCHECK CoopTeamVehicle2 hidden=%d driver=%u powered=%d contacts=%d speed=%.2f damage=%.2f",
-                    tank->IsHidden() ? 1 : 0, seat ? unsigned(seat->GetPassenger()) : 0u, movement && movement->IsPowered() ? 1 : 0,
-                    movement ? movement->GetWheelContacts() : -1, body && body->GetStatus(&dynamics) ? dynamics.v.GetLength() : -1.0f,
-                    vehicle->GetDamageRatio());
-            }
+    // Onslaught's two player tanks: is the reserve one able to drive, and does it differ from the front one?
+    if (logNow && CoopMode::Tank()) LogTankState("server");
     // Rescue's graveyard (Objective_11 counts 4 of the NK_Suit_* grunts dying): their state, every 10 s.
     if (logNow && CoopMode::Rescue())
     {
@@ -5532,6 +5551,12 @@ void CCoopRules::Update(float frameTime)
     }
     // Split-screen overlays: drawn here, as the fade, so they land in this frame's scene.
     if (gEnv->bClient && m_creditsStart <= 0) static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawInGame();
+    if (gEnv->bClient && !gEnv->bServer && m_coop && CoopMode::Tank())
+    {
+        static float s_tankLogged = 0;
+        const float t = gEnv->pTimer->GetAsyncTime().GetSeconds();
+        if (t - s_tankLogged > 10) { s_tankLogged = t; LogTankState("client"); }
+    }
     // Split-screen: while a scene has the player's control, one view per monitor shows it.
     if (gEnv->bClient && !gEnv->bServer && SplitScreen::Enabled())
     {

@@ -2,6 +2,9 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test85 (building)
+- Onslaught second tank (3-4 players): logging only. Server and client now log both tanks' position, heading, speed, physics state every 10 s to find why the second tank stops after about 30 m. Not tested.
+
 ## test84
 - **Credits shared skip, second try:** in test83 the skipping window quit in the same moment it sent the request, so the request never left. Now it waits 0.8 s first. Server and client log every step (request sent, request received, broadcast). Tested: with 4 players one click ended the credits in all windows within 60 ms and the menu came back.
 - **Exodus with 4 players** now plays to the level end (walk into End_trigger). Tested.
