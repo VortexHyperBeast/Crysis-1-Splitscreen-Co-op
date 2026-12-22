@@ -58,6 +58,12 @@ void CCoopObjectives::SetStatus(CCoopRules& rules, const char* id, int status, b
     if (!id || !*id || status < CHUDMissionObjective::FIRST || status > CHUDMissionObjective::LAST) return;
     State& state = m_states[id];
     if (state.value.status == status) return;
+    if (gEnv->bServer && state.value.status == 1 && status == 3 && gEnv->pScriptSystem)
+    {
+        // A finished objective that becomes active again: show who asked (the Lua call chain).
+        const char* code = "if debug and debug.traceback then System.LogAlways('[CrysisCoop] OBJECTIVE reverted from Lua: '..debug.traceback('',2)) end";
+        gEnv->pScriptSystem->ExecuteBuffer(code, strlen(code));
+    }
     state.value.id = id;
     state.value.status = status;
     state.value.silent = silent;

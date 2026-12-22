@@ -5,6 +5,8 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 ## test73 (queued, not built yet)
 - **Downed teammate: one label.** The old revive marker (name, seconds, distance) is replaced in split windows by the tag, which now shows "P2  DOWN 15  7m" on a red plate. A downed teammate who is off screen gets a wide red edge plate with the same text. Not tested.
 
+- Server log: when a finished objective becomes active again, the Lua call chain is logged (to find what reverts Rescue's extraction objective). No player-facing change. Not tested.
+
 ## test72
 - **Teammate edge markers.** When a teammate is off screen (beside, behind, above), a small marker with their colour and P-number sits on the screen edge on their side, so you know where to look. Tested.
 - **Downed teammates keep their tag** and show "DOWN" with their bleed-out seconds. Tested (counts down). The edge plate for a downed teammate who is off screen did not show (retry in test73).
