@@ -2,6 +2,10 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test72 (building)
+- **Teammate edge markers.** When a teammate is off screen (beside, behind, above), a small marker with their colour and P-number sits on the screen edge on their side, so you know where to look. Not tested.
+- **Downed teammates keep their tag** and show "DOWN" with their bleed-out seconds in the tag, with a red bar on the edge marker, so you can find and revive them. Not tested.
+
 ## test71 (building)
 - No player-facing change. The server log now records every player death (who or what killed them, weapon, damage, position) and the saved checkpoint at a team wipe, to find out why Rescue wiped the 4-player team. Not tested.
 

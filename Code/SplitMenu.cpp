@@ -514,27 +514,53 @@ void CSplitMenu::DrawTeammates(IActor* local) const
     int drawn = 0, others = 0, skipped = 0;
     char hp[200] = "";
     char why[160] = "";
+    // A teammate out of view: a coloured marker on the screen edge, on the side they are on.
+    auto edge = [&](const Vec3& view, int number, bool downedMate)
+    {
+        float dx = view.x, dy = -view.z;
+        if (view.y < 0) dy = 0.6f;   // behind: the lower edge
+        float length = sqrtf(dx * dx + dy * dy);
+        if (length < 0.001f) { dx = 0; dy = 1; length = 1; }
+        dx /= length; dy /= length;
+        float scale = 1e9f;
+        if (fabsf(dx) > 0.001f) scale = 360.0f / fabsf(dx);
+        if (fabsf(dy) > 0.001f && 262.0f / fabsf(dy) < scale) scale = 262.0f / fabsf(dy);
+        const float ex = 400 + dx * scale, ey = 300 + dy * scale;
+        const float* col = kPlayerColor[number - 1];
+        char label[16];
+        sprintf_s(label, "P%d", number);
+        DrawRect(ex - 15, ey - 10, 30, 20, 0, 0, 0, 0.6f);
+        DrawRect(ex - 15, ey - 10, 30, 2, downedMate ? 0.95f : col[0], downedMate ? 0.2f : col[1], downedMate ? 0.15f : col[2], 1);
+        DrawLabel(ex, ey - 8, label, 13, col[0], col[1], col[2], 1, true);
+    };
+    auto* syncStorage = g_pGame->GetSynchedStorage();
     IActorIteratorPtr it = actors->CreateActorIterator();
     while (IActor* actor = it->Next())
     {
-        if (actor == local || !actor->IsPlayer() || actor->GetHealth() <= 0) continue;
+        if (actor == local || !actor->IsPlayer()) continue;
+        // Down but not out (revive): the tag stays and shows the bleed-out time.
+        int downedSeconds = 0;
+        if (syncStorage) syncStorage->GetEntityValue(actor->GetEntityId(), 32060, downedSeconds);
+        const bool downedMate = downedSeconds > 0;
+        if (actor->GetHealth() <= 0 && !downedMate) continue;
         ++others;
         IEntity* entity = actor->GetEntity();
         int number = 0;
         if (sscanf(entity->GetName(), "Player%d", &number) != 1 || number < 1 || number > MaxPlayers) { ++skipped; sprintf_s(why, " P? name=%s", entity->GetName()); continue; }
         const Vec3 world = entity->GetWorldPos() + Vec3(0, 0, 2.25f);
         const Vec3 view = inverse * world;   // x right, y forward, z up
-        if (view.y < 0.5f || tanHalf <= 0) { ++skipped; sprintf_s(why, " P%d behind view=%.1f,%.1f,%.1f", number, view.x, view.y, view.z); continue; }
+        if (view.y < 0.5f || tanHalf <= 0) { ++skipped; edge(view, number, downedMate); sprintf_s(why, " P%d behind view=%.1f,%.1f,%.1f", number, view.x, view.y, view.z); continue; }
         const float nx = view.x / (view.y * tanHalf * aspect);
         float ny = view.z / (view.y * tanHalf);
-        if (nx < -0.92f || nx > 0.92f) { ++skipped; sprintf_s(why, " P%d side nx=%.2f view=%.1f,%.1f,%.1f", number, nx, view.x, view.y, view.z); continue; }
+        if (nx < -0.92f || nx > 0.92f) { ++skipped; edge(view, number, downedMate); sprintf_s(why, " P%d side nx=%.2f view=%.1f,%.1f,%.1f", number, nx, view.x, view.y, view.z); continue; }
         // Close up the head is above the view: keep the tag at the top edge.
         if (ny > 0.88f && view.y < 6) ny = 0.88f;
-        if (ny < -0.9f || ny > 0.88f) { ++skipped; sprintf_s(why, " P%d vertical ny=%.2f view=%.1f,%.1f,%.1f", number, ny, view.x, view.y, view.z); continue; }
+        if (ny < -0.9f || ny > 0.88f) { ++skipped; edge(view, number, downedMate); sprintf_s(why, " P%d vertical ny=%.2f view=%.1f,%.1f,%.1f", number, ny, view.x, view.y, view.z); continue; }
         const float x = (0.5f + nx * 0.5f) * 800, y = (0.5f - ny * 0.5f) * 600;
         const float* c = kPlayerColor[number - 1];
         char text[48];
-        sprintf_s(text, "P%d  %dm", number, int(view.y));
+        if (downedMate) sprintf_s(text, "P%d  DOWN %d", number, downedSeconds);
+        else sprintf_s(text, "P%d  %dm", number, int(view.y));
         DrawRect(x - 44, y - 38, 88, 26, 0, 0, 0, 0.6f);
         DrawRect(x - 44, y - 38, 88, 2, c[0], c[1], c[2], 1);
         DrawLabel(x, y - 35, text, 16, c[0], c[1], c[2], 1, true);
