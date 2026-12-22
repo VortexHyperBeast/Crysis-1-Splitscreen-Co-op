@@ -2,7 +2,7 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test77 (queued)
+## test77 (building)
 - **Exodus ride (4 players), second try:** if teammates cannot board free seats from outside, after 12 s the server moves them in with the staged seat transfer; if that fails too the ride goes on after 45 s with the players who could board, and the players left out are placed beside the vehicle once it stops. Not tested. (test76's locked-seat change did not help: seats 2 and 3 were not locked.)
 
 ## test76
