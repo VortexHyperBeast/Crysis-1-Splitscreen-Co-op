@@ -2,7 +2,10 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test73 (queued, not built yet)
+## test73 (building)
+- **Rescue:** a finished objective (e.g. the extraction zone) is no longer set back to active by a late dialog end within two minutes. Not tested.
+- **Edge plates** keep clear of the bottom corners (ammo counter, vehicle damage bar). Not tested.
+- Onslaught/Harbor: Harbor with 4 players completes (airstrike with LB then RT works) and 4 players carry into Onslaught in tanks. Tested.
 - **Downed teammate: one label.** The old revive marker (name, seconds, distance) is replaced in split windows by the tag, which now shows "P2  DOWN 15  7m" on a red plate. A downed teammate who is off screen gets a wide red edge plate with the same text. Not tested.
 
 - Server log: when a finished objective becomes active again, the Lua call chain is logged (to find what reverts Rescue's extraction objective). No player-facing change. Not tested.

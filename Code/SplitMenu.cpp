@@ -534,6 +534,12 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         float px = ex;
         if (px < half + 4) px = half + 4;
         if (px > 796 - half) px = 796 - half;
+        // The bottom corners hold the HUD (ammo, vehicle damage, energy): keep the plates off them.
+        if (ey > 440)
+        {
+            if (px < 250 + half) px = 250 + half;
+            if (px > 550 - half) px = 550 - half;
+        }
         DrawRect(px - half, ey - 10, half * 2, 20, downedMate ? 0.35f : 0, 0, 0, 0.75f);
         DrawRect(px - half, ey - 10, half * 2, 2, downedMate ? 0.95f : col[0], downedMate ? 0.2f : col[1], downedMate ? 0.15f : col[2], 1);
         DrawLabel(px, ey - 8, label, 13, col[0], col[1], col[2], 1, true);

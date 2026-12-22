@@ -33,6 +33,7 @@ private:
     {
         Params value;
         bool notify = false, dirty = true;
+        float doneAt = -1000;   // when it was last completed
     };
     std::map<string, State> m_states;
     std::map<string, State> m_radar;

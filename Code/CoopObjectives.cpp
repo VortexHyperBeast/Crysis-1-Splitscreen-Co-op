@@ -63,7 +63,15 @@ void CCoopObjectives::SetStatus(CCoopRules& rules, const char* id, int status, b
         // A finished objective that becomes active again: show who asked (the Lua call chain).
         const char* code = "if debug and debug.traceback then System.LogAlways('[CrysisCoop] OBJECTIVE reverted from Lua: '..debug.traceback('',2)) end";
         gEnv->pScriptSystem->ExecuteBuffer(code, strlen(code));
+        // A late or repeated activation (a dialog that ends after the players are already in the zone)
+        // must not undo it: a finished objective stays finished for two minutes.
+        if (gEnv->pTimer->GetCurrTime() - state.doneAt < 120)
+        {
+            CryLogAlways("[CrysisCoop] OBJECTIVE id=%s kept completed (activation %.0f s after completion ignored)", id, gEnv->pTimer->GetCurrTime() - state.doneAt);
+            return;
+        }
     }
+    if (status == 1) state.doneAt = gEnv->pTimer->GetCurrTime();
     state.value.id = id;
     state.value.status = status;
     state.value.silent = silent;
