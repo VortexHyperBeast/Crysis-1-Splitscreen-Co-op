@@ -566,7 +566,7 @@ void CCoopRevive::UpdateClient(float frameTime, CCoopRules& rules, CHUD* hud)
         text.clear();
         marked = nullptr;
     }
-    UpdateMarker(local, hud ? marked : nullptr, markLabel);
+    UpdateMarker(local, hud && !SplitScreen::Enabled() ? marked : nullptr, markLabel);   // split windows show the tag and edge plate instead
     UpdateProgress(hud ? bar : string(), percent, frameTime);
     UpdateTestKey(target);
     LogTestAnimation();
