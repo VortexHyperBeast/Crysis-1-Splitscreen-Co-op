@@ -2630,9 +2630,37 @@ public:
             {
                 CryLogAlways("[CrysisCoop] FLOW team ride proceeds with %u of %u players aboard (the other seats refuse boarding)", unsigned(aboard.size()), unsigned(team.size()));
                 allIn = true;
+                m_left.clear();
+                for (CActor* player : team)
+                    if (!aboard.count(player->GetEntityId())) m_left.insert(player->GetEntityId());
             }
         }
         else if (allIn || aboard.empty()) { m_waitSince = 0; m_lastForce = 0; }
+        // Players who could not board join the team again once the ride stands still.
+        if (!m_left.empty() && rules)
+        {
+            const float now = gEnv->pTimer->GetCurrTime();
+            if (now - m_lastCatchUp > 3)
+            {
+                m_lastCatchUp = now;
+                pe_status_dynamics dynamics;
+                IPhysicalEntity* body = vehicle->GetEntity()->GetPhysics();
+                const bool still = body && body->GetStatus(&dynamics) && dynamics.v.GetLength() < 1.5f;
+                for (auto it = m_left.begin(); still && it != m_left.end(); )
+                {
+                    CActor* player = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(*it));
+                    if (!player || player->GetHealth() <= 0) { it = m_left.erase(it); continue; }
+                    const Matrix34 tm = vehicle->GetEntity()->GetWorldTM();
+                    if (!player->GetLinkedVehicle() && player->GetEntity()->GetWorldPos().GetDistance(tm.GetTranslation()) > 25)
+                    {
+                        rules->MovePlayer(player, tm.GetTranslation() + tm.GetColumn0() * 4.0f + Vec3(0, 0, 1.0f), Ang3(tm));
+                        CryLogAlways("[CrysisCoop] FLOW team ride: left-out player %u placed beside the stopped vehicle", unsigned(*it));
+                        it = m_left.erase(it);
+                    }
+                    else ++it;
+                }
+            }
+        }
         if (!allIn)
         {
             // Why a ride waits: every seat's state, every 10 s.
@@ -2745,7 +2773,8 @@ private:
     }
     std::set<EntityId> m_aboard;
     bool m_allIn = false;
-    float m_waitSince = 0, m_lastForce = 0;
+    float m_waitSince = 0, m_lastForce = 0, m_lastCatchUp = 0;
+    std::set<EntityId> m_left;
 };
 
 // Vehicle:VehicleSeat where the source compares passengerId against Game:LocalPlayer
