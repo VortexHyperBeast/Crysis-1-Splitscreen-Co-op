@@ -47,6 +47,7 @@ fed by its own pad.
 ## Current state (2026-12-22)
 - Latest build test77 (37bdba7). Details per build: CHANGELOG.md (player-facing, tested vs not tested).
 - 4 players tested through Recovery, Rescue, Harbor, Onslaught (partly), Paradise start, Exodus obj 5, Ascension. Campaign ending (credits, back to menu) works. Teammate tags/edge markers are a menu setting, off by default (-split_tags 1, TEAMMATE TAGS row, splitscreen.cfg key "tags"). Tag health comes from synched key 32090 (client reads GetSynchedStorage, NOT GetServerSynchedStorage). Test lessons: scripted teleports/SetHealth/forced tokens cause fake bugs; kill via Server.OnHit and play triggers honestly.
+- Exodus level end (from the flow graph): cine_3_vtolDoor_open_dummyTrigger enables End_trigger (2542.24,2310.07,118.58); a player walking into it completes objective 10 and starts cine_3_p3_vtolEvac, then the level ends. Not cine_3_screenFade_dummyTrigger. Walk there, don't teleport.
 - Queued for test78: KB+M credits skip (click/Space/Enter). Untested: Onslaught after the airstrike. Core and Reckoning passed with 4P on test74.
 - Older state below (2026-12-21):
 - Latest build test59 (352b9eb), installed on the Ally. Verified: all 11 chapters load; after cutscenes all windows stay visible (keyboard P1 and P2 cases); black_bars no longer counts as a scene; Relic clock stops at 17:30; guns on hidden vehicles; no ENTER prompt on locked jeeps; mouse click closes the map while dead; KB+M after a scene; a scene ending by itself.

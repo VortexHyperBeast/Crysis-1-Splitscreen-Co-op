@@ -2,7 +2,7 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test83 (queued)
+## test83 (building)
 - **Credits:** when one player skips them (pad A, click, Space or Enter), they end for everyone; the log says which. Not tested.
 
 ## test82
