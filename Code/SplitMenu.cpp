@@ -541,7 +541,7 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         const float max = float(actor->GetMaxHealth() > 0 ? actor->GetMaxHealth() : 100);
         int health = actor->GetHealth();
         bool synced = false;
-        if (auto* storage = g_pGame->GetServerSynchedStorage()) synced = storage->GetEntityValue(entity->GetId(), 32090, health);
+        if (auto* storage = g_pGame->GetSynchedStorage()) synced = storage->GetEntityValue(entity->GetId(), 32090, health);   // the client copy: the server one is null here
         float fraction = health / max;
         if (fraction > 1) fraction = 1;
         DrawRect(x - 36, y - 8, 72, 7, 0, 0, 0, 0.7f);

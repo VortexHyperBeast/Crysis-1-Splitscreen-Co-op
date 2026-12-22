@@ -645,6 +645,9 @@ void CCoopRules::UpdateHealthSync()
     auto* storage = g_pGame->GetServerSynchedStorage();
     IActorSystem* actors = g_pGame->GetIGameFramework()->GetIActorSystem();
     if (!storage || !actors) return;
+    static float s_logged = 0;
+    const bool logNow = t - s_logged > 10;
+    if (logNow) s_logged = t;
     IActorIteratorPtr it = actors->CreateActorIterator();
     while (IActor* actor = it->Next())
     {
@@ -653,12 +656,7 @@ void CCoopRules::UpdateHealthSync()
         const int now = int(actor->GetHealth());
         if (!storage->GetEntityValue(actor->GetEntityId(), 32090, old) || old != now)
             storage->SetEntityValue(actor->GetEntityId(), 32090, now);
-        static float s_logged = 0;
-        if (t - s_logged > 10)
-        {
-            s_logged = t;
-            CryLogAlways("[CrysisCoop] HEALTHSYNC server publishes %s=%d (stored %d)", actor->GetEntity()->GetName(), now, old);
-        }
+        if (logNow) CryLogAlways("[CrysisCoop] HEALTHSYNC server publishes %s=%d (stored %d)", actor->GetEntity()->GetName(), now, old);
     }
 }
 

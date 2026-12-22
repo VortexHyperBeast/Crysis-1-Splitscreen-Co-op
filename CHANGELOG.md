@@ -2,9 +2,13 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test69 (building)
-- **Engine name labels:** the small blue label is now removed in the game's own tag code in split windows (setting the console values did not work). Not tested.
-- **Tag health and close teammates:** still not working in test68 (health stayed 100, no tag at 1-2 m). This build adds log lines (server health sent, what each window receives, why a teammate is skipped) so one test shows the cause. Not tested.
+## test70 (building)
+- **Tag health** should follow damage now: the cause was found (the window read the server's copy of the shared values, which does not exist in a client). Not tested.
+
+## test69
+- Engine name labels gone, only the new tags show. Tested.
+- Tags draw on teammates ahead of you at close range (1.5 m). Teammates beside or behind you have no tag, which is intended. Tested.
+- Tag health still did not follow damage (fixed in test70).
 
 ## test68
 - Hidden/shown reason in the tag log: cutscene case tested. Tag health, close-up tags and the label switch-off did NOT work.
