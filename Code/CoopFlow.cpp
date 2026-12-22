@@ -2430,7 +2430,30 @@ public:
         const unsigned seats = source->GetSeatCount();
         IVehicle* extra = vehicles->GetVehicle(GetPortEntityId(info, 2));
         if (players.size() > seats && !extra) return;
-        if (players.size() > seats) extra->GetEntity()->Hide(false);
+        if (players.size() > seats)
+        {
+            extra->GetEntity()->Hide(false);
+            if (!m_extraReset)
+            {
+                // A vehicle loaded hidden may keep its movement off until it is reset after the unhide.
+                // Once, and only while nobody sits in it.
+                bool occupied = false;
+                for (TVehicleSeatId id = 1; id <= TVehicleSeatId(extra->GetSeatCount()); ++id)
+                    if (IVehicleSeat* seat = extra->GetSeatById(id))
+                        if (seat->GetPassenger()) occupied = true;
+                if (!occupied)
+                {
+                    m_extraReset = true;
+                    extra->Reset(true);
+                    if (IVehicleMovement* movement = extra->GetMovement())
+                    {
+                        movement->EnableMovementProcessing(true);
+                        movement->DisableEngine(false);
+                    }
+                    CryLogAlways("[CrysisCoop] COOP vehicle reserve %s unhidden and reset", extra->GetEntity()->GetName());
+                }
+            }
+        }
         unsigned index = 0;
         for (const auto& player : players)
         {
@@ -2448,6 +2471,7 @@ public:
     }
 private:
     std::set<EntityId> m_entered;
+    bool m_extraReset = false;
 };
 
 // AI:AIAnim with a one-shot signal. The original sets the graph's signal and
