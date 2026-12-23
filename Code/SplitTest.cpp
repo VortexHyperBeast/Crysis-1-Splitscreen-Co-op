@@ -19,6 +19,8 @@
 #include <set>
 #include <vector>
 
+#undef GetCommandLine   // windows.h comes in with the vehicle headers and renames IConsoleCmdArgs's
+
 // See SplitTest.h.
 namespace
 {

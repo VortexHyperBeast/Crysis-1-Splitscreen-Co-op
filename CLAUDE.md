@@ -50,7 +50,7 @@ fed by its own pad.
   launcher splash + error box + back to menu (only when started from the menu, `-WaitForPid`), pad re-assignment in `JoinPad`.
 - Test helpers (test90): start with `-TestHelpers` (menu or direct launch); commands in `Code/SplitTest.h`, written to `Server\commands.txt`,
   answers "[SplitTest]" in CoopServer.log; menu state "[SplitTest] MENU" in Menu.log. Never active without the switch.
-  `split_test flat N` + `split_test speed N` (test101): car on 100 m of flat ground, then throttle/brake/handbrake per second in CoopServer.log and PlayerN.log.
+  `split_test flat N` + `split_test speed N` (test102): car on 100 m of flat ground, then throttle/brake/handbrake per second in CoopServer.log and PlayerN.log.
   `split_test finish` (test94) completes objectives, then walks the team into the exit, else reports it entered, else starts the ending scene. A trigger entity often lies outside the AreaShape it watches: use `split_test enter <trigger>`, don't teleport to the trigger.
 - Several monitors (test97, only calculated; no multi-monitor PC tested): `Get-Regions` and `CSplitMenu::PlayerRect` must agree. Order: main, landscape, upright; upright ones are shared first; alone on an upright = 9:8 view + `Show-Backdrop`; no `-split_cinema` there. Flash HUD scales with window HEIGHT (4:3 movie), so views narrower than about 9:8 lose HUD at the sides. Rects are passed as `r-1440,...` (a leading minus looks like a switch).
 - Pad in a running game: BACK released within 0.2 s = pause menu (CHUD::OnAction xi_hud_back; not during a skip vote or 2 s after), longer = objectives.
