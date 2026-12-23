@@ -20,6 +20,7 @@
 #include <IGameTokens.h>
 #include <IMusicSystem.h>
 #include <IVehicleSystem.h>
+#include <IWorldQuery.h>
 #include <IViewSystem.h>
 #include <ILevelSystem.h>
 #include "IslandMoon.h"
@@ -1730,6 +1731,29 @@ void CCoopRules::LogVehicleUse()
     if (vehicle && held && !m_vehicleUseHeld)
         CryLogAlways("[CrysisCoop] VEHICLE use pressed vehicle=%s lockfilter=%d frozen=%d", vehicle->GetEntity()->GetName(),
             m_localVehicleLockFilter ? 1 : 0, m_sceneFrozen ? 1 : 0);
+    // On foot next to one: what the game offers here (its ENTER prompt) decides whether X does anything.
+    if (!vehicle && local && local->GetHealth() > 0 && held && !m_vehicleUseHeld)
+    {
+        IVehicle* nearest = nullptr;
+        float distance = 8;
+        const Vec3 pos = local->GetEntity()->GetWorldPos();
+        IVehicleIteratorPtr vehicles = g_pGame->GetIGameFramework()->GetIVehicleSystem()->CreateVehicleIterator();
+        while (IVehicle* other = vehicles ? vehicles->Next() : nullptr)
+            if (!other->GetEntity()->IsHidden() && other->GetEntity()->GetWorldPos().GetDistance(pos) < distance)
+            {
+                nearest = other;
+                distance = other->GetEntity()->GetWorldPos().GetDistance(pos);
+            }
+        if (nearest)
+        {
+            ScriptHandle offered;
+            IScriptTable* script = local->GetEntity()->GetScriptTable();
+            IEntity* target = script && script->GetValue("OnUseEntityId", offered) ? gEnv->pEntitySystem->GetEntity(EntityId(offered.n)) : nullptr;
+            const EntityId lookAt = local->GetGameObject()->GetWorldQuery() ? local->GetGameObject()->GetWorldQuery()->GetLookAtEntityId() : 0;
+            CryLogAlways("[CrysisCoop] VEHICLE use on foot vehicle=%s distance=%.1f offered=%s lookat=%d", nearest->GetEntity()->GetName(), distance,
+                target ? target->GetName() : "nothing", lookAt == nearest->GetEntityId() ? 1 : 0);
+        }
+    }
     m_vehicleUseHeld = held;
 }
 
