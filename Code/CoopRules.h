@@ -519,6 +519,8 @@ private:
     void LogVehicleUse();
     bool m_vehicleUseHeld = false;
     void UpdateAutoRespawn();
+    void UpdateGonePlayers();
+    std::set<EntityId> m_seenPlayers;
     std::map<int, float> m_deadSince;
     std::map<int, int> m_deadTries;
     int m_sceneHoldCount = 0;

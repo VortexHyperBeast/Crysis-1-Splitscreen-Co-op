@@ -4498,6 +4498,27 @@ void CCoopRules::UpdateZeroGRegroup()
     }
 }
 
+// Triggers count who stands in them: a player whose game crashed there has left.
+void CCoopRules::UpdateGonePlayers()
+{
+    bool gone = false;
+    for (auto it = m_seenPlayers.begin(); it != m_seenPlayers.end();)
+        if (gEnv->pEntitySystem->GetEntity(*it)) ++it;
+        else
+        {
+            it = m_seenPlayers.erase(it);
+            gone = true;
+        }
+    for (int channel : m_joinedChannels)
+        if (CActor* actor = GetActorByChannelId(channel)) m_seenPlayers.insert(actor->GetEntityId());
+    if (!gone) return;
+    IEntityClass* triggerClass = gEnv->pEntitySystem->GetClassRegistry()->FindClass("AreaTrigger");
+    IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
+    while (IEntity* entity = entities->Next())
+        if (entity->GetClass() == triggerClass && entity->GetScriptTable())
+            Script::CallMethod(entity->GetScriptTable(), "CoopForgetGone");
+}
+
 // Fire respawns a dead player after a few seconds. One who does not press it (did not see the
 // prompt, put the pad down, plays alone) comes back by themselves instead of staying dead.
 void CCoopRules::UpdateAutoRespawn()
@@ -5668,6 +5689,7 @@ void CCoopRules::Update(float frameTime)
     }
     // Split-screen overlays: drawn here, as the fade, so they land in this frame's scene.
     if (gEnv->bClient && m_creditsStart <= 0) static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawInGame();
+    if (m_coop && gEnv->bServer) UpdateGonePlayers();
     // Onslaught: a tank with a player at the wheel never goes to sleep (a resting tank whose physics sleeps
     // did not wake for the driver's input, on the server and the driver's client).
     if (m_coop && CoopMode::Tank())

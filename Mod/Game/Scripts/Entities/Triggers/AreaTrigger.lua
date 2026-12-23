@@ -200,6 +200,29 @@ function AreaTrigger:CoopEnterIfPresent()
 	end
 end
 
+-- A player's game crashed or left while the player stood in the area: nobody reports
+-- them leaving, and the trigger would stay occupied for the rest of the level.
+function AreaTrigger:CoopForgetGone()
+	for id in pairs(self.Present) do
+		if (not System.GetEntity(id)) then self.Present[id] = nil end
+	end
+	if (self:GetState() ~= "Occupied") then return end
+	local gone = false;
+	for id in pairs(self.Inside) do
+		if (not System.GetEntity(id)) then
+			self.Inside[id] = nil;
+			gone = true;
+		end
+	end
+	if (not gone or next(self.Inside) ~= nil or self.Enabled ~= 1) then return end
+	System.LogAlways("[CrysisCoop] FLOW leave trigger="..self:GetName().." by=a player who is gone");
+	if (self.Properties.bTriggerOnce ~= 1 or self.triggeredOut ~= 1) then
+		self.triggeredOut = 1;
+		self:Event_Leave();
+	end
+	self:GotoState("Empty");
+end
+
 -- Unless a player has walked in meanwhile and occupies it.
 function AreaTrigger:CoopLeaveIfEmpty()
 	if (self.Who == nil) then

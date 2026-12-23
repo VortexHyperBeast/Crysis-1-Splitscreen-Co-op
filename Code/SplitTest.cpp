@@ -12,6 +12,7 @@
 #include <IFlowSystem.h>
 #include <IGameTokens.h>
 #include <IVehicleSystem.h>
+#include <algorithm>
 #include <cstdlib>
 #include <map>
 #include <set>
@@ -34,12 +35,16 @@ float g_finishNext = 0;
 float g_finishSince = -1;             // since when nothing is left to complete
 int g_finishStep = 0;                 // of LeaveLevel
 int g_finishNudges = 0;
+int g_finishStory = 0;                // of TellStory
 std::map<EntityId, int> g_fired;      // objectives finish has completed, and how often it tried
 EntityId g_shooter = 0, g_shootAt = 0;
 float g_shootEnds = 0, g_shootNext = 0;
 EntityId g_rider = 0, g_ride = 0;
 float g_rideAt = 0;
 EntityId g_protect = 0;
+EntityId g_enter = 0;                 // the trigger the team is put into, and the areas left to try
+std::vector<EntityId> g_enterAreas;
+float g_enterAt = 0;
 int g_protectStep = 0;
 float g_protectAt = 0;
 
@@ -264,24 +269,30 @@ bool IsTrigger(IEntity* entity)
 
 IEntityAreaProxy* AreaOf(IEntity* entity) { return static_cast<IEntityAreaProxy*>(entity->GetProxy(ENTITY_PROXY_AREA)); }
 
-// The area that reports to an AreaTrigger. The engine doesn't tell which one does: the
-// levels give it the trigger's name, or it lies around or beside it.
-IEntity* AreaFor(IEntity* trigger)
+// The areas that may report to an AreaTrigger, likeliest first. The engine doesn't tell which
+// one does: some have the trigger's name, the others lie around or beside it, among large ones
+// for ambient sound. UpdateEnter sees at the trigger whether it was the right one.
+std::vector<EntityId> AreasFor(IEntity* trigger)
 {
-    IEntity* best = nullptr;
-    float nearest = sqr(40.0f);
+    std::vector<std::pair<float, EntityId>> found;
     const Vec3 from = trigger->GetWorldPos();
     IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
     while (IEntity* entity = entities->Next())
     {
         IEntityAreaProxy* area = AreaOf(entity);
         if (!area) continue;
-        if (!stricmp(entity->GetName(), trigger->GetName())) return entity;
         Vec3 onHull;
-        const float distance = area->IsPointWithin(from) ? 0 : area->PointNearDistSq(from, onHull);
-        if (distance < nearest) { nearest = distance; best = entity; }
+        const float distance = area->IsPointWithin(from) ? 0 : sqrtf(area->PointNearDistSq(from, onHull));
+        float size = 0;
+        if (area->GetAreaType() == ENTITY_AREA_TYPE_SHAPE)
+            for (int i = 1; i < area->GetPointsCount(); ++i) size = max(size, area->GetPoints()[i].GetDistance(area->GetPoints()[0]));
+        if (!stricmp(entity->GetName(), trigger->GetName())) found.push_back(std::make_pair(-1.0f, entity->GetId()));
+        else if (distance < 60) found.push_back(std::make_pair(distance + size * 0.3f, entity->GetId()));
     }
-    return best;
+    std::sort(found.begin(), found.end());
+    std::vector<EntityId> areas;
+    for (size_t i = 0; i < found.size() && i < 10; ++i) areas.push_back(found[i].second);
+    return areas;
 }
 
 // Ground below a point, within reach.
@@ -340,11 +351,10 @@ bool SpotIn(IEntity* entity, float triggerZ, Vec3& spot)
     return false;
 }
 
-// Puts everyone where the trigger looks, so that the engine itself reports them.
-void Enter(IEntity* trigger)
+// Puts everyone in the area, or at the entity when it is none.
+void PlaceTeam(IEntity* trigger, IEntity* area)
 {
     Vec3 spot = trigger->GetWorldPos();
-    IEntity* area = AreaOf(trigger) ? trigger : !stricmp(trigger->GetClass()->GetName(), "AreaTrigger") ? AreaFor(trigger) : nullptr;
     if (area && !SpotIn(area, trigger->GetWorldPos().z, spot)) CryLogAlways("[SplitTest] enter: no spot found in area %s", area->GetName());
     int moved = 0;
     for (int channel : Rules()->JoinedChannels())
@@ -365,6 +375,54 @@ void Enter(IEntity* trigger)
     CryLogAlways("[SplitTest] enter %s area=%s pos=%.1f,%.1f,%.1f players=%d", trigger->GetName(), area ? area->GetName() : "none", spot.x, spot.y, spot.z, moved);
 }
 
+// AreaTrigger.lua keeps the players who stand in its area.
+bool Entered(IEntity* trigger)
+{
+    SmartScriptTable present;
+    if (!trigger->GetScriptTable() || !trigger->GetScriptTable()->GetValue("Present", present)) return false;
+    IScriptTable::Iterator it = present->BeginIteration();
+    const bool any = present->MoveNext(it);
+    present->EndIteration(it);
+    return any;
+}
+
+// Everyone goes where the trigger looks, so that the engine itself reports them.
+void Enter(IEntity* trigger)
+{
+    g_enter = 0;
+    if (stricmp(trigger->GetClass()->GetName(), "AreaTrigger")) { PlaceTeam(trigger, AreaOf(trigger) ? trigger : nullptr); return; }
+    g_enter = trigger->GetId();
+    g_enterAreas = AreasFor(trigger);
+    g_enterAt = 0;
+    CryLogAlways("[SplitTest] enter %s: %u areas to try", trigger->GetName(), unsigned(g_enterAreas.size()));
+}
+
+void UpdateEnter(float now)
+{
+    if (!g_enter || now < g_enterAt) return;
+    IEntity* trigger = gEnv->pEntitySystem->GetEntity(g_enter);
+    if (trigger && g_enterAt > 0 && Entered(trigger))
+    {
+        CryLogAlways("[SplitTest] enter %s: the trigger sees them", trigger->GetName());
+        g_enter = 0;
+        return;
+    }
+    IEntity* area = nullptr;
+    while (!area && !g_enterAreas.empty())
+    {
+        area = gEnv->pEntitySystem->GetEntity(g_enterAreas.front());
+        g_enterAreas.erase(g_enterAreas.begin());
+    }
+    if (!trigger || !area)
+    {
+        if (trigger) CryLogAlways("[SplitTest] enter %s: no area near it reports to it", trigger->GetName());
+        g_enter = 0;
+        return;
+    }
+    PlaceTeam(trigger, area);
+    g_enterAt = now + 2;
+}
+
 void EnterByName(const char* name)
 {
     IEntity* found = nullptr;
@@ -379,6 +437,7 @@ struct SNode
 {
     size_t graph;
     TFlowNodeId node;
+    string output;   // the one that leads to the level end
 };
 
 string InputByName(IFlowGraph* graph, TFlowNodeId node, const char* name)
@@ -406,19 +465,19 @@ IGameToken* TokenOf(IFlowGraph* graph, TFlowNodeId node)
 void FindExit(const std::vector<SGraph>& graphs, std::vector<SNode>& triggers, std::vector<SNode>& scenes)
 {
     std::vector<SNode> open;
-    std::set<std::pair<size_t, TFlowNodeId>> seen;
+    std::set<std::pair<std::pair<size_t, TFlowNodeId>, string>> seen;
     std::vector<SNode> setters;
-    auto add = [&](size_t graph, TFlowNodeId node)
+    auto add = [&](size_t graph, TFlowNodeId node, const string& output)
     {
-        if (seen.insert(std::make_pair(graph, node)).second) open.push_back({ graph, node });
+        if (seen.insert(std::make_pair(std::make_pair(graph, node), output)).second) open.push_back({ graph, node, output });
     };
     for (size_t i = 0; i < graphs.size(); ++i)
         for (TFlowNodeId node : NodesOf(graphs[i].graph))
         {
             const char* type = graphs[i].graph->GetNodeTypeName(node);
             if (!type) continue;
-            if (!stricmp(type, "Coop:EndLevel")) add(i, node);
-            else if (!stricmp(type, "Mission:SetGameToken")) setters.push_back({ i, node });
+            if (!stricmp(type, "Coop:EndLevel")) add(i, node, "");
+            else if (!stricmp(type, "Mission:SetGameToken")) setters.push_back({ i, node, "" });
         }
     static const char* const Ignored[] = { "Disable", "Deactivate", "Reset", "Hide", "Stop", "Cancel", "Block", "Close", "Failed", "Abort", "CheckValue", "Value", "Pos", "Rotate", "Scale" };
     for (size_t i = 0; i < open.size() && i < 400; ++i)
@@ -426,17 +485,23 @@ void FindExit(const std::vector<SGraph>& graphs, std::vector<SNode>& triggers, s
         const SNode at = open[i];
         IFlowGraph* graph = graphs[at.graph].graph;
         const char* type = graph->GetNodeTypeName(at.node);
-        if (type && !strnicmp(type, "entity:", 7) && IsTrigger(EntityOf(graphs[at.graph], at.node))) triggers.push_back(at);
+        if (type && !strnicmp(type, "entity:", 7) && IsTrigger(EntityOf(graphs[at.graph], at.node)))
+        {
+            // Leave: the end only waits until nobody is there (Harbor's tunnel).
+            if (!stricmp(at.output.c_str(), "Enter")) triggers.push_back(at);
+            else continue;
+        }
         else if (type && !stricmp(type, "Coop:PlaySequence")) scenes.push_back(at);
         else if (type && !stricmp(type, "Mission:CheckGameToken"))
         {
             const IGameToken* token = TokenOf(graph, at.node);
             const string wanted = InputByName(graph, at.node, "CheckValue");
+            const bool equal = stricmp(at.output.c_str(), "False") != 0;
             for (const SNode& setter : setters)
             {
                 IFlowGraph* other = graphs[setter.graph].graph;
-                if (token && TokenOf(other, setter.node) == token && !stricmp(InputByName(other, setter.node, "Value").c_str(), wanted.c_str()))
-                    add(setter.graph, setter.node);
+                if (token && TokenOf(other, setter.node) == token && !stricmp(InputByName(other, setter.node, "Value").c_str(), wanted.c_str()) == equal)
+                    add(setter.graph, setter.node, "");
             }
         }
         for (const SEdge& edge : EdgesInto(graph, at.node))
@@ -444,9 +509,55 @@ void FindExit(const std::vector<SGraph>& graphs, std::vector<SNode>& triggers, s
             const string input = InputName(graph, edge.toNodeId, edge.toPortId);
             bool ignored = false;
             for (const char* name : Ignored) ignored = ignored || !stricmp(input.c_str(), name);
-            if (!ignored) add(at.graph, edge.fromNodeId);
+            if (!ignored) add(at.graph, edge.fromNodeId, OutputName(graph, edge.fromNodeId, edge.fromPortId));
         }
     }
+}
+
+void Fire(const char* entityName, const char* nodeName, const char* portName)
+{
+    for (const SGraph& entry : Graphs())
+    {
+        if (stricmp(entry.owner->GetName(), entityName)) continue;
+        for (TFlowNodeId node : NodesOf(entry.graph))
+        {
+            if (stricmp(entry.graph->GetNodeName(node), nodeName)) continue;
+            const int port = OutputIndex(entry.graph, node, portName);
+            if (port < 0) { CryLogAlways("[SplitTest] fire: no output %s on %s", portName, Describe(entry.graph, node).c_str()); return; }
+            CryLogAlways("[SplitTest] fire %s output=%s", Describe(entry.graph, node).c_str(), portName);
+            entry.graph->ActivatePort(SFlowAddress(node, TFlowPortId(port), true), true);
+            return;
+        }
+    }
+    CryLogAlways("[SplitTest] fire: no graph %s with node %s", entityName, nodeName);
+}
+
+// Where the way out starts with something no objective or trigger near the end leads to.
+struct SStoryStep { const char* level; const char* graph; const char* node; const char* output; const char* enter; };
+const SStoryStep Story[] =
+{
+    // The first objective comes when the team has walked to the marines.
+    { "CoopHarbor", nullptr, nullptr, nullptr, "US_guys" },
+    // The helicopters are down: the VTOLs land. Then Strickland waits at the first one, and
+    // his scene has the tank open the tunnel gate.
+    { "CoopHarbor", "Helicopter_Waves", "1190", "totalTrigger", nullptr },
+    { "CoopHarbor", nullptr, nullptr, nullptr, "cine_2_strickland_in_range" },
+};
+
+bool TellStory()
+{
+    const string level = g_pGame->GetIGameFramework()->GetLevelName();
+    int index = 0;
+    for (const SStoryStep& step : Story)
+    {
+        if (!strstr(level.c_str(), step.level) || index++ < g_finishStory) continue;
+        ++g_finishStory;
+        CryLogAlways("[SplitTest] finish story step=%d", index);
+        if (step.enter) EnterByName(step.enter);
+        else Fire(step.graph, step.node, step.output);
+        return true;
+    }
+    return false;
 }
 
 // One step further out of the level, each only when the one before has not ended it:
@@ -533,37 +644,19 @@ void UpdateFinish(float now)
     const float idle = now - g_finishSince;
     if (g_fired.empty() && g_finishNudges < 2 && idle >= 8 + g_finishNudges * 12) { ++g_finishNudges; Nudge(); return; }
     // Up to 35 s pass in some levels until the next objective comes. Leaving takes a fade or a dialog.
-    if (idle < (g_finishStep ? 30 : 45)) return;
-    if (!g_finishStep)
+    if (idle < (g_finishStory ? 90 : g_finishStep ? 30 : 45)) return;
+    if (!g_finishStep && !g_finishStory)
     {
         CryLogAlways("[SplitTest] finish: nothing left to complete, leaving the level");
         Objectives();
         TraceEnd();
     }
     g_finishSince = now;
-    if (LeaveLevel()) return;
+    if (TellStory() || LeaveLevel()) return;
     g_finish = false;
     CryLogAlways("[SplitTest] finish done: the level did not end");
     Objectives();
     TraceEnd();
-}
-
-void Fire(const char* entityName, const char* nodeName, const char* portName)
-{
-    for (const SGraph& entry : Graphs())
-    {
-        if (stricmp(entry.owner->GetName(), entityName)) continue;
-        for (TFlowNodeId node : NodesOf(entry.graph))
-        {
-            if (stricmp(entry.graph->GetNodeName(node), nodeName)) continue;
-            const int port = OutputIndex(entry.graph, node, portName);
-            if (port < 0) { CryLogAlways("[SplitTest] fire: no output %s on %s", portName, Describe(entry.graph, node).c_str()); return; }
-            CryLogAlways("[SplitTest] fire %s output=%s", Describe(entry.graph, node).c_str(), portName);
-            entry.graph->ActivatePort(SFlowAddress(node, TFlowPortId(port), true), true);
-            return;
-        }
-    }
-    CryLogAlways("[SplitTest] fire: no graph %s with node %s", entityName, nodeName);
 }
 
 // An empty name lists them.
@@ -813,7 +906,7 @@ void Command(IConsoleCmdArgs* args)
         g_finish = true;
         g_finishNext = 0;
         g_finishSince = -1;
-        g_finishStep = g_finishNudges = 0;
+        g_finishStep = g_finishNudges = g_finishStory = 0;
         CryLogAlways("[SplitTest] finish started");
     }
     else if (!stricmp(verb, "stop")) { g_finish = false; g_shooter = 0; CryLogAlways("[SplitTest] stopped"); }
@@ -882,7 +975,7 @@ void SplitTest::Update(CCoopRules& rules)
         s_rules = rules.GetEntityId();
         s_next = 0;
         g_finish = false;
-        g_shooter = g_rider = g_protect = 0;
+        g_shooter = g_rider = g_protect = g_enter = 0;
         g_fired.clear();
     }
     if (now >= s_next)
@@ -899,6 +992,7 @@ void SplitTest::Update(CCoopRules& rules)
             gEnv->pScriptSystem->ExecuteBuffer(HitScript, strlen(HitScript));
         }
     }
+    UpdateEnter(now);
     UpdateFinish(now);
     UpdateShoot(now);
     UpdateRide(now);

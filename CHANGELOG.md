@@ -2,8 +2,13 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## Next build
+Not tested yet.
+- **A crash in the wrong place no longer blocks the level:** when a player's game crashed while they stood in a trigger area, that area could stay "occupied" for the rest of the level. It is now freed when the player is gone. Assault, for example, waits for an empty tunnel before the tank opens the gate.
+- Test helpers: `finish` plays Assault's ending in the right order, and `enter` checks at the trigger that it chose the right area.
+
 ## test94
-Not tested yet. No change for players.
+Tested on the Ally with 4 players: `finish` alone ends Recovery and Rescue; Assault did not end with it (helper's fault). No change for players.
 - **Test helpers:** `split_test finish` now also starts a level whose first objective waits for a player's first step (Recovery), and leaves the level by itself: everyone into the exit area, else the exit's cutscene. New: `split_test enter <trigger>`.
 
 ## test93
