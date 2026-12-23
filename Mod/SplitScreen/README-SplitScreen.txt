@@ -31,12 +31,25 @@ QUICK START WITHOUT THE MENU (add options after PlaySplitScreen.cmd)
   -Pads 0,1                  pad per player (default player N = pad N-1)
   -SoundPlayer1Only          only player 1's window plays sound
 
+PLAYING WITH A PAD
+  Tap BACK                   pause menu, only in your part of the screen:
+                             look speed, invert look, teammate tags, leave
+                             game. The others play on. Kept for each player.
+  Hold BACK                  map and objectives; votes to skip a cutscene
+  X at a vehicle             get in. With teammates in it: any free seat
+  X at a downed teammate     hold it to revive them
+Dead players come back after 15 seconds, or sooner with RT.
+
 LEAVING AND JOINING AGAIN
-Tap BACK for the pause menu (leave game is there); hold BACK for the
-objectives. A player can leave while the others play on. To come back, hold BACK + START
-on that pad for 2 seconds. A window that crashes comes back by itself.
+A player can leave from the pause menu while the others play on. To come
+back, hold BACK + START on that pad for 2 seconds. A window that crashes
+comes back by itself after about 30 seconds.
 Players who come back keep the weapons they had. When the last player leaves
 the game, the main menu opens again.
+
+STILL A TEST BUILD
+Several monitors are not tested on a real multi-monitor PC yet. What was
+tested in each build is in CHANGELOG.md on the project's GitHub page.
 
 Your single-player saves are never used: every player gets their own
 profile under Documents\My Games\Crysis SplitScreen.

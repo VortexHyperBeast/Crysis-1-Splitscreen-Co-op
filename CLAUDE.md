@@ -45,9 +45,10 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2026-12-23)
-- test88 passed on the Ally (CHANGELOG.md). test89 = second review round, not tested yet: rejoin gets old inventory (`Equip`, log "[SplitScreen] rejoin:"),
-  respawn behind a teammate's vehicle (`GetSpawnLocation`, log "respawn behind vehicle"), `CCoopRevive::GetUp` (scene/seat gets downed players up),
-  launcher splash + error box + back to menu (only when started from the menu, `-WaitForPid`), pad re-assignment in `JoinPad`.
+- Latest build test102; what was tested per build is in CHANGELOG.md (summary "since test86" on top). A 45-minute 4P stability run on test102 is under way. Pushed but not built: `flat` avoids ForbiddenArea, speed line shows enginedamage/submerged.
+- Not proven in the game: several monitors, down when a cutscene starts, BACK held as a scene ends.
+- test89 pieces: rejoin gets old inventory (`Equip`, log "[SplitScreen] rejoin:"), respawn behind a teammate's vehicle (`GetSpawnLocation`, log "respawn behind vehicle"),
+  `CCoopRevive::GetUp` (scene/seat gets downed players up), launcher splash + error box + back to menu (only when started from the menu, `-WaitForPid`), pad re-assignment in `JoinPad`.
 - Test helpers (test90): start with `-TestHelpers` (menu or direct launch); commands in `Code/SplitTest.h`, written to `Server\commands.txt`,
   answers "[SplitTest]" in CoopServer.log; menu state "[SplitTest] MENU" in Menu.log. Never active without the switch.
   `split_test flat N` + `split_test speed N` (test102): car on 100 m of flat ground, then throttle/brake/handbrake per second in CoopServer.log and PlayerN.log. Only the 100 m are checked: beyond them may be water, which kills an engine for good (engine=0, enginedamage=1; the game's own rule).
@@ -69,22 +70,15 @@ fed by its own pad.
 - Launcher checks without the game: run it through pwsh (parser, Get-Regions, main loop with stand-in processes).
 - Player 4 "stuck" reports (test80/81/86/87 tank and ride exits) came or may have come from the Ally's test script, which ignored pad 4. Check that every pad gives input before calling it a mod bug.
 - Log lines to look for: "VEHICLE use pressed", "Pad N: X pressed", "AIRSTRIKE aim", "AIRSTRIKE client target", "No game any more", "Pad N lost", "LOBBY missing players".
-- Latest build test86 (bbdf987). Onslaught second tank (3-4P) drives (fixed, tested): it needed a reset on the clients too. Remaining Onslaught stops are scripted driving (dead end east at x~698-710, road turns south at x~655-665) and the tanks touching in the bend; tanks answer slowly, so wait before judging input. Not tested by a person: both tanks through the bend with 3-4P, airstrike painting, gauss rifle pickup, multiple monitors. Older: test84 (dd5668a): shared credits skip (4P, tested), Exodus ride 2P and 4P (tested), Exodus ends by walking into End_trigger (tested). Details per build: CHANGELOG.md (player-facing, tested vs not tested).
+- Onslaught: second tank (3-4P) needed a reset on the clients too (test86). Its stops are scripted driving (dead end east at x~698-710, road turns south at x~655-665); tanks answer slowly, so wait before judging input. Airstrike, gauss rifle and both tanks through the bend passed on test88-92.
 - 4 players tested through Recovery, Rescue, Harbor, Onslaught (partly), Paradise start, Exodus obj 5, Ascension. Campaign ending (credits, back to menu) works. Teammate tags/edge markers are a menu setting, off by default (-split_tags 1, TEAMMATE TAGS row, splitscreen.cfg key "tags"). Tag health comes from synched key 32090 (client reads GetSynchedStorage, NOT GetServerSynchedStorage). Test lessons: scripted teleports/SetHealth/forced tokens cause fake bugs; kill via Server.OnHit and play triggers honestly.
 - Exodus level end (from the flow graph): cine_3_vtolDoor_open_dummyTrigger enables End_trigger (2542.24,2310.07,118.58); a player walking into it completes objective 10 and starts cine_3_p3_vtolEvac, then the level ends. Not cine_3_screenFade_dummyTrigger. Walk there, don't teleport.
 - Onslaught CoopTeamVehicle2: was stuck after ~30 m (client copy not reset when unhidden); fixed in test86. TANKCHECK logs (server+client) remain for diagnosis.
-- Queued for test78: KB+M credits skip (click/Space/Enter). Open: Onslaught with 4P from the airstrike to the end; multiple monitors. Core and Reckoning passed with 4P on test74.
-- Older state below (2026-12-21):
-- Latest build test59 (352b9eb), installed on the Ally. Verified: all 11 chapters load; after cutscenes all windows stay visible (keyboard P1 and P2 cases); black_bars no longer counts as a scene; Relic clock stops at 17:30; guns on hidden vehicles; no ENTER prompt on locked jeeps; mouse click closes the map while dead; KB+M after a scene; a scene ending by itself.
-- Latest build test60 (4170f21): adds the stuck-blur safety net after skipped scenes (test60 not yet verified on the Ally).
-- test59 2P playthrough (2026-12-21): Recovery, Relic, Assault, Onslaught, Awakening, Core reach the next level (Contact done earlier); Paradise, Exodus, Ascension, Reckoning left.
-- 2026-12-21, 2 players, virtual pads + scripted teleports/kills: every chapter progresses through to "COOP campaign complete". test59 up to Paradise; test60 for Exodus, Ascension, Reckoning. Awakening cine_3_prisoner blur fixed on test60. Not tested: 3-4 players, real combat/driving, loadcheck.ps1 on test60.
 - Bug 1 (Ascension wipe loop) FIXED in test61: restart moves the aircraft out of the sphere; 2 wipes recovered in 5 s. Unproven: health set to 0 while seated in a VTOL -> wipe never completes. One Ascension client once showed the MP menu fullscreen (cause unknown).
 - Open bug 2 (Exodus, seen once on test59): both clients dropped to menu during cine_3_p3_vtolEvac, server "Remote disconnected: Malformed packet" / CClientContextView:EndUpdateObject, while test ServerExplosions were running. Not seen on test60 replay.
-- Campaign ending (test63, untested): after "COOP campaign complete" the server sends eFlow_Credits; every client rolls scrolling credits full screen (cinema view; A/click skips after 3 s), then quits (split) or disconnects; Play-SplitScreen.ps1 restarts the menu if the server log has "COOP campaign complete". Test: log "[CrysisCoop] CREDITS start/end".
+- Campaign ending: after "COOP campaign complete" the server sends eFlow_Credits; every client rolls full-screen credits (A/click skips after 3 s), then quits; the launcher reopens the menu. Log "[CrysisCoop] CREDITS start/end".
 - Minor: binocular overlay covers only middle 960 px; yellow-orange sphere at Relic graveyard (2600,1500); Village radio repeats ~30 s.
 - Logs and RESULTS.md on the Ally in _splittest\test60 and _splittest\playthrough\work.
-- Not checked: several monitors.
 - The Ally's battery sleep/hibernate timeouts were set to never at the owner's request (were 30 and 60 min).
 - A session on the Ally has no git: it sends edits through the coordinator to the build thread to push.
 
@@ -98,4 +92,3 @@ fed by its own pad.
 CrysisCoop own code MIT; SDK-derived code under CryENGINE 2 Mod SDK licence (non-commercial, ship
 LICENSE-CryENGINE2-SDK.txt). c1-launcher has no licence: don't copy its code.
 - Menu crash (heap corruption 0xc0000374 ~5 s after start) when Player1\game.cfg holds r_Fullscreen = 0 (saved by windowed players) and the menu starts fullscreen. Launcher now resets it to 1 before every menu start (Reset-MenuFullscreen).
-- test64 PASS (2026-12-21): ending replayed 2P, A skips credits, menu relaunches and stays up. Mouse-click skip untested.

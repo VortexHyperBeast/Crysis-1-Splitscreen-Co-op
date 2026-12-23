@@ -2,8 +2,32 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## In short: everything since test86
+For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with virtual pads, not by people playing.
+
+**New and tested in the game**
+- Tap BACK for a pause menu in your own part of the screen: resume, look speed, invert look, teammate tags, leave game. The others play on, and your settings are kept.
+- Leave at any time, and join again with BACK + START. Your weapons and ammo come back with you.
+- A crashed window comes back by itself after about 30 s. A server that hangs is restarted at the current chapter.
+- Dead players come back after 15 s, also when playing alone, and behind the team's vehicle if the team drove on.
+- Board together: press X at a teammate's vehicle and you get any free passenger seat. All four boarded the Exodus vehicle by themselves.
+- A car stands still while its driver has the pause menu open, and drives on normally afterwards.
+- One player alone can start a game.
+- Airstrike painting, the gauss rifle and both Onslaught tanks work.
+- The campaign ran from Recovery to "Campaign complete" with 4 players. Test commands completed the objectives, so this shows that the chapters connect, not that every fight was played.
+
+**Built, but not proven in the game**
+- Several monitors: the window places are only calculated. The HUD on an upright monitor was checked only as a window of that shape.
+- No damage for 3 s after a revive, and getting up when a cutscene starts while you are down.
+- Holding BACK exactly as a cutscene ends (test102).
+- The "controller disconnected" notice, and the menus with a real controller in hand.
+
+**Known and left as it is**
+- A car driven into deep water is dead for good. That is the game's own rule.
+- Civilian cars like the one in Harbor have only 2 seats.
+
 ## test102
-On the Ally: a car drives on normally after its driver closed the pause menu (flat ground, 42 m). The rest is still being tested.
+On the Ally: a car drives on normally after its driver closed the pause menu (flat ground, 42 m); four players boarded the Exodus vehicle by themselves again; a held BACK opens the map and a tap opens the pause menu, as before. Not reported yet: BACK held as a scene ends, a trigger pressed while A is still down, the D-pad held while the menu opens.
 - Closing the pause menu clears everything the vehicle was told while it stood still, so the driver goes on at once.
 - A trigger pressed just before the pause menu closes works at once, instead of only after everything was let go.
 - Pause menu: the D-pad or stick held while it opens no longer moves the selection; a held stick must rest for half a second first.
@@ -12,7 +36,7 @@ On the Ally: a car drives on normally after its driver closed the pause menu (fl
 - Boarding a teammate's vehicle needs the view on the vehicle itself, not on the empty space at its corners.
 
 ## test99
-On the Ally: four players boarded the Exodus vehicle by themselves, look speed works, windows can be placed by hand. A car stands still behind the open menu; driving on afterwards is not proven yet.
+On the Ally: four players boarded the Exodus vehicle by themselves, look speed works, windows can be placed by hand. A car stands still behind the open menu; driving on afterwards was proven on test102.
 - **Boarding together:** aim at a vehicle that has teammates in it, up to about 4 m away, and press X: you get any free passenger seat. Until now the game only offered the seat of the door in front of you, so often one player got in and the others had to wait for the mod. The ENTER VEHICLE prompt stays while a seat is free. Locked seats and the driver's seat are left alone.
 - A vehicle no longer drives on while its driver has the pause menu open: it brakes.
 - Look speed in the pause menu changes the game's value directly.
@@ -72,7 +96,7 @@ Tested on the Ally: a crashed player comes back with the same weapons and ammo; 
 - **Setup menu:** a pad that got another number takes the place of the player whose pad is missing (it became an extra player before). With keyboard & mouse on player 1, the first pad goes to player 2. START warns once when a player's controller is off.
 
 ## test88
-Tested on the Ally: crash recovery (2 and 4 players, back after about 30 s), closing a window keeps it closed, BACK + START joins again in about 15 s, hung server restarted with both windows, frozen window closed and reopened, a window closed while loading, solo water death with respawn after 15 s. Also tested: gauss rifle pickup (aim at it), both Onslaught tanks through the bend one after the other. Not tested: quitting through the game menu, the RT prompt, Exodus boarding with 4 players, the 3 s protection.
+Tested on the Ally: crash recovery (2 and 4 players, back after about 30 s), closing a window keeps it closed, BACK + START joins again in about 15 s, hung server restarted with both windows, frozen window closed and reopened, a window closed while loading, solo water death with respawn after 15 s. Also tested later (test92): airstrike painting. Also tested: gauss rifle pickup (aim at it), both Onslaught tanks through the bend one after the other. Not tested: quitting through the game menu, the RT prompt, Exodus boarding with 4 players, the 3 s protection.
 - **Crashed, killed and frozen windows come back by themselves.** On test87 a killed window counted as "left on purpose". The game now notes when a player really chose to leave; every other ending brings the window back after about 30 seconds (the server keeps the old place that long), up to 3 times. A window that stays frozen is closed and reopened after 5 minutes, or after 30 seconds if that player holds BACK + START. Launcher logic checked with stand-in programs; not tested in the game.
 - **A server that hangs** (runs, but lets nobody in) is restarted at the current chapter. Checked with stand-in programs only.
 - **Dead players come back by themselves after 15 seconds** if they do not press RT / fire, also when playing alone (a solo player stayed dead after drowning). The prompt counts down. Not tested.
