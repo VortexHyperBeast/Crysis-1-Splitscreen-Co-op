@@ -161,8 +161,11 @@ XInputSetStateFn g_setState = nullptr;
 XInputGetCapabilitiesFn g_getCapabilities = nullptr;
 
 // The pause menu has the pad: the game sees it at rest, so whatever was held is let go. Buttons
-// still down when the menu closes (A on RESUME) reach the game only after they were released.
-bool g_padPaused = false, g_padWaitsForRelease = false;
+// still down when the menu closes (A on RESUME) reach the game only after they were released, each
+// on its own: the trigger pressed while A is still down drives on at once.
+bool g_padPaused = false;
+WORD g_padWaits = 0;                       // buttons still down since the menu closed
+bool g_leftWaits = false, g_rightWaits = false;   // the same for the triggers
 DWORD g_backSeen = 0;   // BACK was last down on the player's own pad
 
 DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
@@ -188,12 +191,26 @@ DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
         if (read.buttons & 0x0020) { const DWORD tick = GetTickCount(); g_backSeen = tick ? tick : 1; }
         s_present = true;
         s_lostAt = 0;
-        if (g_padWaitsForRelease && !read.buttons && read.lt < 30 && read.rt < 30) g_padWaitsForRelease = false;
-        if (g_padPaused || g_padWaitsForRelease)
+        if (g_padPaused)
         {
+            g_padWaits = read.buttons;
+            g_leftWaits = read.lt >= 30;
+            g_rightWaits = read.rt >= 30;
             PadState rest = {};
             rest.packet = GetTickCount();
             *static_cast<PadState*>(state) = rest;
+            return result;
+        }
+        g_padWaits &= read.buttons;
+        g_leftWaits = g_leftWaits && read.lt >= 30;
+        g_rightWaits = g_rightWaits && read.rt >= 30;
+        if (g_padWaits || g_leftWaits || g_rightWaits)
+        {
+            PadState& handed = *static_cast<PadState*>(state);
+            handed.packet = GetTickCount();
+            handed.buttons &= ~g_padWaits;
+            if (g_leftWaits) handed.lt = 0;
+            if (g_rightWaits) handed.rt = 0;
         }
         return result;
     }
@@ -702,7 +719,6 @@ void SplitScreen::KeepSettings()
 }
 void SplitScreen::SetPadPaused(bool paused)
 {
-    if (g_padPaused && !paused) g_padWaitsForRelease = true;
     g_padPaused = paused;
 }
 bool SplitScreen::ReadPad(unsigned short& buttons, float& lx, float& ly)

@@ -769,6 +769,8 @@ void CSplitMenu::OpenPause()
     m_pausePad = SPad();
     // What is held now (BACK) is not a press in the menu.
     m_pausePad.connected = SplitScreen::ReadPad(m_pausePad.buttons, m_pausePad.lx, m_pausePad.ly);
+    m_pausePad.heldDirection = m_pausePad.buttons & (Pad_Up | Pad_Down | Pad_Left | Pad_Right);
+    m_pausePad.repeatAt = Now() + 0.4f;
     m_pauseStickHeld = true;
     m_pauseStick = 0;
     m_pauseStickRest = -1;
@@ -802,12 +804,18 @@ void CSplitMenu::HoldVehicle(bool hold)
     auto* local = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetClientActor());
     IVehicle* vehicle = local ? local->GetLinkedVehicle() : nullptr;
     IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(local->GetEntityId()) : nullptr;
+    // A driver who left the seat needs no release: the engine stops with them, and starting it for
+    // the next driver clears the throttle, steering and brake.
     if (!seat || !seat->IsDriver()) { m_heldVehicle = 0; return; }
     const EntityId id = local->GetEntityId();
     const bool air = vehicle->GetMovement() && vehicle->GetMovement()->GetMovementType() == IVehicleMovement::eVMT_Air;
     if (!hold)
     {
-        if (m_heldVehicle == vehicle->GetEntityId() && !air) vehicle->OnAction(eVAI_Brake, eAAM_OnRelease, 0, id);
+        if (m_heldVehicle == vehicle->GetEntityId() && !air)
+        {
+            vehicle->OnAction(eVAI_Brake, eAAM_OnRelease, 0, id);
+            CryLogAlways("[SplitScreen] Pause menu: %s released", vehicle->GetEntity()->GetName());
+        }
         m_heldVehicle = 0;
         return;
     }
@@ -868,7 +876,7 @@ void CSplitMenu::UpdatePause()
     if (pad.connected && fabsf(x) < 0.3f && fabsf(y) < 0.3f)
     {
         if (m_pauseStickRest < 0) m_pauseStickRest = now;
-        if (now - m_pauseStickRest > (m_pauseStickHeld ? 0.25f : 0.05f)) { m_pauseStickHeld = false; m_pauseStick = 0; }
+        if (now - m_pauseStickRest > (m_pauseStickHeld ? 0.5f : 0.05f)) { m_pauseStickHeld = false; m_pauseStick = 0; }
     }
     else m_pauseStickRest = -1;
     if (!m_pauseStickHeld && !m_pauseStick && (fabsf(x) > 0.6f || fabsf(y) > 0.6f))
@@ -899,6 +907,7 @@ void CSplitMenu::UpdatePause()
     else if (accept && m_pauseRow == Pause_Leave) m_leaveAsked = true;
     else if (side || accept) ChangePause(side ? side : 1, !side);
     if (!SplitTest::Enabled()) return;
+    if (pad.nav) CryLogAlways("[SplitTest] PAUSE move=%d buttons=%d stick=%.2f,%.2f", int(pad.nav), int(pad.buttons), x, y);
     static string s_logged;
     string state;
     state.Format("open=%d row=%d leaveAsked=%d", m_paused ? 1 : 0, m_pauseRow, m_leaveAsked ? 1 : 0);

@@ -1762,13 +1762,15 @@ IVehicle* CCoopRules::BoardableVehicle(CActor& actor) const
     {
         IEntity* entity = vehicle->GetEntity();
         if (entity->IsHidden() || vehicle->IsDestroyed() || (target && target != entity->GetId())) continue;
+        // In the vehicle's own axes: the world box of one that stands askew has empty corners.
         AABB bounds;
-        entity->GetWorldBounds(bounds);
-        if (bounds.GetDistanceSqr(actor.GetEntity()->GetWorldPos()) > 4.0f * 4.0f) continue;
-        bounds.min -= Vec3(0.3f, 0.3f, 0.3f);
-        bounds.max += Vec3(0.3f, 0.3f, 0.3f);
+        entity->GetLocalBounds(bounds);
+        const Matrix34 toLocal = entity->GetWorldTM().GetInverted();
+        if (bounds.GetDistanceSqr(toLocal * actor.GetEntity()->GetWorldPos()) > 4.0f * 4.0f) continue;
+        bounds.min -= Vec3(0.2f, 0.2f, 0.2f);
+        bounds.max += Vec3(0.2f, 0.2f, 0.2f);
         bool aimed = false;
-        for (float reach = 0; !aimed && reach < 4; reach += 0.1f) aimed = bounds.IsContainPoint(camera.GetPosition() + camera.GetViewdir() * reach);
+        for (float reach = 0; !aimed && reach < 4; reach += 0.1f) aimed = bounds.IsContainPoint(toLocal * (camera.GetPosition() + camera.GetViewdir() * reach));
         if (!aimed || !TakesTeammates(*vehicle)) continue;
         bool locked = false, free = false;
         if (IScriptTable* script = entity->GetScriptTable()) script->GetValue("CoopLocked", locked);
@@ -1787,8 +1789,8 @@ bool CCoopRules::BoardVehicle(CActor& actor, IVehicle& vehicle)
     if (actor.GetHealth() <= 0 || actor.GetSpectatorMode() || actor.GetLinkedVehicle() || CCoopRevive::Downed(actor.GetEntityId()) ||
         vehicle.IsDestroyed() || vehicle.GetEntity()->IsHidden() || SceneHolding()) return false;
     AABB bounds;
-    vehicle.GetEntity()->GetWorldBounds(bounds);
-    if (bounds.GetDistanceSqr(actor.GetEntity()->GetWorldPos()) > 4.0f * 4.0f) return false;
+    vehicle.GetEntity()->GetLocalBounds(bounds);
+    if (bounds.GetDistanceSqr(vehicle.GetEntity()->GetWorldTM().GetInverted() * actor.GetEntity()->GetWorldPos()) > 4.5f * 4.5f) return false;
     return TakesTeammates(vehicle) && TransferPlayerSeat(actor.GetEntityId(), &vehicle, InvalidVehicleSeatId);
 }
 

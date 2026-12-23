@@ -2,8 +2,14 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test99
+## Next build
 Not tested yet.
+- A trigger pressed just before the pause menu closes works at once, instead of only after everything was let go.
+- Pause menu: the D-pad or stick held while it opens no longer moves the selection; a held stick must rest for half a second first.
+- Boarding a teammate's vehicle needs the view on the vehicle itself, not on the empty space at its corners.
+
+## test99
+On the Ally: four players boarded the Exodus vehicle by themselves, look speed works, windows can be placed by hand. A car stands still behind the open menu; driving on afterwards is not proven yet.
 - **Boarding together:** aim at a vehicle that has teammates in it, up to about 4 m away, and press X: you get any free passenger seat. Until now the game only offered the seat of the door in front of you, so often one player got in and the others had to wait for the mod. The ENTER VEHICLE prompt stays while a seat is free. Locked seats and the driver's seat are left alone.
 - A vehicle no longer drives on while its driver has the pause menu open: it brakes.
 - Look speed in the pause menu changes the game's value directly.
