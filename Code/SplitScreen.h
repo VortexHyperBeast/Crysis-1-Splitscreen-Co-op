@@ -42,6 +42,7 @@ bool PadRightTrigger();
 bool PadLost();
 // The connection to the co-op server ended (EDisconnectionCause).
 void OnDisconnected(int cause);
+void OnClosing();
 bool KbmFire();
 bool KbmSkip();
 // A cutscene takes the player's control: one window per monitor shows it full size.

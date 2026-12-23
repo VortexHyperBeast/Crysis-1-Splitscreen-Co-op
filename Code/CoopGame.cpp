@@ -376,6 +376,7 @@ void CCoopGame::OnActionEvent(const SActionEvent& event)
 void CCoopGame::Shutdown()
 {
     CryLogAlways("[CrysisCoop] Shutdown begin");
+    SplitScreen::OnClosing();
     CCoopMaster::Shutdown();
     CCoopNat::Shutdown();
     CoopSpawnTemplates::Shutdown();

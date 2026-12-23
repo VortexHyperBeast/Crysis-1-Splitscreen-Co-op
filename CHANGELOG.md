@@ -2,7 +2,9 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test88 (not built yet)
+## test88
+- **Crashed, killed and frozen windows come back by themselves.** On test87 a killed window counted as "left on purpose". The game now notes when a player really chose to leave; every other ending brings the window back after about 30 seconds (the server keeps the old place that long), up to 3 times. A window that stays frozen is closed and reopened after 5 minutes, or after 30 seconds if that player holds BACK + START. Launcher logic checked with stand-in programs; not tested in the game.
+- **A server that hangs** (runs, but lets nobody in) is restarted at the current chapter. Checked with stand-in programs only.
 - **Dead players come back by themselves after 15 seconds** if they do not press RT / fire, also when playing alone (a solo player stayed dead after drowning). The prompt counts down. Not tested.
 - **Removed: the forced vehicle exit from test87.** Player 4 being stuck in the Onslaught tank was a fault in the test script (it sent player 4 no input), not in the mod. The use button now only leaves a trace in the log.
 

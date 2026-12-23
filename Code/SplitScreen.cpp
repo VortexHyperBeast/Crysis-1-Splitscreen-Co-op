@@ -278,6 +278,7 @@ LRESULT CALLBACK SplitWindowProc(HWND window, UINT message, WPARAM wparam, LPARA
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
     case WM_CLOSE:
+        SplitScreen::OnClosing();
         // Say goodbye: without it the server keeps this player for its 30 s timeout.
         if (gEnv->pConsole && g_pGame && g_pGame->GetIGameFramework()->GetClientChannel())
         {
@@ -499,6 +500,24 @@ void UpdateServerCommands()
 namespace
 {
 int g_disconnectCause = -1;
+bool g_exitNoted = false;
+
+// One line in the player's own folder that tells the launcher how this window ended. A crash,
+// a hang or a killed process leaves none, which is how the launcher knows them.
+void NoteExit(const char* file, int cause, bool connected)
+{
+    if (g_exitNoted || !g_player) return;
+    g_exitNoted = true;
+    char documents[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return;
+    string path;
+    path.Format("%s\\My Games\\Crysis SplitScreen\\Player%d\\%s", documents, g_player, file);
+    if (FILE* out = fopen(path.c_str(), "w"))
+    {
+        fprintf(out, "cause %d connected %d\n", cause, connected ? 1 : 0);
+        fclose(out);
+    }
+}
 
 // A split window that lost its game (server gone, connection dropped, "leave game") would sit in
 // its part of the screen showing the main menu, which has nothing to offer there. It closes
@@ -516,16 +535,7 @@ void UpdateLeave()
     if (now - s_since < (s_connected ? 6.0f : 90.0f)) return;
     s_leaving = true;
     const bool chosen = g_disconnectCause == eDC_UserRequested || g_disconnectCause == eDC_Kicked;
-    if (!chosen)
-    {
-        char documents[MAX_PATH] = {};
-        if (SUCCEEDED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents)))
-        {
-            string path;
-            path.Format("%s\\My Games\\Crysis SplitScreen\\Player%d\\rejoin.txt", documents, g_player);
-            if (FILE* file = fopen(path.c_str(), "w")) { fprintf(file, "cause %d\n", g_disconnectCause); fclose(file); }
-        }
-    }
+    NoteExit(chosen ? "left.txt" : "rejoin.txt", g_disconnectCause, s_connected);
     CryLogAlways("[SplitScreen] No game any more (cause %d, was connected %d): closing%s", g_disconnectCause, s_connected ? 1 : 0, chosen ? "" : ", asking to rejoin");
     gEnv->pConsole->ExecuteString("quit");
 }
@@ -534,6 +544,12 @@ void UpdateLeave()
 void SplitScreen::OnDisconnected(int cause)
 {
     if (g_player) g_disconnectCause = cause;
+}
+
+// The window is closing in an orderly way (closed, or quit from the menu): the player chose it.
+void SplitScreen::OnClosing()
+{
+    NoteExit("left.txt", g_disconnectCause, true);
 }
 
 void SplitScreen::Update()

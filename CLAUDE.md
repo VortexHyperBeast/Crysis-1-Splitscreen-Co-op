@@ -45,10 +45,11 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2026-12-23)
-- test87 (code review round, list in CHANGELOG.md) is built but not tested in the game yet. New pieces:
+- test87 (code review round) mostly tested on the Ally; test88 fixes its findings, not tested yet (CHANGELOG.md). New pieces:
   `UpdateLeave` in SplitScreen.cpp (window without a game quits, writes PlayerN\rejoin.txt unless the player chose to leave),
   launcher loop (rejoin, BACK+START drop-in, server restart), `UpdateAutoRespawn` in CoopRules.cpp (test88),
   `cmake/snippets/SplitAirstrikeAssist.inc`, lobby timeout in CoopLobby.cpp, revive grace.
+- test88: launcher decides by files in PlayerN: left.txt (chosen, written by WM_CLOSE/Shutdown), rejoin.txt (lost server, "connected 0/1"), neither + exit code not 0 = crash/kill, back after 30 s (server timeout). Simulate: crash = `Stop-Process -Force`, freeze = suspend the process, lost server = suspend CrysisHeadlessServer.
 - Launcher checks without the game: run it through pwsh (parser, Get-Regions, main loop with stand-in processes).
 - Player 4 "stuck" reports (test80/81/86/87 tank and ride exits) came or may have come from the Ally's test script, which ignored pad 4. Check that every pad gives input before calling it a mod bug.
 - Log lines to look for: "VEHICLE use pressed", "Pad N: X pressed", "AIRSTRIKE aim", "AIRSTRIKE client target", "No game any more", "Pad N lost", "LOBBY missing players".

@@ -271,7 +271,7 @@ try {
             $otherCenter = New-Object System.Drawing.Point(([int]$o[0] + [int]($o[2] / 2)), ([int]$o[1] + [int]($o[3] / 2)))
             if ([System.Windows.Forms.Screen]::FromPoint($otherCenter).Bounds -eq $cinemaBounds) { $lead = $false }
         }
-        Remove-Item -LiteralPath (Join-Path $profile 'rejoin.txt') -ErrorAction SilentlyContinue
+        foreach ($note in 'rejoin.txt', 'left.txt') { Remove-Item -LiteralPath (Join-Path $profile $note) -ErrorAction SilentlyContinue }
         if ($lead -and ($cinemaBounds.Width -ne $r[2] -or $cinemaBounds.Height -ne $r[3])) {
             $launchArgs += @('-split_cinema', ('{0},{1},{2},{3}' -f $cinemaBounds.X, $cinemaBounds.Y, $cinemaBounds.Width, $cinemaBounds.Height))
         }
@@ -286,13 +286,26 @@ try {
         Say ("Player {0}: pad {1}{2}, region {3}" -f $player, $pad, $(if ($player -eq $KeyboardPlayer) { ' + keyboard/mouse' } else { '' }), ($r -join ','))
         $process = Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $launchArgs -WorkingDirectory $gameRoot -PassThru
         $null = $process.Handle   # keeps the exit code readable after it closes
+        $born[$player] = [DateTime]::UtcNow
+        $gone.Remove($player); $frozen.Remove($player)
         return $process
+    }
+
+    # A window that stopped answering Windows. Loading a level can look the same for a while.
+    function Test-Frozen($Process) {
+        if (-not $script:hungApi) { $script:hungApi = Add-Type -Name HungApi -Namespace Split -PassThru -MemberDefinition '[DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr window);' }
+        try {
+            if ($Process.MainWindowHandle -eq [IntPtr]::Zero) { $Process.Refresh(); return $false }
+            return $script:hungApi::IsHungAppWindow($Process.MainWindowHandle)
+        } catch { return $false }
     }
 
     function Test-CampaignComplete {
         return (Test-Path -LiteralPath $serverLog) -and (Select-String -LiteralPath $serverLog -Pattern 'COOP campaign complete' -Quiet)
     }
 
+    # When each player's window started, was seen closed, and stopped answering.
+    $born = @{}; $gone = @{}; $frozen = @{}
     Start-CoopServer
     Say 'Server ready, starting the players...' 'Cyan'
     # The keyboard player starts last so their window ends up in front.
@@ -323,20 +336,53 @@ try {
             # The lobby waits for the players who are still in, not for one who left.
             $Players = $playing.Count
             Start-CoopServer
-            foreach ($player in $playing) { $clients[$player] = Start-Player $player; Start-Sleep -Seconds 3 }
+            foreach ($player in $playing) { $returns[$player] = 0; $clients[$player] = Start-Player $player; Start-Sleep -Seconds 3 }
             continue
         }
         foreach ($player in $order) {
             if ($clients.ContainsKey($player)) {
                 $process = $clients[$player]
-                if (-not $process.HasExited) { continue }
-                # Lost its connection or crashed (an NTSTATUS code): back into the running game. Closed on purpose: out.
-                $rejoin = Join-Path (Join-Path $dataRoot "Player$player") 'rejoin.txt'
-                $dropped = (Test-Path -LiteralPath $rejoin) -or ($process.ExitCode -lt -1000000)
-                if ($dropped -and $returns[$player] -lt 3 -and -not $server.HasExited -and -not (Test-CampaignComplete)) {
-                    ++$returns[$player]
-                    Say "Player $player dropped out (code $($process.ExitCode)). Bringing them back..." 'Yellow'
-                    $clients[$player] = Start-Player $player
+                $now = [DateTime]::UtcNow
+                if (-not $process.HasExited) {
+                    # Frozen: closed after 5 minutes, or after 30 seconds if the player holds BACK + START.
+                    if (-not (Test-Frozen $process)) { $frozen.Remove($player); continue }
+                    if (-not $frozen.ContainsKey($player)) { $frozen[$player] = $now; $held[$player] = 0 }
+                    $pad = if ($player -le $padList.Count) { $padList[$player - 1] } else { -1 }
+                    if (Test-JoinButtons $pad) { ++$held[$player] } else { $held[$player] = 0 }
+                    $stuck = ($now - $frozen[$player]).TotalSeconds
+                    if ($stuck -ge 300 -or ($stuck -ge 30 -and $held[$player] -ge 4)) {
+                        Say "Player $player's window has not answered for $([int]$stuck) seconds: closing it." 'Yellow'
+                        $held[$player] = 0
+                        try { $process.Kill(); $process.WaitForExit() } catch { }
+                    }
+                    continue
+                }
+                # The game leaves left.txt when it was closed on purpose and rejoin.txt when it lost the
+                # server. A crash, a hang or a killed process leaves neither.
+                $profile = Join-Path $dataRoot "Player$player"
+                $lost = Test-Path -LiteralPath (Join-Path $profile 'rejoin.txt')
+                $dropped = $lost -or ($process.ExitCode -ne 0 -and -not (Test-Path -LiteralPath (Join-Path $profile 'left.txt')))
+                if ($dropped -and -not (Test-CampaignComplete)) {
+                    if (-not $gone.ContainsKey($player)) {
+                        $gone[$player] = $now
+                        if (($now - $born[$player]).TotalMinutes -ge 10) { $returns[$player] = 0 }
+                        if ($returns[$player] -lt 3) { Say "Player $player dropped out (code $($process.ExitCode)). Bringing them back..." 'Yellow' }
+                        # Never got in, and nobody else has been in for a while either: the server does not answer.
+                        $playing = @($clients.Keys | Where-Object { -not $clients[$_].HasExited -and ($now - $born[$_]).TotalSeconds -gt 180 })
+                        if ($lost -and $playing.Count -eq 0 -and ([IO.File]::ReadAllText((Join-Path $profile 'rejoin.txt')) -match 'connected 0')) {
+                            Say 'The server does not answer.' 'Yellow'
+                            try { $server.Kill(); $server.WaitForExit() } catch { }
+                            break
+                        }
+                    }
+                    if ($returns[$player] -lt 3) {
+                        # The server keeps a crashed player's place for 30 seconds; a second copy would not fit in.
+                        $wait = if ($lost) { 5 } else { 30 }
+                        if (($now - $gone[$player]).TotalSeconds -ge $wait) { ++$returns[$player]; $clients[$player] = Start-Player $player }
+                        continue
+                    }
+                    $clients.Remove($player)
+                    Say "Player $player dropped out too often. Hold BACK + START on their pad for 2 seconds to try again." 'Yellow'
                 } else {
                     $clients.Remove($player)
                     Say "Player $player left. Hold BACK + START on their pad for 2 seconds to join again." 'Yellow'
