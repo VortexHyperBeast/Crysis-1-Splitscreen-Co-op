@@ -876,11 +876,32 @@ void LogSpeed(IActor* actor)
     const bool moves = body && body->GetStatus(&motion);
     const Vec3 at = entity->GetWorldPos();
     CryLogAlways("[SplitTest] speed %s vehicle=%s seat=%d driver=%d pos=%.1f,%.1f,%.1f slope=%.0f speed=%.1f engine=%d throttle=%.2f steer=%.2f brake=%d "
-        "pedal=%.2f handbrake=%d awake=%d contacts=%d",
+        "pedal=%.2f handbrake=%d awake=%d contacts=%d enginedamage=%.2f submerged=%.2f",
         actor->GetEntity()->GetName(), entity->GetName(), seat ? int(seat->GetSeatId()) : 0, seat && seat->IsDriver() ? 1 : 0, at.x, at.y, at.z,
         RAD2DEG(asin_tpl(clamp_tpl(entity->GetWorldTM().GetColumn1().z, -1.0f, 1.0f))), moves ? motion.v.GetLength() : -1.0f,
         movement && movement->IsPowered() ? 1 : 0, input->power, input->rotateYaw, input->brake ? 1 : 0,
-        wheels ? state.pedal : 0.0f, wheels ? state.bHandBrake : -1, body ? body->GetStatus(&awake) : -1, movement ? movement->GetWheelContacts() : -1);
+        wheels ? state.pedal : 0.0f, wheels ? state.bHandBrake : -1, body ? body->GetStatus(&awake) : -1, movement ? movement->GetWheelContacts() : -1,
+        movement ? movement->GetDamageRatio() : 0.0f, moves ? motion.submergedFraction : 0.0f);
+}
+
+// The mission's edge: ForbiddenArea.lua hurts whoever is inside, or outside when it is reversed.
+bool Forbidden(const Vec3& at)
+{
+    IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
+    while (IEntity* entity = entities->Next())
+    {
+        if (stricmp(entity->GetClass()->GetName(), "ForbiddenArea")) continue;
+        IEntityAreaProxy* area = AreaOf(entity);
+        SmartScriptTable properties;
+        int enabled = 1, reversed = 0;
+        if (entity->GetScriptTable() && entity->GetScriptTable()->GetValue("Properties", properties))
+        {
+            properties->GetValue("bEnabled", enabled);
+            properties->GetValue("bReversed", reversed);
+        }
+        if (area && enabled && area->IsPointWithin(at, true) != (reversed != 0)) return true;
+    }
+    return false;
 }
 
 // A strip of dry terrain, 100 m long and 12 m wide, that rises less than 4 in 100 and has nothing standing on it.
@@ -913,6 +934,9 @@ bool FlatStrip(const Vec3& start, const Vec3& along)
                     rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1) ||
                 gEnv->pPhysicalWorld->RayWorldIntersection(from, Vec3(0, 0, 15), ent_static, rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1)) return false;
         }
+    // The way there may run on for a while, too.
+    for (float distance = 0; distance <= 120; distance += 20)
+        if (Forbidden(start + along * distance)) return false;
     return true;
 }
 

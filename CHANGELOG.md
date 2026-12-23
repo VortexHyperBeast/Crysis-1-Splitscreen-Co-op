@@ -3,7 +3,7 @@
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
 ## test102
-Not tested yet.
+On the Ally: a car drives on normally after its driver closed the pause menu (flat ground, 42 m). The rest is still being tested.
 - Closing the pause menu clears everything the vehicle was told while it stood still, so the driver goes on at once.
 - A trigger pressed just before the pause menu closes works at once, instead of only after everything was let go.
 - Pause menu: the D-pad or stick held while it opens no longer moves the selection; a held stick must rest for half a second first.
