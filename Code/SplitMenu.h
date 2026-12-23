@@ -85,6 +85,7 @@ private:
     int m_padOf[MaxPlayers] = {-1, -1, -1, -1};
     int m_keyboardPlayer = 1;   // 0 = nobody
     int m_chapter = 0;
+    float m_padWarnUntil = -1;   // START was pressed with a player's pad off
     int m_reached = -1;   // chapter the last session reached (progress.cfg), or -1
     void LoadProgress();
     int m_difficulty = 2;       // 1-4

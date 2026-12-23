@@ -2657,6 +2657,7 @@ public:
                     if (aboard.count(player->GetEntityId())) continue;
                     IVehicleSeat* seat = FreeSeat(vehicle, nullptr);
                     if (!seat) break;
+                    CCoopRevive::GetUp(player->GetEntityId());
                     const bool moved = rules->TransferPlayerSeat(player->GetEntityId(), vehicle, seat->GetSeatId());
                     if (moved) m_forced.insert(player->GetEntityId());
                     CryLogAlways("[CrysisCoop] FLOW team force seat vehicle=%s player=%u seat=%d transfer=%d", vehicle->GetEntity()->GetName(),
@@ -2822,6 +2823,7 @@ private:
         int seated = 0;
         for (CActor* player : team)
         {
+            CCoopRevive::GetUp(player->GetEntityId());
             const EntityId pid = player->GetEntityId();
             if (player->GetLinkedVehicle() == vehicle || (rules && rules->IsPlayerTransferringToVehicle(pid, vehId)))
             { ++seated; continue; }

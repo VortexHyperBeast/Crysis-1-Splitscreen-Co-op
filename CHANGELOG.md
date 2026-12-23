@@ -2,7 +2,18 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test89
+New and not tested in the game yet (launcher logic checked with stand-in programs).
+- **Joining again in a running level** (after a crash or after leaving) gives back the weapons and ammo the player had, not the level's opening pack.
+- **Respawning while the others drive:** the player comes back behind their vehicle when the team has left the save point more than 50 m behind. Not for aircraft and boats.
+- **Down when a cutscene starts or the team is seated in a vehicle:** the player gets up instead of lying on the ground through it.
+- **Dead in a vehicle seat:** if the respawn keeps being refused, the player is freed from the seat.
+- **From the menu to the game:** a dark screen says what is happening instead of the bare desktop. If the start fails, a message gives the reason and the main menu comes back. When the last player chooses "leave game", the main menu comes back too.
+- **After the campaign** the menu offers Contact again instead of Reckoning.
+- **Setup menu:** a pad that got another number takes the place of the player whose pad is missing (it became an extra player before). With keyboard & mouse on player 1, the first pad goes to player 2. START warns once when a player's controller is off.
+
 ## test88
+Tested on the Ally: crash recovery (2 and 4 players, back after about 30 s), closing a window keeps it closed, BACK + START joins again in about 15 s, hung server restarted with both windows, frozen window closed and reopened, a window closed while loading, solo water death with respawn after 15 s. Also tested: gauss rifle pickup (aim at it), both Onslaught tanks through the bend one after the other. Not tested: quitting through the game menu, the RT prompt, Exodus boarding with 4 players, the 3 s protection.
 - **Crashed, killed and frozen windows come back by themselves.** On test87 a killed window counted as "left on purpose". The game now notes when a player really chose to leave; every other ending brings the window back after about 30 seconds (the server keeps the old place that long), up to 3 times. A window that stays frozen is closed and reopened after 5 minutes, or after 30 seconds if that player holds BACK + START. Launcher logic checked with stand-in programs; not tested in the game.
 - **A server that hangs** (runs, but lets nobody in) is restarted at the current chapter. Checked with stand-in programs only.
 - **Dead players come back by themselves after 15 seconds** if they do not press RT / fire, also when playing alone (a solo player stayed dead after drowning). The prompt counts down. Not tested.

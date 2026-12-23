@@ -3321,12 +3321,19 @@ EntityId CCoopRules::GetSpawnLocation(EntityId playerId, bool ignoreTeam, bool i
         // still standing rather than alone among the enemies left at the save (Contact).
         if (SplitScreen::AutoStartPlayers() > 0 && m_wipeTimer < 0)
         {
+            IVehicle* ride = nullptr;
+            bool beside = false;
             IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
             while (IActor* other = actors->Next())
             {
                 if (!other->IsPlayer() || other->GetEntityId() == playerId || other->GetHealth() <= 0 ||
-                    static_cast<CActor*>(other)->GetSpectatorMode() || other->GetLinkedVehicle() ||
-                    CCoopRevive::Downed(other->GetEntityId())) continue;
+                    static_cast<CActor*>(other)->GetSpectatorMode() || CCoopRevive::Downed(other->GetEntityId())) continue;
+                if (IVehicle* vehicle = other->GetLinkedVehicle())
+                {
+                    if (!ride) ride = vehicle;
+                    continue;
+                }
+                beside = true;
                 const Vec3 mate = other->GetEntity()->GetWorldPos();
                 if (mate.GetSquaredDistance(home) < 50.0f * 50.0f) break;
                 const Quat facing = Quat::CreateRotationZ(Ang3(other->GetEntity()->GetWorldRotation()).z);
@@ -3334,6 +3341,22 @@ EntityId CCoopRules::GetSpawnLocation(EntityId playerId, bool ignoreTeam, bool i
                 spawn->SetRotation(facing);
                 CryLogAlways("[SplitScreen] respawn beside %s", other->GetEntity()->GetName());
                 break;
+            }
+            // Everyone else rides: come back behind their vehicle if it is on the ground (not in the
+            // air or on water), instead of at a save the convoy left far behind.
+            if (!beside && ride)
+            {
+                const Vec3 at = ride->GetEntity()->GetWorldPos();
+                const Quat facing = Quat::CreateRotationZ(Ang3(ride->GetEntity()->GetWorldRotation()).z);
+                ray_hit ground;
+                if (at.GetSquaredDistance(home) >= 50.0f * 50.0f &&
+                    gEnv->pPhysicalWorld->RayWorldIntersection(at + Vec3(0, 0, 1), Vec3(0, 0, -4), ent_static | ent_terrain,
+                        rwi_stop_at_pierceable | rwi_colltype_any, &ground, 1))
+                {
+                    home = ground.pt - facing.GetColumn1() * 8.0f + facing.GetColumn0() * (1.5f * float((index + 1) / 2) * (index % 2 ? 1.0f : -1.0f));
+                    spawn->SetRotation(facing);
+                    CryLogAlways("[SplitScreen] respawn behind vehicle %s", ride->GetEntity()->GetName());
+                }
             }
         }
         // Never force a spawn inside a player or solid geometry. With no safe
@@ -3900,6 +3923,30 @@ void CCoopRules::Equip(CActor* actor)
             if (it->second.name == actor->GetEntity()->GetName() && !GetActorByChannelId(it->first) && !matches++) carried = it;
         if (matches != 1) carried = s_carried.end();
     }
+    // Back in the running level on a new channel (a crash, or left and joined again): what this
+    // player carried a moment before leaving, not the level's opening pack.
+    const int self = int(actor->GetChannelId());
+    if (SplitScreen::AutoStartPlayers() > 0 && carried == s_carried.end() && !m_savedPlayers.count(self) && !m_aliveInventory.count(self))
+    {
+        int gone = 0;
+        auto left = m_aliveInventory.end();
+        bool named = false;
+        for (auto it = m_aliveInventory.begin(); it != m_aliveInventory.end(); ++it)
+        {
+            if (GetActorByChannelId(it->first) || m_pGameFramework->GetNetChannel(it->first)) continue;
+            ++gone;
+            if (it->second.name == actor->GetEntity()->GetName()) { left = it; named = true; }
+            else if (!named) left = it;
+        }
+        // The name may not have arrived yet; then only one missing player leaves no doubt.
+        if (gone && (named || gone == 1))
+        {
+            m_savedPlayers[self] = left->second;
+            CryLogAlways("[SplitScreen] rejoin: channel=%d gets the %u items of %s (channel %d)", self,
+                unsigned(left->second.items.size()), left->second.name.c_str(), left->first);
+            m_aliveInventory.erase(left);
+        }
+    }
     const char* select = nullptr;
     // InstantAction's EquipPlayer gave the multiplayer loadout: cloak, offhand, fists and a
     // SOCOM. The packs hold the first three as well, and as unique items they stay; the
@@ -4455,12 +4502,33 @@ void CCoopRules::UpdateAutoRespawn()
         if (!actor || actor->GetHealth() > 0 || !g_pGame->GetIGameFramework()->GetNetChannel(channel))
         {
             m_deadSince.erase(channel);
+            m_deadTries.erase(channel);
             continue;
         }
         const auto dead = m_deadSince.emplace(channel, now).first;
         // The first try after 15 s, then every second; a scene is watched to its end first.
         if (now - dead->second < 15.0f || m_sceneHoldCount > 0) continue;
         dead->second = now - 14.0f;
+        // Refused a few times: what the team wipe does for its own dead. Someone who died in a
+        // seat is still linked to the vehicle; health set to zero by a script skipped the death rules.
+        const int tries = ++m_deadTries[channel];
+        if (tries == 4 && actor->GetLinkedVehicle())
+        {
+            IVehicle* vehicle = actor->GetLinkedVehicle();
+            CryLogAlways("[CrysisCoop] COOP auto respawn: channel=%d freed from vehicle %s", channel, vehicle->GetEntity()->GetName());
+            if (IVehicleSeat* seat = vehicle->GetSeatForPassenger(actor->GetEntityId())) seat->Exit(false, true);
+            if (actor->GetLinkedVehicle()) actor->LinkToVehicle(0);
+        }
+        if (tries == 8)
+        {
+            IScriptTable* rulesScript = GetEntity()->GetScriptTable();
+            IScriptTable* playerScript = actor->GetEntity()->GetScriptTable();
+            if (rulesScript && playerScript)
+            {
+                CryLogAlways("[CrysisCoop] COOP auto respawn: channel=%d runs the death rules once", channel);
+                Script::CallMethod(rulesScript, "KillPlayer", playerScript);
+            }
+        }
         CallScript(m_serverScript, "RequestRevive", ScriptHandle(actor->GetEntityId()));
         CryLogAlways("[CrysisCoop] COOP auto respawn channel=%d health=%d", channel, actor->GetHealth());
     }

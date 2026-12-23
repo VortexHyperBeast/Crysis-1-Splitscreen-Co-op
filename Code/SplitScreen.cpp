@@ -504,7 +504,7 @@ bool g_exitNoted = false;
 
 // One line in the player's own folder that tells the launcher how this window ended. A crash,
 // a hang or a killed process leaves none, which is how the launcher knows them.
-void NoteExit(const char* file, int cause, bool connected)
+void NoteExit(const char* file, int cause, bool connected, bool toMenu)
 {
     if (g_exitNoted || !g_player) return;
     g_exitNoted = true;
@@ -514,7 +514,7 @@ void NoteExit(const char* file, int cause, bool connected)
     path.Format("%s\\My Games\\Crysis SplitScreen\\Player%d\\%s", documents, g_player, file);
     if (FILE* out = fopen(path.c_str(), "w"))
     {
-        fprintf(out, "cause %d connected %d\n", cause, connected ? 1 : 0);
+        fprintf(out, "cause %d connected %d menu %d\n", cause, connected ? 1 : 0, toMenu ? 1 : 0);
         fclose(out);
     }
 }
@@ -532,10 +532,10 @@ void UpdateLeave()
     if (framework->GetClientChannel()) { s_connected = true; s_since = -1; g_disconnectCause = -1; return; }
     if (framework->IsInLevelLoad()) { s_since = -1; return; }
     if (s_since < 0) { s_since = now; return; }
-    if (now - s_since < (s_connected ? 6.0f : 90.0f)) return;
-    s_leaving = true;
     const bool chosen = g_disconnectCause == eDC_UserRequested || g_disconnectCause == eDC_Kicked;
-    NoteExit(chosen ? "left.txt" : "rejoin.txt", g_disconnectCause, s_connected);
+    if (now - s_since < (chosen ? 1.0f : s_connected ? 6.0f : 90.0f)) return;
+    s_leaving = true;
+    NoteExit(chosen ? "left.txt" : "rejoin.txt", g_disconnectCause, s_connected, chosen);
     CryLogAlways("[SplitScreen] No game any more (cause %d, was connected %d): closing%s", g_disconnectCause, s_connected ? 1 : 0, chosen ? "" : ", asking to rejoin");
     gEnv->pConsole->ExecuteString("quit");
 }
@@ -549,7 +549,7 @@ void SplitScreen::OnDisconnected(int cause)
 // The window is closing in an orderly way (closed, or quit from the menu): the player chose it.
 void SplitScreen::OnClosing()
 {
-    NoteExit("left.txt", g_disconnectCause, true);
+    NoteExit("left.txt", g_disconnectCause, true, false);
 }
 
 void SplitScreen::Update()

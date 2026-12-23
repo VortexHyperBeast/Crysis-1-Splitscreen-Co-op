@@ -39,7 +39,7 @@ $bin = Join-Path $gameRoot 'Bin64'
 $dataRoot = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Crysis SplitScreen'
 $log = Join-Path $dataRoot 'Launcher.log'
 New-Item -ItemType Directory -Path $dataRoot -Force | Out-Null
-function Say([string]$Text, [string]$Color = 'Gray') { Write-Host $Text -ForegroundColor $Color; try { Add-Content -LiteralPath $log -Value ("{0:HH:mm:ss} {1}" -f (Get-Date), $Text) -ErrorAction Stop } catch { } }
+function Say([string]$Text, [string]$Color = 'Gray') { Write-Host $Text -ForegroundColor $Color; if ($script:splash) { $script:splash.Text = $Text }; try { Add-Content -LiteralPath $log -Value ("{0:HH:mm:ss} {1}" -f (Get-Date), $Text) -ErrorAction Stop } catch { } }
 
 $chapters = @(
     @('Contact', 'CoopIntro', '-coop_island -coop_intro'), @('Recovery', 'CoopVillage', '-coop_village'),
@@ -151,6 +151,61 @@ function Reset-MenuFullscreen([string]$profile) {
     if ($fixed -ne $text) { [IO.File]::WriteAllText($cfg, $fixed) }
 }
 
+# The main menu, full screen, in player 1's profile; F2 or BACK + START opens SPLITSCREEN CO-OP.
+function Start-MenuWindow([string]$Extra) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $profile = Join-Path $dataRoot 'Player1'
+    New-Item -ItemType Directory -Path $profile -Force | Out-Null
+    Reset-MenuFullscreen $profile
+    $menuArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', 'Menu.log',
+        '+r_Fullscreen', '1', '+r_Width', "$($b.Width)", '+r_Height', "$($b.Height)", '+g_startFirstTime', '0')
+    if ($Extra) { $menuArgs += ($Extra -split ' ') }
+    Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $menuArgs -WorkingDirectory $gameRoot | Out-Null
+}
+
+# Started from the menu: a dark screen with what is going on, instead of the bare desktop, until the
+# players' windows are there. It has a thread of its own, so it keeps drawing while the script waits.
+$splash = $null
+function Show-Splash {
+    if (-not $WaitForPid -or $script:splash) { return }
+    try {
+        $state = [hashtable]::Synchronized(@{ Text = ''; Close = $false })
+        $space = [runspacefactory]::CreateRunspace()
+        $space.ApartmentState = 'STA'; $space.ThreadOptions = 'ReuseThread'
+        $space.Open()
+        $space.SessionStateProxy.SetVariable('state', $state)
+        $shell = [powershell]::Create()
+        $shell.Runspace = $space
+        [void]$shell.AddScript({
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $form = New-Object System.Windows.Forms.Form
+            $form.FormBorderStyle = 'None'; $form.StartPosition = 'Manual'; $form.ShowInTaskbar = $false
+            $form.Text = 'Split-screen co-op'
+            $form.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $form.BackColor = [System.Drawing.Color]::FromArgb(5, 8, 8)
+            $add = { param($size, $color, $top)
+                $label = New-Object System.Windows.Forms.Label
+                $label.AutoSize = $false; $label.TextAlign = 'MiddleCenter'; $label.ForeColor = $color
+                $label.Font = New-Object System.Drawing.Font('Segoe UI', $size, [System.Drawing.GraphicsUnit]::Pixel)
+                $label.SetBounds(0, [int]($form.Height * $top), $form.Width, [int]($size * 2))
+                $form.Controls.Add($label)
+                $label }
+            $title = & $add ([single]($form.Height / 22)) ([System.Drawing.Color]::FromArgb(158, 219, 122)) 0.42
+            $title.Text = 'SPLITSCREEN CO-OP'
+            $line = & $add ([single]($form.Height / 48)) ([System.Drawing.Color]::Gainsboro) 0.53
+            $timer = New-Object System.Windows.Forms.Timer
+            $timer.Interval = 200
+            $timer.Add_Tick({ if ($state.Close) { $form.Close() } elseif ($line.Text -ne $state.Text) { $line.Text = $state.Text } })
+            $timer.Start()
+            [System.Windows.Forms.Application]::Run($form)
+        })
+        [void]$shell.BeginInvoke()
+        $script:splash = $state
+    } catch { }
+}
+function Hide-Splash { if ($script:splash) { $script:splash.Close = $true; $script:splash = $null } }
+
 # A server left behind (the launcher window was closed or killed) keeps the port and the exe
 # busy with nothing on screen to close: end it, but only our own, and only without its launcher.
 function Stop-OrphanServer {
@@ -186,6 +241,8 @@ function Test-JoinButtons([int]$Pad) {
 }
 
 $server = $null
+$toMenu = $false
+Show-Splash
 if ($PSBoundParameters.Count -eq 0) { $Menu = $true }
 try {
     if ($WaitForPid) { try { Wait-Process -Id $WaitForPid -Timeout 60 -ErrorAction Stop } catch { } }
@@ -194,16 +251,7 @@ try {
         Set-HighDpiAware (Join-Path $bin 'CrysisSplitScreen.exe')
         Say 'Checking the co-op levels (the first start builds them from your game files and can take a few minutes)...'
         Invoke-LevelBuilder
-                # Player 1's profile runs the menu; F2 or BACK + START opens SPLITSCREEN CO-OP.
-        Add-Type -AssemblyName System.Windows.Forms
-        $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-        $profile = Join-Path $dataRoot 'Player1'
-        New-Item -ItemType Directory -Path $profile -Force | Out-Null
-        Reset-MenuFullscreen $profile
-        $menuArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', 'Menu.log',
-            '+r_Fullscreen', '1', '+r_Width', "$($b.Width)", '+r_Height', "$($b.Height)", '+g_startFirstTime', '0')
-        if ($ExtraArgs) { $menuArgs += ($ExtraArgs -split ' ') }
-        Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $menuArgs -WorkingDirectory $gameRoot | Out-Null
+        Start-MenuWindow $ExtraArgs
         Say 'Game started. In the main menu press F2 or BACK + START for SPLITSCREEN CO-OP.' 'Green'
         exit 0
     }
@@ -319,11 +367,17 @@ try {
     Say 'All players started. The chapter begins once everyone has loaded.' 'Green'
     Say 'Keep this window open: closing every game window stops the server.'
     $recoveries = 0
+    $windowsBy = [DateTime]::UtcNow.AddSeconds(45)
     while ($true) {
+        # Every player's window is there: the dark screen behind them can go.
+        if ($script:splash -and ([DateTime]::UtcNow -gt $windowsBy -or
+            -not @($clients.Values | Where-Object { -not $_.HasExited -and $_.MainWindowHandle -eq [IntPtr]::Zero }).Count)) { Hide-Splash }
         if ($server.HasExited) {
             # The server stopped under the players: start it again at the chapter they had reached.
             if ($recoveries -ge 2 -or $clients.Count -eq 0 -or (Test-CampaignComplete)) { Say 'The server closed.' 'Yellow'; break }
             ++$recoveries
+            Show-Splash
+            $windowsBy = [DateTime]::UtcNow.AddSeconds(300)
             Say "The server stopped (code $($server.ExitCode)). Starting it again..." 'Yellow'
             Copy-Item -LiteralPath $serverLog -Destination (Join-Path $serverRoot "CoopServer-stopped$recoveries.log") -Force -ErrorAction SilentlyContinue
             $playing = @($order | Where-Object { $clients.ContainsKey($_) })
@@ -385,6 +439,9 @@ try {
                     Say "Player $player dropped out too often. Hold BACK + START on their pad for 2 seconds to try again." 'Yellow'
                 } else {
                     $clients.Remove($player)
+                    # The last one took "leave game": back to the main menu. Closing the window or quitting ends it all.
+                    $note = Join-Path $profile 'left.txt'
+                    $toMenu = [bool]$WaitForPid -and $clients.Count -eq 0 -and (Test-Path -LiteralPath $note) -and ([IO.File]::ReadAllText($note) -match 'menu 1')
                     Say "Player $player left. Hold BACK + START on their pad for 2 seconds to join again." 'Yellow'
                 }
             } elseif ($clients.Count) {
@@ -403,21 +460,32 @@ try {
     }
 } catch {
     Say "ERROR: $($_.Exception.Message)" 'Red'
-    if (-not $env:SPLIT_NOPAUSE) { $null = Read-Host 'Press Enter to close' }
+    $message = $_.Exception.Message
+    Hide-Splash
+    if (-not $env:SPLIT_NOPAUSE) {
+        if ($WaitForPid) {
+            # Started from the menu, this console is minimized: show the reason, then go back to the menu.
+            try {
+                Add-Type -AssemblyName System.Windows.Forms
+                [void][System.Windows.Forms.MessageBox]::Show($message, 'Split-screen co-op could not start', 'OK', 'Error', 'Button1', 'DefaultDesktopOnly')
+            } catch { }
+            $toMenu = $true
+        } else { $null = Read-Host 'Press Enter to close' }
+    }
     exit 1
 } finally {
     # No window may stay behind without its server (it would block the next start).
     if ($clients) { foreach ($process in @($clients.Values)) { if ($process -and -not $process.HasExited) { try { $process.Kill() } catch { } } } }
     if ($server -and -not $server.HasExited) { $server.Kill(); $server.WaitForExit() }
+    Hide-Splash
     # The campaign is over and the credits have rolled: back to the main menu (SPLITSCREEN CO-OP screen).
     if ($serverLog -and (Test-Path -LiteralPath $serverLog) -and (Select-String -LiteralPath $serverLog -Pattern 'COOP campaign complete' -Quiet)) {
         Say 'Campaign complete. Back to the menu.' 'Green'
-        Add-Type -AssemblyName System.Windows.Forms
-        $profile = Join-Path $dataRoot 'Player1'
-        $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-        Reset-MenuFullscreen $profile
-        $menuArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', 'Menu.log',
-            '+r_Fullscreen', '1', '+r_Width', "$($b.Width)", '+r_Height', "$($b.Height)", '+g_startFirstTime', '0')
-        Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $menuArgs -WorkingDirectory $gameRoot | Out-Null
+        # The next campaign begins at the beginning, not at the last chapter.
+        try { [IO.File]::WriteAllText((Join-Path $dataRoot 'progress.cfg'), "chapter 0`nlevel CoopIntro`n") } catch { }
+        Start-MenuWindow
+    } elseif ($toMenu) {
+        Say 'Back to the menu.' 'Green'
+        Start-MenuWindow
     }
 }

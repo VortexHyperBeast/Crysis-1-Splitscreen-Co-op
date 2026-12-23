@@ -130,6 +130,13 @@ bool CCoopRevive::Downed(EntityId player)
     return storage && storage->GetEntityValue(player, DownedKey, seconds) && seconds > 0;
 }
 
+void CCoopRevive::GetUp(EntityId player)
+{
+    if (!s_server || !s_rules || !s_server->m_down.count(player)) return;
+    CryLogAlways("[CrysisCoop] REVIVE taken along player=%u", unsigned(player));
+    s_server->Finish(player, *s_rules, true, "");
+}
+
 int CCoopRevive::ScriptDownPlayer(IFunctionHandler* handler)
 {
     ScriptHandle target, shooter, weapon;
@@ -339,10 +346,10 @@ void CCoopRevive::UpdateServer(float frameTime, CCoopRules& rules)
         else
         {
             down.progress = 0;
-            // Nobody can reach them while a scene holds the team: the bleeding waits too.
-            if (!rules.SceneHolding()) down.bleed += frameTime;
+            down.bleed += frameTime;
         }
-        if (down.progress >= 1) finished.push_back({id, true});
+        // A scene takes the whole team along: nobody lies on the ground through it.
+        if (down.progress >= 1 || rules.SceneHolding()) finished.push_back({id, true});
         else if (down.bleed >= BleedTime || !teamStanding) finished.push_back({id, false});
         else Publish(id, max(1, int(ceilf(BleedTime - down.bleed))), int(down.progress * 10) * 10);
     }

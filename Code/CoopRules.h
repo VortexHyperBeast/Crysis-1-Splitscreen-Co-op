@@ -518,6 +518,7 @@ private:
     bool m_vehicleUseHeld = false;
     void UpdateAutoRespawn();
     std::map<int, float> m_deadSince;
+    std::map<int, int> m_deadTries;
     int m_sceneHoldCount = 0;
     bool m_sceneFrozen = false;
     float m_sceneWalkProbeAt = -1;

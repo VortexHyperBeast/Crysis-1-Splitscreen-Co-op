@@ -45,7 +45,10 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2026-12-23)
-- test87 (code review round) mostly tested on the Ally; test88 fixes its findings, not tested yet (CHANGELOG.md). New pieces:
+- test88 passed on the Ally (CHANGELOG.md). test89 = second review round, not tested yet: rejoin gets old inventory (`Equip`, log "[SplitScreen] rejoin:"),
+  respawn behind a teammate's vehicle (`GetSpawnLocation`, log "respawn behind vehicle"), `CCoopRevive::GetUp` (scene/seat gets downed players up),
+  launcher splash + error box + back to menu (only when started from the menu, `-WaitForPid`), pad re-assignment in `JoinPad`.
+- Pieces from test87/88:
   `UpdateLeave` in SplitScreen.cpp (window without a game quits, writes PlayerN\rejoin.txt unless the player chose to leave),
   launcher loop (rejoin, BACK+START drop-in, server restart), `UpdateAutoRespawn` in CoopRules.cpp (test88),
   `cmake/snippets/SplitAirstrikeAssist.inc`, lobby timeout in CoopLobby.cpp, revive grace.

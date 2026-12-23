@@ -242,7 +242,13 @@ void CSplitMenu::Activate(int row)
 void CSplitMenu::JoinPad(int pad)
 {
     for (int p = 0; p < MaxPlayers; ++p) if (m_padOf[p] == pad) return;
+    // A player with nothing to play with first, then one whose saved pad is not there (pads change
+    // numbers when they are plugged in again), then the keyboard player, then one more player.
     int slot = -1;
+    for (int p = 0; p < m_players && slot < 0; ++p)
+        if (m_padOf[p] < 0 && m_keyboardPlayer != p + 1) slot = p;
+    for (int p = 0; p < m_players && slot < 0; ++p)
+        if (m_padOf[p] >= 0 && !m_pads[m_padOf[p]].connected) slot = p;
     for (int p = 0; p < m_players && slot < 0; ++p)
         if (m_padOf[p] < 0) slot = p;
     if (slot < 0 && m_players < MaxPlayers) slot = m_players++;
@@ -268,6 +274,14 @@ void CSplitMenu::Start()
         {
             m_message.Format("PLAYER %d HAS NO CONTROLLER: PRESS A ON A FREE PAD", p + 1);
             m_messageUntil = Now() + 4;
+            return;
+        }
+    // A saved pad that is off: say so once; START again goes on (it can be switched on later).
+    for (int p = 0; p < m_players; ++p)
+        if (m_padOf[p] >= 0 && !m_pads[m_padOf[p]].connected && m_keyboardPlayer != p + 1 && Now() > m_padWarnUntil)
+        {
+            m_message.Format("PLAYER %d'S CONTROLLER IS OFF: TURN IT ON, OR START AGAIN TO GO ON", p + 1);
+            m_messageUntil = m_padWarnUntil = Now() + 6;
             return;
         }
     if (m_layout == 2 && m_players > 1 && GetSystemMetrics(SM_CMONITORS) < 2)
