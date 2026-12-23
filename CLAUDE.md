@@ -52,8 +52,10 @@ fed by its own pad.
   answers "[SplitTest]" in CoopServer.log; menu state "[SplitTest] MENU" in Menu.log. Never active without the switch.
   `split_test finish` (test94) completes objectives, then walks the team into the exit, else reports it entered, else starts the ending scene. A trigger entity often lies outside the AreaShape it watches: use `split_test enter <trigger>`, don't teleport to the trigger.
 - Pad in a running game: BACK released within 0.2 s = pause menu (CHUD::OnAction xi_hud_back; not during a skip vote or 2 s after), longer = objectives.
-  Pad windows have no cursor (SetCursorPos is hooked away): `cmake/snippets/SplitPause*.inc` point and click in the Flash pause menu (test93),
-  `SplitScreen::MenuCommand` refuses saves/mods/other servers there. Log with -TestHelpers: "[SplitTest] PAUSE" in PlayerN.log.
+  Pad windows have no cursor and the Flash pause menu lists hidden buttons, so pad players get our own panel (test95): `CSplitMenu::OpenPause/UpdatePause/DrawPause`,
+  hooked in `ShowInGameMenu` (PatchMenus). While it is open the XInput hook hands the game a pad at rest (`SetPadPaused`). Log with -TestHelpers: "[SplitTest] PAUSE open= row= leaveAsked=" in PlayerN.log
+  (rows 0 resume, 1 look speed, 2 invert, 3 tags, 4 leave). KB+M keeps the Flash menu; `SplitScreen::MenuCommand` refuses saves/mods/other servers there.
+- test94: 4P chain Recovery to "Campaign complete" passed with `split_test finish` (Harbor by hand). Harbor ending: helicopters down -> VTOLs land -> walk to Strickland (2405,3103,102) -> 46 s scene -> tank opens the gate if the tunnel is empty.
 - Exodus probe `HoldsUntilAllAboard` fails because of our 12 s team seating ("FLOW team force seat" comes first in the log): not a fault.
 - Pieces from test87/88:
   `UpdateLeave` in SplitScreen.cpp (window without a game quits, writes PlayerN\rejoin.txt unless the player chose to leave),

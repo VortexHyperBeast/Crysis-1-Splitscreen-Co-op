@@ -7,6 +7,7 @@
 #include "Game.h"
 #include "Menus/FlashMenuObject.h"
 #include "Menus/FlashMenuScreen.h"
+#include "Menus/OptionsManager.h"
 
 #include <IFont.h>
 #include <IMovieSystem.h>
@@ -149,7 +150,6 @@ void CSplitMenu::Close()
 void CSplitMenu::PollPads()
 {
     XInputGetStateFn getState = XInput();
-    const float now = Now();
     for (int i = 0; i < MaxPlayers; ++i)
     {
         SPad& pad = m_pads[i];
@@ -159,17 +159,23 @@ void CSplitMenu::PollPads()
         pad.buttons = pad.connected ? state.buttons : 0;
         pad.lx = pad.connected ? state.lx / 32767.0f : 0;
         pad.ly = pad.connected ? state.ly / 32767.0f : 0;
-        // D-pad or left stick moves, with key repeat while held.
-        unsigned short direction = pad.buttons & (Pad_Up | Pad_Down | Pad_Left | Pad_Right);
-        if (pad.ly > 0.6f) direction |= Pad_Up;
-        if (pad.ly < -0.6f) direction |= Pad_Down;
-        if (pad.lx < -0.6f) direction |= Pad_Left;
-        if (pad.lx > 0.6f) direction |= Pad_Right;
-        pad.nav = 0;
-        if (!direction) pad.heldDirection = 0;
-        else if (direction != pad.heldDirection) { pad.heldDirection = direction; pad.repeatAt = now + 0.4f; pad.nav = direction; }
-        else if (now >= pad.repeatAt) { pad.repeatAt = now + 0.12f; pad.nav = direction; }
+        ReadDirections(pad);
     }
+}
+
+// D-pad or left stick moves, with key repeat while held.
+void CSplitMenu::ReadDirections(SPad& pad)
+{
+    const float now = Now();
+    unsigned short direction = pad.buttons & (Pad_Up | Pad_Down | Pad_Left | Pad_Right);
+    if (pad.ly > 0.6f) direction |= Pad_Up;
+    if (pad.ly < -0.6f) direction |= Pad_Down;
+    if (pad.lx < -0.6f) direction |= Pad_Left;
+    if (pad.lx > 0.6f) direction |= Pad_Right;
+    pad.nav = 0;
+    if (!direction) pad.heldDirection = 0;
+    else if (direction != pad.heldDirection) { pad.heldDirection = direction; pad.repeatAt = now + 0.4f; pad.nav = direction; }
+    else if (now >= pad.repeatAt) { pad.repeatAt = now + 0.12f; pad.nav = direction; }
 }
 
 void CSplitMenu::Update()
@@ -722,7 +728,140 @@ bool CSplitMenu::DrawCredits(float since) const
     return 620 - since * speed + total < 280 - 4 * speed;
 }
 
+void CSplitMenu::OpenPause()
+{
+    // During a scene BACK is the skip vote, and other windows may lie behind the one that shows it.
+    if (m_paused || SplitScreen::CinemaOn() || SplitScreen::LobbyWaiting()) return;
+    m_paused = true;
+    m_leaveAsked = false;
+    m_pauseRow = Pause_Resume;
+    m_pausePad = SPad();
+    // What is held now (BACK) is not a press in the menu.
+    m_pausePad.connected = SplitScreen::ReadPad(m_pausePad.buttons, m_pausePad.lx, m_pausePad.ly);
+    SplitScreen::SetPadPaused(true);
+    CryLogAlways("[SplitScreen] Pause menu opened");
+}
+
+void CSplitMenu::ClosePause()
+{
+    if (!m_paused) return;
+    m_paused = false;
+    SplitScreen::SetPadPaused(false);
+    if (m_pauseChanged && g_pGame->GetOptions())
+        for (const char* name : { "cl_controllersensitivity", "cl_invertController" })
+            if (ICVar* setting = gEnv->pConsole->GetCVar(name))
+            {
+                // The player's profile brings its options back at every start; it knows them under one of two names.
+                string key = string("Option.") + name;
+                int value = 0;
+                if (!g_pGame->GetOptions()->GetProfileValue(key.c_str(), value)) key = string("OptionCfg.") + name;
+                g_pGame->GetOptions()->SaveCVarToProfile(key.c_str(), setting->GetString());
+            }
+    m_pauseChanged = false;
+    CryLogAlways("[SplitScreen] Pause menu closed");
+}
+
+void CSplitMenu::ChangePause(int direction)
+{
+    m_pauseChanged = true;
+    if (m_pauseRow == Pause_LookSpeed)
+    {
+        if (ICVar* speed = gEnv->pConsole->GetCVar("cl_controllersensitivity"))
+            speed->Set(float(min(100, max(10, int(speed->GetFVal() / 5.0f + 0.5f) * 5 + direction * 5))));
+    }
+    else if (m_pauseRow == Pause_Invert)
+    {
+        if (ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController")) invert->Set(invert->GetIVal() ? 0 : 1);
+    }
+    else if (m_pauseRow == Pause_Tags) SplitScreen::SetTeammateTags(!SplitScreen::TeammateTags());
+}
+
+void CSplitMenu::UpdatePause()
+{
+    IGameFramework* framework = g_pGame->GetIGameFramework();
+    if (framework->IsInLevelLoad() || SplitScreen::CinemaOn() || SplitScreen::LobbyWaiting()) { ClosePause(); return; }
+    SPad& pad = m_pausePad;
+    pad.previous = pad.buttons;
+    pad.connected = SplitScreen::ReadPad(pad.buttons, pad.lx, pad.ly);
+    ReadDirections(pad);
+    const int up = (pad.nav & Pad_Up) ? -1 : (pad.nav & Pad_Down) ? 1 : 0;
+    const int side = (pad.nav & Pad_Left) ? -1 : (pad.nav & Pad_Right) ? 1 : 0;
+    const bool accept = pad.Pressed(Pad_A);
+    const bool back = pad.Pressed(Pad_B) || pad.Pressed(Pad_Back) || pad.Pressed(Pad_Start);
+    if (m_leaveAsked)
+    {
+        if (accept)
+        {
+            CryLogAlways("[SplitScreen] Pause menu: leaving the game");
+            ClosePause();
+            SplitScreen::LeaveGame();
+        }
+        else if (back) m_leaveAsked = false;
+    }
+    else if (back) ClosePause();
+    else if (up) m_pauseRow = (m_pauseRow + up + Pause_Count) % Pause_Count;
+    else if (accept && m_pauseRow == Pause_Resume) ClosePause();
+    else if (accept && m_pauseRow == Pause_Leave) m_leaveAsked = true;
+    else if (side || accept) ChangePause(side ? side : 1);
+    if (!SplitTest::Enabled()) return;
+    static string s_logged;
+    string state;
+    state.Format("open=%d row=%d leaveAsked=%d", m_paused ? 1 : 0, m_pauseRow, m_leaveAsked ? 1 : 0);
+    if (state != s_logged) CryLogAlways("[SplitTest] PAUSE %s", state.c_str());
+    s_logged = state;
+}
+
+void CSplitMenu::DrawPause() const
+{
+    // The layout is 800x600 whatever the window's shape: keep the panel as wide as its text needs.
+    const float width = gEnv->pRenderer->GetWidth() > 0 ? float(gEnv->pRenderer->GetWidth()) : 800.0f;
+    const float square = gEnv->pRenderer->GetHeight() * 800.0f / (width * 600.0f);
+    const float w = min(760.0f, 440.0f * square), x = 400 - w * 0.5f, top = 130, step = 46;
+    const int index = SplitScreen::Player() - 1;
+    const float* c = index >= 0 && index < MaxPlayers ? kPlayerColor[index] : kAccent;
+    DrawRect(0, 0, 800, 600, 0, 0, 0, 0.45f);
+    DrawRect(x, top, w, 330, 0.02f, 0.03f, 0.03f, 0.92f);
+    DrawRect(x, top, w, 3, c[0], c[1], c[2], 1);
+    string title;
+    title.Format("PLAYER %d", SplitScreen::Player());
+    DrawLabel(400, top + 14, title.c_str(), 24, c[0], c[1], c[2], 1, true);
+    if (m_leaveAsked)
+    {
+        DrawLabel(400, top + 110, "LEAVE THE GAME?", 22, 1, 1, 1, 1, true);
+        DrawLabel(400, top + 150, "THE OTHERS PLAY ON. BACK + START JOINS AGAIN.", 13, 0.8f, 0.83f, 0.8f, 1, true);
+        DrawLabel(400, top + 292, "A  LEAVE      B  STAY", 13, 0.7f, 0.75f, 0.72f, 1, true);
+        return;
+    }
+    ICVar* speed = gEnv->pConsole->GetCVar("cl_controllersensitivity");
+    ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController");
+    for (int row = 0; row < Pause_Count; ++row)
+    {
+        const float y = top + 56 + row * step;
+        const bool selected = row == m_pauseRow;
+        DrawRect(x + 14 * square, y, w - 28 * square, step - 8, selected ? kAccent[0] * 0.35f : 0.08f, selected ? kAccent[1] * 0.35f : 0.1f, selected ? kAccent[2] * 0.35f : 0.1f, 0.9f);
+        if (selected) DrawRect(x + 14 * square, y, 4 * square, step - 8, kAccent[0], kAccent[1], kAccent[2], 1);
+        string text;
+        switch (row)
+        {
+        case Pause_Resume: text = "RESUME"; break;
+        case Pause_LookSpeed: text.Format("LOOK SPEED   <  %d  >", int((speed ? speed->GetFVal() : 0) + 0.5f)); break;
+        case Pause_Invert: text.Format("INVERT LOOK   <  %s  >", invert && invert->GetIVal() ? "ON" : "OFF"); break;
+        case Pause_Tags: text.Format("TEAMMATE TAGS   <  %s  >", SplitScreen::TeammateTags() ? "ON" : "OFF"); break;
+        case Pause_Leave: text = "LEAVE GAME"; break;
+        }
+        DrawLabel(400, y + 9, text.c_str(), 16, 1, 1, 1, 1, true);
+    }
+    DrawLabel(400, top + 300, "A  SELECT      B  BACK", 12, 0.6f, 0.65f, 0.62f, 1, true);
+}
+
 void CSplitMenu::DrawInGame()
+{
+    DrawOverlays();
+    if (m_paused) UpdatePause();
+    if (m_paused && gEnv->pRenderer) DrawPause();
+}
+
+void CSplitMenu::DrawOverlays()
 {
     // Split windows never Init the menu (it lives on the main menu only): no m_framework here.
     IGameFramework* framework = g_pGame ? g_pGame->GetIGameFramework() : nullptr;

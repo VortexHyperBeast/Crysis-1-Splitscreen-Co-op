@@ -156,6 +156,10 @@ XInputGetStateFn g_getState = nullptr;
 XInputSetStateFn g_setState = nullptr;
 XInputGetCapabilitiesFn g_getCapabilities = nullptr;
 
+// The pause menu has the pad: the game sees it at rest, so whatever was held is let go. Buttons
+// still down when the menu closes (A on RESUME) reach the game only after they were released.
+bool g_padPaused = false, g_padWaitsForRelease = false;
+
 DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
 {
     if (user != 0 || g_pad < 0 || !g_getState) return ERROR_DEVICE_NOT_CONNECTED;
@@ -178,6 +182,13 @@ DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
         s_last = read;
         s_present = true;
         s_lostAt = 0;
+        if (g_padWaitsForRelease && !read.buttons && read.lt < 30 && read.rt < 30) g_padWaitsForRelease = false;
+        if (g_padPaused || g_padWaitsForRelease)
+        {
+            PadState rest = {};
+            rest.packet = GetTickCount();
+            *static_cast<PadState*>(state) = rest;
+        }
         return result;
     }
     if (!s_present) return result;
@@ -501,6 +512,7 @@ namespace
 {
 int g_disconnectCause = -1;
 bool g_exitNoted = false;
+bool g_leaveChosen = false;   // LEAVE GAME in the pause menu
 
 // One line in the player's own folder that tells the launcher how this window ended. A crash,
 // a hang or a killed process leaves none, which is how the launcher knows them.
@@ -532,7 +544,7 @@ void UpdateLeave()
     if (framework->GetClientChannel()) { s_connected = true; s_since = -1; g_disconnectCause = -1; return; }
     if (framework->IsInLevelLoad()) { s_since = -1; return; }
     if (s_since < 0) { s_since = now; return; }
-    const bool chosen = g_disconnectCause == eDC_UserRequested || g_disconnectCause == eDC_Kicked;
+    const bool chosen = g_leaveChosen || g_disconnectCause == eDC_UserRequested || g_disconnectCause == eDC_Kicked;
     if (now - s_since < (chosen ? 1.0f : s_connected ? 6.0f : 90.0f)) return;
     s_leaving = true;
     NoteExit(chosen ? "left.txt" : "rejoin.txt", g_disconnectCause, s_connected, chosen);
@@ -610,10 +622,27 @@ void SplitScreen::Update()
 }
 
 bool SplitScreen::Enabled() { return g_player > 0; }
-namespace { bool g_padPointing = false; }
-bool SplitScreen::PadPointer() { return g_player > 0 && !g_kbm; }
-bool SplitScreen::PadPointing() { return g_padPointing; }
-void SplitScreen::SetPadPointing(bool pointing) { g_padPointing = pointing; }
+bool SplitScreen::PadPlayer() { return g_player > 0 && !g_kbm; }
+void SplitScreen::SetPadPaused(bool paused)
+{
+    if (g_padPaused && !paused) g_padWaitsForRelease = true;
+    g_padPaused = paused;
+}
+bool SplitScreen::ReadPad(unsigned short& buttons, float& lx, float& ly)
+{
+    PadState state = {};
+    const bool there = g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS;
+    buttons = state.buttons;
+    lx = state.lx / 32767.0f;
+    ly = state.ly / 32767.0f;
+    return there;
+}
+void SplitScreen::LeaveGame()
+{
+    // UpdateLeave closes the window once the connection is gone; the last one to leave gets the main menu.
+    g_leaveChosen = true;
+    gEnv->pConsole->ExecuteString("disconnect");
+}
 SplitScreen::EMenuCommand SplitScreen::MenuCommand(const char* command)
 {
     if (!g_player || !command) return MenuCommand_Allowed;
@@ -651,7 +680,7 @@ void SplitScreen::UpdateBackHold()
 bool SplitScreen::PadButtonDown(unsigned short mask)
 {
     struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
-    return g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && (state.buttons & mask) == mask;
+    return !g_padPaused && g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && (state.buttons & mask) == mask;
 }
 bool SplitScreen::PadLost()
 {
@@ -672,7 +701,7 @@ bool SplitScreen::PadLost()
 bool SplitScreen::PadRightTrigger()
 {
     struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
-    return g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && state.rt > 128;
+    return !g_padPaused && g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && state.rt > 128;
 }
 // The keyboard player's left mouse button, only while their window has the focus.
 static bool SameGameProcess(DWORD pid)
@@ -762,3 +791,4 @@ SplitScreen::DownedPanel& SplitScreen::Downed()
 }
 
 bool SplitScreen::TeammateTags() { return g_tags; }
+void SplitScreen::SetTeammateTags(bool on) { g_tags = on; }

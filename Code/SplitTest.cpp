@@ -35,6 +35,7 @@ float g_finishNext = 0;
 float g_finishSince = -1;             // since when nothing is left to complete
 int g_finishStep = 0;                 // of LeaveLevel
 int g_finishNudges = 0;
+float g_finishLast = 0;                // when the last step out of the level was taken
 int g_finishStory = 0;                // of TellStory
 std::map<EntityId, int> g_fired;      // objectives finish has completed, and how often it tried
 EntityId g_shooter = 0, g_shootAt = 0;
@@ -652,7 +653,9 @@ void UpdateFinish(float now)
         TraceEnd();
     }
     g_finishSince = now;
-    if (TellStory() || LeaveLevel()) return;
+    if (TellStory() || LeaveLevel()) { g_finishLast = now; return; }
+    // Some endings take minutes (Reckoning's last scenes).
+    if (now - g_finishLast < 300) return;
     g_finish = false;
     CryLogAlways("[SplitTest] finish done: the level did not end");
     Objectives();

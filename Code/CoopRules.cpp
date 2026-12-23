@@ -5687,6 +5687,7 @@ void CCoopRules::Update(float frameTime)
             gEnv->pConsole->ExecuteString(SplitScreen::Enabled() ? "quit" : "disconnect");
         }
     }
+    if (gEnv->bClient && m_creditsStart > 0) static_cast<CCoopGame*>(g_pGame)->SplitMenu().ClosePause();
     // Split-screen overlays: drawn here, as the fade, so they land in this frame's scene.
     if (gEnv->bClient && m_creditsStart <= 0) static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawInGame();
     if (m_coop && gEnv->bServer) UpdateGonePlayers();

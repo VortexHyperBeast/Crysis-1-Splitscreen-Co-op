@@ -18,6 +18,9 @@ public:
     void Update();
     // In-game overlays (waiting, downed, respawn), drawn from the game rules update.
     void DrawInGame();
+    // The pause menu of a pad player, drawn over their running game (the others play on).
+    void OpenPause();
+    void ClosePause();
     // The end credits, full screen. Returns true once they have rolled through.
     bool DrawCredits(float since) const;
     bool IsOpen() const { return m_open; }
@@ -37,6 +40,10 @@ public:
 
 private:
     void DrawTeammates(IActor* local) const;
+    void DrawOverlays();
+    void UpdatePause();
+    void ChangePause(int direction);
+    void DrawPause() const;
     struct SPad
     {
         bool connected = false;
@@ -48,6 +55,7 @@ private:
         bool Pressed(unsigned short mask) const { return (buttons & mask) && !(previous & mask); }
     };
 
+    static void ReadDirections(SPad& pad);
     void Open();
     void Close();
     void ShowFlashMenu(bool show);
@@ -63,6 +71,12 @@ private:
     void Save() const;
     void Draw();
     float m_deadSince = 0;
+    enum EPauseRow { Pause_Resume, Pause_LookSpeed, Pause_Invert, Pause_Tags, Pause_Leave, Pause_Count };
+    bool m_paused = false;
+    bool m_leaveAsked = false;   // LEAVE GAME was chosen: asks once more
+    int m_pauseRow = Pause_Resume;
+    bool m_pauseChanged = false;
+    SPad m_pausePad;
     void DrawRect(float x, float y, float w, float h, float r, float g, float b, float a) const;
     void DrawLabel(float x, float y, const char* text, float size, float r, float g, float b, float a, bool center = false) const;
     void RowRect(int row, float& x, float& y, float& w, float& h) const;

@@ -23,6 +23,7 @@ void Update();
 bool Enabled();
 // The split-screen menu setting: teammate tags and edge markers (off by default).
 bool TeammateTags();
+void SetTeammateTags(bool on);
 int Player();
 // The pad this window reads, or -1 for keyboard and mouse only.
 int Pad();
@@ -52,11 +53,15 @@ void UpdateBackHold();
 // The in-game SPLITSCREEN CO-OP screen is open (the Flash menu ignores the mouse).
 bool MenuOpen();
 void SetMenuOpen(bool open);
-// This window belongs to a pad player: it has no mouse cursor, so the pause menu keeps its own
-// pointer (cmake/snippets/SplitPause*.inc) and hears only the events sent while PadPointing.
-bool PadPointer();
-bool PadPointing();
-void SetPadPointing(bool pointing);
+// This window belongs to a pad player. It has no mouse cursor, which the game's Flash pause menu
+// needs, so it gets one of its own (CSplitMenu::OpenPause).
+bool PadPlayer();
+// While the pause menu is open the game sees the pad at rest, and after it until its buttons are up.
+void SetPadPaused(bool paused);
+// The pad as it really is.
+bool ReadPad(unsigned short& buttons, float& lx, float& ly);
+// This player leaves the running game by choice.
+void LeaveGame();
 // Pause menu commands that would load a save, a mod or another game over the running co-op
 // session (Refused), or give this window another size than its place on the screen (Ignored).
 enum EMenuCommand { MenuCommand_Allowed, MenuCommand_Ignored, MenuCommand_Refused };
