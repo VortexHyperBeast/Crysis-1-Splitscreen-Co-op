@@ -4,7 +4,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 
 ## test88 (not built yet)
 - **Dead players come back by themselves after 15 seconds** if they do not press RT / fire, also when playing alone (a solo player stayed dead after drowning). The prompt counts down. Not tested.
-- The log shows whether an X press reached the window and why a vehicle exit was not asked for (player 4 in the Onslaught tank).
+- **Removed: the forced vehicle exit from test87.** Player 4 being stuck in the Onslaught tank was a fault in the test script (it sent player 4 no input), not in the mod. The use button now only leaves a trace in the log.
 
 ## test87
 Code review round. Everything here is new and not tested in the game yet, unless noted.
@@ -12,7 +12,7 @@ Code review round. Everything here is new and not tested in the game yet, unless
 - **Server crash:** the launcher starts the server again at the chapter the team had reached and reopens every player's window (up to 2 times). Before, the windows stayed on a main menu and blocked the next start.
 - **Fixed: 1 player could not start.** The launcher worked out a broken window area for one player. Checked with a script for 1-4 players on 1-3 monitors.
 - **Fixed: endless "waiting for the other players"** when a window closed while loading. The game starts without it after 2 minutes.
-- **Fixed: the last player could not leave a vehicle** while teammates stood on its exit points (likely cause of player 4 staying in the Onslaught tank). The server now lets them out beside the vehicle, unless the level locks its passengers in.
+- Forced vehicle exit after a refused X press. Added for a bug that turned out to be a test script fault; removed in test88.
 - **Fixed: teammates getting out of a vehicle one after another** could still land inside each other with 3-4 players.
 - **Fixed: after the Exodus ride** the last player to board could be pulled back to the vehicle.
 - **Fixed: a failed mission with one player** did not go back to the checkpoint.

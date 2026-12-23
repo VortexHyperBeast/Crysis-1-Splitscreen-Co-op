@@ -514,14 +514,10 @@ private:
     void UpdateSceneFreeze();
     struct SceneAnchor { Vec3 pos = Vec3(ZERO); float since = 0; };
     std::map<EntityId, SceneAnchor> m_sceneAnchors;
-    // A vehicle that will not let its player out (see UpdateStuckExit).
-    void UpdateStuckExit();
+    void LogVehicleUse();
+    bool m_vehicleUseHeld = false;
     void UpdateAutoRespawn();
     std::map<int, float> m_deadSince;
-    void LetOutOfVehicle(int channel);
-    EntityId m_exitVehicle = 0;
-    float m_exitAskedAt = -1;
-    bool m_exitUseHeld = false;
     int m_sceneHoldCount = 0;
     bool m_sceneFrozen = false;
     float m_sceneWalkProbeAt = -1;
