@@ -54,6 +54,12 @@ void UpdateBackHold();
 void TestHoldBack(float after, float hold);
 // Test helper: the right stick is held to the right and the right trigger pulled for that long.
 void TestHoldAim(float hold);
+// Test helpers: a real key press (scan code), mouse move and left button through Windows, as if from the keyboard and
+// mouse on the desk. Only in the keyboard player's window and only while it is in front; false = not sent.
+bool TestKey(int scan, bool down);
+bool TestMouse(int x, int y);
+bool TestClick(bool down);
+bool KeyboardPlayer();
 // The in-game SPLITSCREEN CO-OP screen is open (the Flash menu ignores the mouse).
 bool MenuOpen();
 void SetMenuOpen(bool open);

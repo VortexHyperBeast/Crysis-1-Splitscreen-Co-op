@@ -10,12 +10,14 @@
 #include "VehicleMovementBase.h"
 #include "Weapon.h"
 #include "GameActions.h"
+#include "Menus/FlashMenuObject.h"
 
 #include <ICmdLine.h>
 #include <IActionMapManager.h>
 #include <IEntityProxy.h>
 #include <IFlowSystem.h>
 #include <IGameTokens.h>
+#include <IInput.h>
 #include <IRenderer.h>
 #include <IVehicleSystem.h>
 #include <algorithm>
@@ -1136,6 +1138,11 @@ void Command(IConsoleCmdArgs* args)
             Rules()->SendFlowEvent(CCoopRules::eFlow_TestGun, actor->GetEntity()->GetName());
         }
     }
+    else if (!stricmp(verb, "keys"))
+    {
+        Rules()->SendFlowEvent(CCoopRules::eFlow_TestKeys, "");
+        CryLogAlways("[SplitTest] keys: see the players' logs");
+    }
     else if (!stricmp(verb, "back") && *arg(2) && atof(arg(4)) > 0)
     {
         string name = "all";
@@ -1167,8 +1174,10 @@ void SplitTest::Init()
     CryLogAlways("[SplitTest] helpers ready");
 }
 
+namespace { void StopKeys(); }
 void SplitTest::Shutdown()
 {
+    StopKeys();
     if (Enabled() && gEnv->pSystem->IsDedicated()) gEnv->pConsole->RemoveCommand("split_test");
 }
 
@@ -1332,6 +1341,133 @@ void SplitTest::UpdateGun()
     if (stage == 1) { LogGunInput(actor, vehicle); SplitScreen::TestHoldAim(3); }
     if (stage == 3) PressGun(actor, vehicle, true);
     if (stage == 4) PressGun(actor, vehicle, false);
+}
+
+namespace
+{
+struct KeyCount : IInputEventListener
+{
+    int keyboard = 0, mouse = 0, pad = 0;
+    bool OnInputEvent(const SInputEvent& event) override
+    {
+        if (event.deviceId == eDI_Keyboard) ++keyboard;
+        else if (event.deviceId == eDI_Mouse) ++mouse;
+        else if (event.deviceId == eDI_XI) ++pad;
+        return false;
+    }
+} g_keyCount;
+
+const int KeyMouseTurn = -1, KeyClick = -2;
+struct SKeyStep { float from, to; int scan; const char* what; };
+const SKeyStep KeySteps[] = {
+    { 1, 3, 0x11, "W: walk" }, { 3.5f, 4.5f, KeyMouseTurn, "mouse: turn right" }, { 5, 6, KeyClick, "left button: fire" },
+    { 6.5f, 6.7f, 0x39, "Space: jump" }, { 7.5f, 7.7f, 0x0F, "Tab: map open" }, { 9, 9.2f, 0x0F, "Tab: map closed" },
+    { 10.5f, 10.7f, 0x21, "F: into or out of the vehicle" }, { 13, 16, 0x11, "W: drive or walk" }, { 16.5f, 17.5f, KeyMouseTurn, "mouse: turn right" },
+    { 18, 18.5f, KeyClick, "left button: fire" }, { 19.5f, 19.7f, 0x21, "F: out of or into the vehicle" },
+    { 22, 22.1f, 0x01, "Esc: menu open" }, { 24, 24.1f, 0x01, "Esc: menu closed" } };
+const int KeyStepCount = sizeof(KeySteps) / sizeof(KeySteps[0]);
+bool g_keys = false;
+bool g_keyDown[KeyStepCount], g_keyDone[KeyStepCount];
+float g_keysSince = 0, g_keysNext = 0, g_keysTurnNext = 0, g_keysMoved = 0;
+int g_keysMissed = 0, g_keysVehicle = 0, g_keysMenu = 0;
+Vec3 g_keysPos;
+
+void KeyRelease(int i)
+{
+    if (!g_keyDown[i]) return;
+    g_keyDown[i] = false;
+    if (KeySteps[i].scan == KeyClick) SplitScreen::TestClick(false);
+    else if (KeySteps[i].scan > 0) SplitScreen::TestKey(KeySteps[i].scan, false);
+}
+
+void StopKeys()
+{
+    if (!g_keys) return;
+    g_keys = false;
+    for (int i = 0; i < KeyStepCount; ++i) KeyRelease(i);
+    if (gEnv->pInput) gEnv->pInput->RemoveEventListener(&g_keyCount);
+}
+
+int CountShots(IWeapon* weapon)
+{
+    if (weapon && !g_gunShots.shots.count(weapon))
+    {
+        g_gunShots.shots[weapon] = 0;
+        weapon->RemoveEventListener(&g_gunShots);
+        weapon->AddEventListener(&g_gunShots, "SplitTestGun");
+    }
+    int all = 0;
+    for (const auto& shots : g_gunShots.shots) all += shots.second;
+    return all;
+}
+}
+
+void SplitTest::Keys()
+{
+    if (!Enabled() || gEnv->bServer || !gEnv->pInput) return;
+    StopKeys();
+    g_keys = true;
+    g_keysSince = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    g_keysNext = g_keysTurnNext = g_keysMoved = 0;
+    g_keysMissed = g_keysVehicle = g_keysMenu = 0;
+    g_keysPos = Vec3(ZERO);
+    for (int i = 0; i < KeyStepCount; ++i) g_keyDown[i] = g_keyDone[i] = false;
+    g_gunShots.shots.clear();
+    g_keyCount.keyboard = g_keyCount.mouse = g_keyCount.pad = 0;
+    gEnv->pInput->AddEventListener(&g_keyCount);
+    CryLogAlways("[SplitTest] KEYS start: this window %s", SplitScreen::KeyboardPlayer() ? "presses the keys" : "must receive none of them");
+}
+
+void SplitTest::UpdateKeys()
+{
+    if (!g_keys) return;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float at = now - g_keysSince;
+    if (SplitScreen::KeyboardPlayer())
+        for (int i = 0; i < KeyStepCount; ++i)
+        {
+            const SKeyStep& step = KeySteps[i];
+            if (at >= step.to) { KeyRelease(i); continue; }
+            if (at < step.from) continue;
+            if (!g_keyDone[i])
+            {
+                g_keyDone[i] = true;
+                g_keyDown[i] = step.scan == KeyMouseTurn ? SplitScreen::TestMouse(1, 0) : step.scan == KeyClick ? SplitScreen::TestClick(true) : SplitScreen::TestKey(step.scan, true);
+                if (!g_keyDown[i]) ++g_keysMissed;
+                CryLogAlways("[SplitTest] KEYS t=%.1f %s%s", at, step.what, g_keyDown[i] ? "" : " NOT SENT (window not in front?)");
+            }
+            if (step.scan == KeyMouseTurn && g_keyDown[i] && now >= g_keysTurnNext)
+            {
+                g_keysTurnNext = now + 0.05f;
+                SplitScreen::TestMouse(20, 0);
+            }
+        }
+
+    CActor* actor = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetClientActor());
+    IVehicle* vehicle = actor ? actor->GetLinkedVehicle() : nullptr;
+    IItem* item = !actor ? nullptr : vehicle ? g_pGame->GetIGameFramework()->GetIItemSystem()->GetItem(vehicle->GetCurrentWeaponId(actor->GetEntityId())) : actor->GetCurrentItem();
+    const int shots = CountShots(item ? item->GetIWeapon() : nullptr);
+    const bool menu = g_pGame->GetMenu() && g_pGame->GetMenu()->IsActive();
+    if (vehicle) ++g_keysVehicle;
+    if (menu) ++g_keysMenu;
+    if (now >= g_keysNext && actor)
+    {
+        g_keysNext = now + 1;
+        const Vec3 pos = actor->GetEntity()->GetWorldPos();
+        if (!g_keysPos.IsZero()) g_keysMoved += pos.GetDistance(g_keysPos);
+        g_keysPos = pos;
+        const Vec3 view = gEnv->pSystem->GetViewCamera().GetViewdir();
+        CryLogAlways("[SplitTest] KEYS t=%.1f pos=%.1f,%.1f,%.1f yaw=%.0f shots=%d vehicle=%s menu=%d received keyboard=%d mouse=%d pad=%d",
+            at, pos.x, pos.y, pos.z, RAD2DEG(atan2f(-view.x, view.y)), shots, vehicle ? vehicle->GetEntity()->GetName() : "none", menu ? 1 : 0,
+            g_keyCount.keyboard, g_keyCount.mouse, g_keyCount.pad);
+    }
+    if (at < 26) return;
+    const bool owner = SplitScreen::KeyboardPlayer();
+    const bool good = owner ? !g_keysMissed && g_keyCount.keyboard && g_keyCount.mouse : !g_keyCount.keyboard && !g_keyCount.mouse;
+    CryLogAlways("[SplitTest] KEYS result %s: %s moved=%.1f shots=%d vehicle=%d menu=%d not sent=%d received keyboard=%d mouse=%d pad=%d", good ? "OK" : "FAIL",
+        owner ? "keyboard player" : "pad player", g_keysMoved, shots, g_keysVehicle ? 1 : 0, g_keysMenu ? 1 : 0, g_keysMissed,
+        g_keyCount.keyboard, g_keyCount.mouse, g_keyCount.pad);
+    StopKeys();
 }
 
 void SplitTest::Speed(const char* player)

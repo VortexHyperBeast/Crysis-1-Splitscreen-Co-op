@@ -28,6 +28,10 @@ class CCoopRules;
 //                                        weapons with their aim angles, shots and ammo. Presses by itself: 1-4 s right stick + RT on the pad,
 //                                        5-8 s the same given straight to the vehicle. Only the second moves the gun = the pad bindings are at fault
 //   split_test back <player|all> <after> <hold>  holds BACK on that player's pad, <after> seconds from now, for <hold> seconds
+//   split_test keys                      26 s of real key presses and mouse moves in the keyboard player's window (it must be in front): walk,
+//                                        turn, fire, jump, map open and closed, F (into a car nearby, or out of the one they sit in), W, turn, fire,
+//                                        F again, Esc menu open and closed. Every player's log ("[SplitTest] KEYS") shows once a second what
+//                                        their own window received and did; the last line sums up. Pad players must show keyboard=0 mouse=0
 // In a player's log: "[SplitTest] PAUSE ..." = the pause menu's state, buttons and commands.
 namespace SplitTest
 {
@@ -41,6 +45,9 @@ void Speed(const char* player);
 void UpdateSpeed();
 void Gun(const char* player);
 void UpdateGun();
+// Clients: the keyboard player's window presses keys, every window logs what reached it.
+void Keys();
+void UpdateKeys();
 // Client: the pad of the named player (or "all") holds BACK. times: "<after> <hold>" in seconds.
 void HoldBack(const char* player, const char* times);
 // Server and clients, every 30 s: "[SplitTest] FRAMES" = frame rate, slowest frame, entity count, script memory.

@@ -886,6 +886,38 @@ void SplitScreen::TestHoldAim(float hold)
     g_testAimAt = GetTickCount();
     g_testAimFor = DWORD(hold * 1000);
 }
+bool SplitScreen::KeyboardPlayer() { return g_kbm; }
+static bool InFront() { return g_kbm && g_window && GetForegroundWindow() == g_window; }
+// Letting go always goes through, so that nothing stays pressed.
+bool SplitScreen::TestKey(int scan, bool down)
+{
+    if (down ? !InFront() : !g_kbm) return false;
+    keybd_event(0, BYTE(scan), 0x0008 /* KEYEVENTF_SCANCODE */ | (down ? 0 : KEYEVENTF_KEYUP), 0);
+    return true;
+}
+bool SplitScreen::TestMouse(int x, int y)
+{
+    if (!InFront()) return false;
+    mouse_event(MOUSEEVENTF_MOVE, DWORD(x), DWORD(y), 0, 0);
+    return true;
+}
+bool SplitScreen::TestClick(bool down)
+{
+    if (!down && g_kbm) { mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0); return true; }
+    if (!InFront()) return false;
+    // The click lands where the cursor is: never on something else than a window of this game.
+    POINT at = {};
+    GetCursorPos(&at);
+    DWORD pid = 0;
+    if (HWND under = WindowFromPoint(at)) GetWindowThreadProcessId(under, &pid);
+    if (pid != GetCurrentProcessId() && (!pid || !SameGameProcess(pid)))
+    {
+        CryLogAlways("[SplitTest] KEYS no click: the cursor at %ld,%ld is not on the game", at.x, at.y);
+        return false;
+    }
+    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+    return true;
+}
 bool SplitScreen::BackReserved()
 {
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;

@@ -2406,6 +2406,11 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         SplitTest::Gun(params.text);
         return true;
     }
+    else if (params.kind == eFlow_TestKeys)
+    {
+        SplitTest::Keys();
+        return true;
+    }
     else if (params.kind == eFlow_TestBack)
     {
         SplitTest::HoldBack(params.text, params.arg);
@@ -5340,6 +5345,7 @@ void CCoopRules::PostUpdate(float frameTime)
     UpdateVehicleUse();
     SplitTest::UpdateSpeed();
     SplitTest::UpdateGun();
+    SplitTest::UpdateKeys();
     SplitTest::UpdateFrames();
     // Reapply after native actor/item updates, even while the HUD is hidden.
     // This also restores presentation after a normal end, abort or skip.
