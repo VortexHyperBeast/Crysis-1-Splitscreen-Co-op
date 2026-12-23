@@ -16,6 +16,7 @@
 #include <IEntityProxy.h>
 #include <IFlowSystem.h>
 #include <IGameTokens.h>
+#include <IRenderer.h>
 #include <IVehicleSystem.h>
 #include <algorithm>
 #include <cstdlib>
@@ -1364,10 +1365,12 @@ void SplitTest::UpdateFrames()
     s_slowest = max(s_slowest, took);
     if (took > 0.05f) ++s_slow;
     if (now - s_since < 30) return;
-    static bool s_settings = false;
-    if (!s_settings && gEnv->bClient && !gEnv->bServer)
+    // Once in a scene (player 1's window then covers the monitor) and once in normal play.
+    static bool s_settings[2] = {};
+    const bool scene = SplitScreen::CinemaOn();
+    if (!s_settings[scene ? 1 : 0] && gEnv->bClient && !gEnv->bServer)
     {
-        s_settings = true;
+        s_settings[scene ? 1 : 0] = true;
         string all;
         for (const char* name : { "r_Width", "r_Height", "r_Fullscreen", "r_VSync", "r_FSAA", "r_Driver", "sys_spec", "sys_spec_GameEffects", "sys_spec_MotionBlur",
             "sys_spec_ObjectDetail", "sys_spec_Particles", "sys_spec_Physics", "sys_spec_PostProcessing", "sys_spec_Shading", "sys_spec_Shadows", "sys_spec_Sound",
@@ -1378,7 +1381,7 @@ void SplitTest::UpdateFrames()
                 one.Format(" %s=%s", name, var->GetString());
                 all += one;
             }
-        CryLogAlways("[SplitTest] SETTINGS%s", all.c_str());
+        CryLogAlways("[SplitTest] SETTINGS scene=%d drawn=%dx%d%s", scene ? 1 : 0, gEnv->pRenderer->GetWidth(), gEnv->pRenderer->GetHeight(), all.c_str());
     }
     CryLogAlways("[SplitTest] FRAMES fps=%.1f slowest=%.0fms over50ms=%d entities=%u lua=%.1fMB", s_frames / (now - s_since), s_slowest * 1000, s_slow,
         unsigned(gEnv->pEntitySystem->GetNumEntities()), gEnv->pScriptSystem->GetScriptAllocSize() / 1048576.0f);

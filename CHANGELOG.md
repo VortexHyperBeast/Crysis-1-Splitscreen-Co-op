@@ -29,14 +29,19 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## test107
+## test108
 Not tested yet.
+- Every player's window uses the graphics levels chosen in the menu. With 2 or 3 players the others could have lower textures than player 1.
+- The log says when BACK opens or closes the map, and shows each window's picture size in a scene and in normal play.
+
+## test107
+On the Ally: the gunner's view follows the tank (80 checks after 250 m), both Onslaught gunners aim and fire in the tunnel, and a player whose old seat is taken gets one in the other tank. Player 1's window is not slower as such: over 15 minutes with 4 players it averaged 39 frames per second, the others 37. The earlier difference came from the place and the view. Not proven yet: BACK held as a scene ends.
 - **The gunner of the second tank in Onslaught (3-4 players) sits in the tank again.** On their own screen they were thrown out right after the start: the view stayed in the tunnel and aiming and firing did nothing, while everyone else saw them in the tank. The players now get in only after every window has prepared the tank.
 - If a window loses its player's seat in any vehicle, the player is put back in after about 6 s.
 - For tests: every 5 s the log of a seated player shows their own vehicle, seat, position and camera next to what the server has ("SEATCHECK").
 
 ## test106
-Not tested yet.
+Only in test107.
 - For tests: `split_test gun <player>` shows whether a vehicle seat's gun can turn and fire, and presses the pad by itself. Reported on test103: the tank gunners in Onslaught seemed unable to aim or fire. The cause is not known yet.
 
 ## test104

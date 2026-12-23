@@ -147,7 +147,7 @@ foreach(unit HUD/HUD HUD/HUDRadar HUD/HUDMissionObjectiveSystem HUD/HUDTextEvent
             "if(CoopObjectives::Active() || pGameRules->GetTeamId(\"black\") == pGameRules->GetTeam(pActor->GetEntityId()))")
         coop_objective_replace(source
             "else if(action == rGameActions.hud_show_multiplayer_scoreboard && activationMode == eIS_Pressed)"
-            "else if(CoopObjectives::Active() && action == rGameActions.hud_show_multiplayer_scoreboard)\n\t{\n\t\tif (activationMode == eIS_Pressed && (m_pModalHUD == NULL || m_pModalHUD == &m_animPDA)) ShowObjectives(!m_animObjectivesTab.GetVisible());\n\t\tfilterOut = false;\n\t}\n\telse if(action == rGameActions.hud_show_multiplayer_scoreboard && activationMode == eIS_Pressed)")
+            "else if(CoopObjectives::Active() && action == rGameActions.hud_show_multiplayer_scoreboard)\n\t{\n\t\tif (activationMode == eIS_Pressed && (m_pModalHUD == NULL || m_pModalHUD == &m_animPDA))\n\t\t{\n\t\t\tCryLogAlways(\"[SplitScreen] Map %s\", m_animObjectivesTab.GetVisible() ? \"closed\" : \"opened\");\n\t\t\tShowObjectives(!m_animObjectivesTab.GetVisible());\n\t\t}\n\t\tfilterOut = false;\n\t}\n\telse if(action == rGameActions.hud_show_multiplayer_scoreboard && activationMode == eIS_Pressed)")
         # Split-screen: Back also votes to skip cutscenes; a tap on it during or
         # just after a skip vote must not open the menu.
         coop_objective_replace(source "if(m_fBackPressedTime && (now-m_fBackPressedTime)<0.2f)"

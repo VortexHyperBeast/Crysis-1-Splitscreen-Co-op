@@ -164,6 +164,18 @@ function Reset-MenuFullscreen([string]$profile) {
     if ($fixed -ne $text) { [IO.File]::WriteAllText($cfg, $fixed) }
 }
 
+# The graphics levels chosen in the menu are saved in player 1's profile only; every window gets the same ones.
+function Get-MenuGraphics {
+    $cfg = Join-Path (Join-Path $dataRoot 'Player1') 'game.cfg'
+    $found = @()
+    if (Test-Path -LiteralPath $cfg) {
+        foreach ($match in [regex]::Matches([IO.File]::ReadAllText($cfg), '(?im)^\s*(sys_spec_[a-z]+)\s*=\s*"?([1-4])"?\s*$')) {
+            if ($match.Groups[1].Value -ne 'sys_spec_Full') { $found += @(('+' + $match.Groups[1].Value), $match.Groups[2].Value) }
+        }
+    }
+    return $found
+}
+
 # The main menu, full screen, in player 1's profile; F2 or BACK + START opens SPLITSCREEN CO-OP.
 function Start-MenuWindow([string]$Extra) {
     Add-Type -AssemblyName System.Windows.Forms
@@ -387,6 +399,7 @@ try {
         if ($player -eq $KeyboardPlayer) { $launchArgs += @('-split_kbm', '1') }
         if ($SoundPlayer1Only -and $player -ne 1) { $launchArgs += @('-split_mute', '1') }
         $launchArgs += @('+r_Fullscreen', '0', '+r_Width', "$($r[2])", '+r_Height', "$($r[3])", '+g_startFirstTime', '0')
+        if ($player -ne 1) { $launchArgs += @(Get-MenuGraphics) }
         # Four copies of the game fill 12 GB: medium textures (each view is a quarter of the screen) save memory.
         if ($Players -ge 4) { $launchArgs += @('+sys_spec_Texture', '2') }
         # A server in dev mode does not answer clients that are not.
