@@ -191,6 +191,16 @@ void CSplitMenu::Update()
             }
         return;
     }
+    if (m_startedAt >= 0)
+    {
+        const bool ready = m_screenReady && WaitForSingleObject(m_screenReady, 0) == WAIT_OBJECT_0;
+        if (!ready && Now() - m_startedAt < 10) return;
+        CryLogAlways("[SplitScreen] Menu closes %.1f s after START (launcher screen %s)", Now() - m_startedAt, ready ? "up" : "not seen");
+        m_startedAt = -1;
+        Close();
+        gEnv->pSystem->Quit();
+        return;
+    }
     if (!mainMenu) { Close(); return; }
     for (int i = 0; i < MaxPlayers && m_open; ++i)
     {
@@ -317,6 +327,8 @@ void CSplitMenu::Start()
         m_messageUntil = Now() + 4;
         return;
     }
+    if (!m_screenReady) m_screenReady = CreateEventA(nullptr, TRUE, FALSE, "Local\\CrysisSplitScreenReady");
+    if (m_screenReady) ResetEvent(m_screenReady);
     Save();
     char exe[MAX_PATH] = {};
     GetModuleFileNameA(nullptr, exe, MAX_PATH);
@@ -351,9 +363,9 @@ void CSplitMenu::Start()
     }
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
-    Close();
-    // The launcher waits for this window to close, then opens one per player.
-    gEnv->pSystem->Quit();
+    // The launcher waits for this window to close, then opens one per player. The window goes once
+    // the launcher's dark screen is there (Update), so the desktop never shows in between.
+    m_startedAt = Now();
 }
 
 void CSplitMenu::Load()
@@ -412,6 +424,7 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
         if (event.keyId == eKI_F2 && event.state == eIS_Pressed && OnMainMenu()) { Open(); return true; }
         return false;
     }
+    if (m_startedAt >= 0) return true;
     if (event.deviceId == eDI_XI) return true; // pads are read directly
     if (event.state != eIS_Pressed) return true;
     switch (event.keyId)
@@ -797,6 +810,12 @@ void CSplitMenu::DrawInGame()
 void CSplitMenu::Draw()
 {
     DrawRect(0, 0, 800, 600, 0.02f, 0.03f, 0.03f, 1.0f);
+    if (m_startedAt >= 0)
+    {
+        DrawLabel(400, 254, "SPLITSCREEN CO-OP", 26, kAccent[0], kAccent[1], kAccent[2], 1, true);
+        DrawLabel(400, 318, "STARTING...", 13, 0.86f, 0.86f, 0.86f, 1, true);
+        return;
+    }
     DrawRect(0, 0, 800, 56, 0, 0, 0, 0.6f);
     DrawRect(0, 56, 800, 2, kAccent[0], kAccent[1], kAccent[2], 0.8f);
     DrawLabel(400, 14, "SPLITSCREEN CO-OP", 26, kAccent[0], kAccent[1], kAccent[2], 1, true);

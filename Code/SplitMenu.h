@@ -76,6 +76,8 @@ private:
     IInputEventListener* m_previousExclusive = nullptr;
     int m_row = Row_Start;
     string m_message;
+    float m_startedAt = -1;      // the launcher runs; this window stays until its dark screen is up
+    void* m_screenReady = nullptr;
     float m_messageUntil = 0;
     SPad m_pads[MaxPlayers];
 

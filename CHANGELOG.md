@@ -2,6 +2,9 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test91
+- **No glimpse of the desktop after START:** the menu window now stays ("STARTING...") until the launcher's dark screen is up. On test89 the desktop could show for a few seconds in between. Not tested.
+
 ## test90
 - **Test helpers for automatic testing**, only with a developer switch (`-TestHelpers`), never in a normal game: finish objectives, start cutscenes, let an enemy attack a player, log hits and the setup menu. No change for players.
 - Checked in the code: the protection after a revive does end after 3 seconds. Hits after that can still cost no health, because the suit's armor energy absorbs them. To be confirmed with the new hit log.

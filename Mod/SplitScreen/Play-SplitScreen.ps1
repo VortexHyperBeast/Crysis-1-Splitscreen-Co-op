@@ -201,6 +201,8 @@ function Show-Splash {
             $timer.Interval = 200
             $timer.Add_Tick({ if ($state.Close) { $form.Close() } elseif ($line.Text -ne $state.Text) { $line.Text = $state.Text } })
             $timer.Start()
+            # The menu's window waits for this before it closes.
+            $form.Add_Shown({ $form.Refresh(); try { $ready = [System.Threading.EventWaitHandle]::OpenExisting('Local\CrysisSplitScreenReady'); [void]$ready.Set(); $ready.Close() } catch { } })
             [System.Windows.Forms.Application]::Run($form)
         })
         [void]$shell.BeginInvoke()
