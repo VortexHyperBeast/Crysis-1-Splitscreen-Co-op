@@ -36,6 +36,9 @@ EntityId g_shooter = 0, g_shootAt = 0;
 float g_shootEnds = 0, g_shootNext = 0;
 EntityId g_rider = 0, g_ride = 0;
 float g_rideAt = 0;
+EntityId g_protect = 0;
+int g_protectStep = 0;
+float g_protectAt = 0;
 
 CCoopRules* Rules() { return static_cast<CCoopRules*>(g_pGame->GetGameRules()); }
 CActor* ActorOf(EntityId id) { return static_cast<CActor*>(g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(id)); }
@@ -316,15 +319,20 @@ void Scene(const string& name)
     else CryLogAlways("[SplitTest] scene %s: not found, or nothing in the level starts it", name.c_str());
 }
 
-void Hit(CActor* actor)
+void SendHit(CActor* actor, float damage)
 {
     HitInfo hit;
     hit.targetId = actor->GetEntityId();
-    hit.damage = 10000;
+    hit.damage = damage;
     hit.type = Rules()->GetHitTypeId("bullet");
     hit.dir = Vec3(0, 0, -1);
     hit.pos = actor->GetEntity()->GetWorldPos();
     Rules()->ServerHit(hit);
+}
+
+void Hit(CActor* actor)
+{
+    SendHit(actor, 10000);
     CryLogAlways("[SplitTest] lethal hit on %s: health=%d down=%d", actor->GetEntity()->GetName(), actor->GetHealth(),
         CCoopRevive::Downed(actor->GetEntityId()) ? 1 : 0);
 }
@@ -333,6 +341,44 @@ float Energy(CActor* actor)
 {
     CNanoSuit* suit = actor->IsPlayer() ? static_cast<CPlayer*>(actor)->GetNanoSuit() : nullptr;
     return suit ? suit->GetSuitEnergy() : -1.0f;
+}
+
+// Armor would soak the hit up and hide whether the protection did.
+int PlainHit(CActor* actor, float damage)
+{
+    if (CNanoSuit* suit = actor->IsPlayer() ? static_cast<CPlayer*>(actor)->GetNanoSuit() : nullptr) suit->SetSuitEnergy(0);
+    const string protection = CCoopRevive::Protection(actor->GetEntityId());
+    const int before = actor->GetHealth();
+    SendHit(actor, damage);
+    CryLogAlways("[SplitTest] plain hit on %s: damage=%.0f protection=%s health=%d->%d", actor->GetEntity()->GetName(), damage,
+        protection.c_str(), before, actor->GetHealth());
+    return before - actor->GetHealth();
+}
+
+void UpdateProtect(float now)
+{
+    if (!g_protect || now < g_protectAt) return;
+    CActor* actor = ActorOf(g_protect);
+    if (!actor || (g_protectStep == 0 && !CCoopRevive::Downed(g_protect)))
+    {
+        CryLogAlways("[SplitTest] protect: the player did not go down (last one standing, in water, in a vehicle or in a scene?)");
+        g_protect = 0;
+        return;
+    }
+    switch (g_protectStep++)
+    {
+    case 0:
+        CCoopRevive::GetUp(g_protect);
+        g_protectAt = now + 0.5f;
+        break;
+    case 1:
+        CryLogAlways("[SplitTest] protect 0.5 s after getting up: %s", PlainHit(actor, 15) == 0 ? "PASS no damage" : "FAIL took damage");
+        g_protectAt = now + 3.5f;
+        break;
+    default:
+        CryLogAlways("[SplitTest] protect 4 s after getting up: %s", PlainHit(actor, 15) > 0 ? "PASS takes damage again" : "FAIL no damage");
+        g_protect = 0;
+    }
 }
 
 void Status()
@@ -515,6 +561,17 @@ void Command(IConsoleCmdArgs* args)
             Hit(actor);
         }
     }
+    else if (!stricmp(verb, "hit") && atof(arg(3)) > 0) { if (CActor* actor = PlayerArg(arg(2))) PlainHit(actor, float(atof(arg(3)))); }
+    else if (!stricmp(verb, "protect") && *arg(2))
+    {
+        if (CActor* actor = PlayerArg(arg(2)))
+        {
+            Hit(actor);
+            g_protect = actor->GetEntityId();
+            g_protectStep = 0;
+            g_protectAt = gEnv->pTimer->GetCurrTime() + 2;
+        }
+    }
     else if (!stricmp(verb, "revive") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) CCoopRevive::GetUp(actor->GetEntityId()); }
     else if (!stricmp(verb, "shoot") && *arg(2))
     {
@@ -555,7 +612,7 @@ void SplitTest::Update(CCoopRules& rules)
         s_rules = rules.GetEntityId();
         s_next = 0;
         g_finish = false;
-        g_shooter = g_rider = 0;
+        g_shooter = g_rider = g_protect = 0;
         g_fired.clear();
     }
     if (now >= s_next)
@@ -575,4 +632,5 @@ void SplitTest::Update(CCoopRules& rules)
     UpdateFinish(now);
     UpdateShoot(now);
     UpdateRide(now);
+    UpdateProtect(now);
 }

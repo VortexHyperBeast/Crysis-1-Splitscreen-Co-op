@@ -51,7 +51,9 @@ fed by its own pad.
 - Test helpers (test90): start with `-TestHelpers` (menu or direct launch); commands in `Code/SplitTest.h`, written to `Server\commands.txt`,
   answers "[SplitTest]" in CoopServer.log; menu state "[SplitTest] MENU" in Menu.log. Never active without the switch.
 - Pad in a running game: BACK released within 0.2 s = pause menu (CHUD::OnAction xi_hud_back; not during a skip vote or 2 s after), longer = objectives.
-- Exodus probe `HoldsUntilAllAboard` probably fails because of our 12 s team seating ("FLOW team force seat"), to be confirmed from the log.
+  Pad windows have no cursor (SetCursorPos is hooked away): `cmake/snippets/SplitPause*.inc` point and click in the Flash pause menu (test93),
+  `SplitScreen::MenuCommand` refuses saves/mods/other servers there. Log with -TestHelpers: "[SplitTest] PAUSE" in PlayerN.log.
+- Exodus probe `HoldsUntilAllAboard` fails because of our 12 s team seating ("FLOW team force seat" comes first in the log): not a fault.
 - Pieces from test87/88:
   `UpdateLeave` in SplitScreen.cpp (window without a game quits, writes PlayerN\rejoin.txt unless the player chose to leave),
   launcher loop (rejoin, BACK+START drop-in, server restart), `UpdateAutoRespawn` in CoopRules.cpp (test88),

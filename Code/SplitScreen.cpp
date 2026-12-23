@@ -610,6 +610,20 @@ void SplitScreen::Update()
 }
 
 bool SplitScreen::Enabled() { return g_player > 0; }
+namespace { bool g_padPointing = false; }
+bool SplitScreen::PadPointer() { return g_player > 0 && !g_kbm; }
+bool SplitScreen::PadPointing() { return g_padPointing; }
+void SplitScreen::SetPadPointing(bool pointing) { g_padPointing = pointing; }
+SplitScreen::EMenuCommand SplitScreen::MenuCommand(const char* command)
+{
+    if (!g_player || !command) return MenuCommand_Allowed;
+    for (const char* name : { "SetVideoMode", "r_Fullscreen" })
+        if (!stricmp(command, name)) return MenuCommand_Ignored;
+    for (const char* name : { "LoadMod", "UnloadMOD", "LoadGame", "SaveGame", "DeleteSaveGame", "StartSingleplayerGame", "Restart",
+        "MP_InternetGame", "MP_QuickGame", "StartServer", "JoinServer", "ConnectToServerIP", "JoinServerWithPassword", "JoinBuddy" })
+        if (!stricmp(command, name)) return MenuCommand_Refused;
+    return MenuCommand_Allowed;
+}
 int SplitScreen::Player() { return g_player; }
 int SplitScreen::Pad() { return g_pad; }
 int SplitScreen::AutoStartPlayers() { return g_autoStart; }

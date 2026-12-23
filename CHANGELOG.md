@@ -2,6 +2,12 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test93
+Not tested yet.
+- **Pause menu with a pad:** D-pad and left stick now move the selection and A presses it. Before, A clicked at the position of the hidden mouse cursor, so nothing happened. One entry is always selected, also when a question opens.
+- **Safe pause menu:** loading or saving games, loading mods and joining or hosting other games are refused in a split-screen game, because they would end the session for that player. A window's resolution can no longer be changed from the options, because its place on the screen decides it.
+- Test helpers: `split_test hit`, `split_test protect` (checks the 3 s protection by itself), pause menu state in each player's log. `PlaySplitScreen.cmd -TestHelpers` alone opens the main menu.
+
 ## test92
 - **Test helpers:** with `-TestHelpers` no player could connect, because the server ran in developer mode and the player windows did not. The launcher now gives both the same mode. Normal games were never affected. Not tested.
 - The readme explains the pause menu on a pad: tap BACK (hold it for the objectives).

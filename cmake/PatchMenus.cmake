@@ -129,13 +129,32 @@ coop_replace_menu_fragment(coop_flash_menu_source
 # Flash menu behind it must not take mouse clicks.
 coop_replace_menu_fragment(coop_flash_menu_source
     "void CFlashMenuObject::OnHardwareMouseEvent(int iX,int iY,EHARDWAREMOUSEEVENT eHardwareMouseEvent)\n{\n"
-    "void CFlashMenuObject::OnHardwareMouseEvent(int iX,int iY,EHARDWAREMOUSEEVENT eHardwareMouseEvent)\n{\n\tif (SplitScreen::MenuOpen()) return;\n")
+    "void CFlashMenuObject::OnHardwareMouseEvent(int iX,int iY,EHARDWAREMOUSEEVENT eHardwareMouseEvent)\n{\n\tif (SplitScreen::MenuOpen()) return;\n\tif (SplitScreen::PadPointer() && !SplitScreen::PadPointing()) return;\n")
 coop_replace_menu_fragment(coop_flash_menu_source
     "void CFlashMenuObject::OnPostUpdate(float fDeltaTime)\n{\n"
     "void CFlashMenuObject::OnPostUpdate(float fDeltaTime)\n{\n\tSplitScreen::SetMenuVideo(m_stateEntryMovies != eEMS_Done);\n")
 coop_replace_menu_fragment(coop_flash_menu_source
     "#include \"CoopMenu.h\"\n"
-    "#include \"CoopMenu.h\"\n#include \"SplitScreen.h\"\n")
+    "#include \"CoopMenu.h\"\n#include \"SplitScreen.h\"\n#include \"SplitTest.h\"\n")
+# The pause menu in a split window. The original puts the Windows cursor on the selected button and
+# clicks there; a pad player's window has no cursor of its own, so it points and clicks by itself.
+# Commands: in a running split-screen game only what is safe for the team.
+foreach(part Update Move Click Command)
+    file(READ "${CMAKE_CURRENT_LIST_DIR}/snippets/SplitPause${part}.inc" coop_pause_${part})
+    string(REPLACE "\r\n" "\n" coop_pause_${part} "${coop_pause_${part}}")
+endforeach()
+coop_replace_menu_fragment(coop_flash_menu_source
+    "\tfDeltaTime = gEnv->pTimer->GetFrameTime(ITimer::ETIMER_UI);\n"
+    "\tfDeltaTime = gEnv->pTimer->GetFrameTime(ITimer::ETIMER_UI);\n${coop_pause_Update}")
+coop_replace_menu_fragment(coop_flash_menu_source
+    "\tSAFE_HARDWARE_MOUSE_FUNC(SetHardwareMouseClientPosition(pos.x, pos.y));\n"
+    "${coop_pause_Move}\tSAFE_HARDWARE_MOUSE_FUNC(SetHardwareMouseClientPosition(pos.x, pos.y));\n")
+coop_replace_menu_fragment(coop_flash_menu_source
+    "\t\t\tfloat x, y;\n\t\t\tSAFE_HARDWARE_MOUSE_FUNC(GetHardwareMouseClientPosition(&x, &y));\n"
+    "${coop_pause_Click}\t\t\tfloat x, y;\n\t\t\tSAFE_HARDWARE_MOUSE_FUNC(GetHardwareMouseClientPosition(&x, &y));\n")
+coop_replace_menu_fragment(coop_flash_menu_source
+    "\tif(!stricmp(szCommand, \"CoopShowKills\"))\n"
+    "${coop_pause_Command}\tif(!stricmp(szCommand, \"CoopShowKills\"))\n")
 # Split windows are wider than the 4:3 loading screen: clear its sides to black, not grey.
 coop_replace_menu_fragment(coop_flash_menu_source
     "\t\tif(m_pCurrentFlashMenuScreen != m_apFlashMenuScreens[MENUSCREEN_FRONTENDINGAME])\n\t\t{\n\t\t\tif(m_pVideoPlayer)"

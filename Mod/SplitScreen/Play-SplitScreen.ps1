@@ -248,7 +248,7 @@ function Test-JoinButtons([int]$Pad) {
 $server = $null
 $toMenu = $false
 Show-Splash
-if ($PSBoundParameters.Count -eq 0) { $Menu = $true }
+if (@($PSBoundParameters.Keys | Where-Object { $_ -ne 'TestHelpers' }).Count -eq 0) { $Menu = $true }
 try {
     if ($WaitForPid) { try { Wait-Process -Id $WaitForPid -Timeout 60 -ErrorAction Stop } catch { } }
     if ($Menu) {
@@ -335,6 +335,7 @@ try {
         # Four copies of the game fill 12 GB: medium textures (each view is a quarter of the screen) save memory.
         if ($Players -ge 4) { $launchArgs += @('+sys_spec_Texture', '2') }
         # A server in dev mode does not answer clients that are not.
+        if ($TestHelpers) { $launchArgs += '-split_test' }
         if ($TestHelpers -or (@($ServerExtraArgs -split ' ') -contains '-devmode')) { $launchArgs += '-devmode' }
         if ($ExtraArgs) { $launchArgs += ($ExtraArgs -split ' ') }
         $launchArgs += @('+name', "Player$player")   # named before joining: no "Nomad connected"

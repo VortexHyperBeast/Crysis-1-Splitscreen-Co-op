@@ -15,8 +15,11 @@ class CCoopRules;
 //   split_test scenes                    the level's cutscenes
 //   split_test scene <name>              starts one, from the output that starts it in the level
 //   split_test down|kill|revive <player> a lethal hit; a death without going down; back on their feet
+//   split_test hit <player> <damage>     a plain hit without a shooter, with the suit's energy at 0 so that health shows it
+//   split_test protect <player>          down, back up, then hits after 0.5 s and 4 s; logs what each one did
 //   split_test shoot <player> [seconds] [enemy]  puts an armed enemy in front of a player, who then attacks by its own AI
 //   split_test ride <player>             seats a player in a ground vehicle more than 60 m from the respawn point
+// In a player's log: "[SplitTest] PAUSE ..." = the pause menu's state, buttons and commands.
 namespace SplitTest
 {
 bool Enabled();

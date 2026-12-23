@@ -52,6 +52,15 @@ void UpdateBackHold();
 // The in-game SPLITSCREEN CO-OP screen is open (the Flash menu ignores the mouse).
 bool MenuOpen();
 void SetMenuOpen(bool open);
+// This window belongs to a pad player: it has no mouse cursor, so the pause menu keeps its own
+// pointer (cmake/snippets/SplitPause*.inc) and hears only the events sent while PadPointing.
+bool PadPointer();
+bool PadPointing();
+void SetPadPointing(bool pointing);
+// Pause menu commands that would load a save, a mod or another game over the running co-op
+// session (Refused), or give this window another size than its place on the screen (Ignored).
+enum EMenuCommand { MenuCommand_Allowed, MenuCommand_Ignored, MenuCommand_Refused };
+EMenuCommand MenuCommand(const char* command);
 // The intro movies are still playing: no menu hint then.
 void SetMenuVideo(bool playing);
 bool MenuVideo();
