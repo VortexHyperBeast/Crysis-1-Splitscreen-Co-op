@@ -10,6 +10,7 @@
 #include "VehicleMovementBase.h"
 
 #include <ICmdLine.h>
+#include <IActionMapManager.h>
 #include <IEntityProxy.h>
 #include <IFlowSystem.h>
 #include <IGameTokens.h>
@@ -1124,6 +1125,14 @@ void Command(IConsoleCmdArgs* args)
             Rules()->SendFlowEvent(CCoopRules::eFlow_TestSpeed, actor->GetEntity()->GetName());
         }
     }
+    else if (!stricmp(verb, "gun") && *arg(2))
+    {
+        if (CActor* actor = PlayerArg(arg(2)))
+        {
+            SplitTest::Gun(actor->GetEntity()->GetName());
+            Rules()->SendFlowEvent(CCoopRules::eFlow_TestGun, actor->GetEntity()->GetName());
+        }
+    }
     else if (!stricmp(verb, "back") && *arg(2) && atof(arg(4)) > 0)
     {
         string name = "all";
@@ -1194,6 +1203,132 @@ void SplitTest::Update(CCoopRules& rules)
     UpdateShoot(now);
     UpdateRide(now);
     UpdateProtect(now);
+}
+
+namespace
+{
+struct GunShots : IWeaponEventListener
+{
+    std::map<IWeapon*, int> shots;
+    void OnShoot(IWeapon* weapon, EntityId, EntityId, IEntityClass*, const Vec3&, const Vec3&, const Vec3&) override { ++shots[weapon]; }
+    void OnStartFire(IWeapon*, EntityId) override {}
+    void OnStopFire(IWeapon*, EntityId) override {}
+    void OnStartReload(IWeapon*, EntityId, IEntityClass*) override {}
+    void OnEndReload(IWeapon*, EntityId, IEntityClass*) override {}
+    void OnOutOfAmmo(IWeapon*, IEntityClass*) override {}
+    void OnReadyToFire(IWeapon*) override {}
+    void OnPickedUp(IWeapon*, EntityId, bool) override {}
+    void OnDropped(IWeapon*, EntityId) override {}
+    void OnMelee(IWeapon*, EntityId) override {}
+    void OnStartTargetting(IWeapon*) override {}
+    void OnStopTargetting(IWeapon*) override {}
+    void OnSelected(IWeapon*, bool) override {}
+} g_gunShots;
+string g_gunPlayer;
+float g_gunSince = 0, g_gunNext = 0;
+int g_gunStage = 0;
+
+// What could keep a press from the vehicle: where the pad's aim and fire are bound, and the filters in force.
+void LogGunInput(IActor* actor, IVehicle* vehicle)
+{
+    IActionMapManager* manager = g_pGame->GetIGameFramework()->GetIActionMapManager();
+    IActionMapIteratorPtr maps = manager->CreateActionMapIterator();
+    while (IActionMap* map = maps ? maps->Next() : nullptr)
+        for (const char* action : { "attack1", "attack1_xi", "xi_v_rotateyaw", "xi_v_rotatepitch", "xi_rotateyaw", "v_rotateyaw" })
+        {
+            const char* keys[4] = {};
+            SActionMapBindInfo info = {};
+            info.keys = keys;
+            if (!map->GetBindInfo(ActionId(action), info, 4) || info.nKeys <= 0) continue;
+            string all;
+            for (int i = 0; i < info.nKeys && i < 4; ++i) { all += " "; all += keys[i] ? keys[i] : "-"; }
+            CryLogAlways("[SplitTest] GUN map=%s enabled=%d action=%s keys=%s", map->GetName(), map->Enabled() ? 1 : 0, action, all.c_str());
+        }
+    IActionFilterIteratorPtr filters = manager->CreateActionFilterIterator();
+    while (IActionFilter* filter = filters ? filters->Next() : nullptr)
+        if (filter->Enabled()) CryLogAlways("[SplitTest] GUN filter on: %s", filter->GetName());
+    CryLogAlways("[SplitTest] GUN vehicle=%s frozen=%d thirdperson=%d", vehicle->GetEntity()->GetName(), static_cast<CActor*>(actor)->IsFrozen() ? 1 : 0, actor->IsThirdPerson() ? 1 : 0);
+}
+
+void LogGun(IVehicle* vehicle, IVehicleSeat* seat, float at)
+{
+    bool any = false;
+    for (int i = 0; i < vehicle->GetWeaponCount(); ++i)
+    {
+        const EntityId id = vehicle->GetWeaponId(i);
+        if (vehicle->GetWeaponParentSeat(id) != seat) continue;
+        IItem* item = g_pGame->GetIGameFramework()->GetIItemSystem()->GetItem(id);
+        IWeapon* weapon = item ? item->GetIWeapon() : nullptr;
+        if (!weapon) continue;
+        any = true;
+        if (!g_gunShots.shots.count(weapon))
+        {
+            g_gunShots.shots[weapon] = 0;
+            weapon->RemoveEventListener(&g_gunShots);
+            weapon->AddEventListener(&g_gunShots, "SplitTestGun");
+        }
+        IVehiclePart* part = vehicle->GetWeaponParentPart(id);
+        const Ang3 angles = part ? Ang3(Matrix33(part->GetLocalTM(false))) : Ang3(ZERO);
+        IFireMode* mode = weapon->GetFireMode(weapon->GetCurrentFireMode());
+        CryLogAlways("[SplitTest] GUN t=%.1f seat=%d(%s) driver=%d gunner=%d weapon=%s part=%s yaw=%.1f pitch=%.1f shots=%d firing=%d canfire=%d ammo=%d lowered=%d current=%d",
+            at, int(seat->GetSeatId()), seat->GetSeatName(), seat->IsDriver() ? 1 : 0, seat->IsGunner() ? 1 : 0, item->GetEntity()->GetClass()->GetName(),
+            part ? part->GetName().c_str() : "none", RAD2DEG(angles.z), RAD2DEG(angles.x), g_gunShots.shots[weapon], mode && mode->IsFiring() ? 1 : 0,
+            mode && mode->CanFire() ? 1 : 0, mode && mode->GetAmmoType() ? vehicle->GetAmmoCount(mode->GetAmmoType()) : -1,
+            static_cast<CWeapon*>(weapon)->IsWeaponLowered() ? 1 : 0, vehicle->GetCurrentWeaponId(seat->GetPassenger()) == id ? 1 : 0);
+    }
+    if (!any) CryLogAlways("[SplitTest] GUN t=%.1f seat=%d(%s) driver=%d gunner=%d has no weapon", at, int(seat->GetSeatId()), seat->GetSeatName(),
+        seat->IsDriver() ? 1 : 0, seat->IsGunner() ? 1 : 0);
+}
+
+// The same press as from the pad, but handed to the vehicle: right stick to the right and fire.
+void PressGun(IActor* actor, IVehicle* vehicle, bool down)
+{
+    IVehicleClient* client = g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicleClient();
+    if (!client) return;
+    client->OnAction(vehicle, actor->GetEntityId(), ActionId("xi_v_rotateyaw"), eAAM_Always, down ? 1.0f : 0.0f);
+    client->OnAction(vehicle, actor->GetEntityId(), g_pGame->Actions().attack1, down ? eAAM_OnPress : eAAM_OnRelease, down ? 1.0f : 0.0f);
+}
+}
+
+void SplitTest::Gun(const char* player)
+{
+    if (!Enabled()) return;
+    g_gunPlayer = player;
+    g_gunSince = gEnv->pTimer->GetCurrTime();
+    g_gunNext = 0;
+    g_gunStage = 0;
+    g_gunShots.shots.clear();
+}
+
+void SplitTest::UpdateGun()
+{
+    if (g_gunPlayer.empty()) return;
+    const float now = gEnv->pTimer->GetCurrTime();
+    const float at = now - g_gunSince;
+    IEntity* entity = gEnv->pEntitySystem->FindEntityByName(g_gunPlayer.c_str());
+    IActor* actor = entity ? ActorOf(entity->GetId()) : nullptr;
+    const bool mine = actor && !gEnv->bServer && actor == g_pGame->GetIGameFramework()->GetClientActor();
+    IVehicle* vehicle = actor && (gEnv->bServer || mine) ? actor->GetLinkedVehicle() : nullptr;
+    IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(actor->GetEntityId()) : nullptr;
+    if (!seat || at > 10 || at < 0)
+    {
+        if (!seat && (gEnv->bServer || mine)) CryLogAlways("[SplitTest] GUN %s sits in no vehicle", g_gunPlayer.c_str());
+        if (mine) SplitScreen::TestHoldAim(0);
+        g_gunPlayer.clear();
+        return;
+    }
+    if (now >= g_gunNext)
+    {
+        g_gunNext = now + 0.5f;
+        LogGun(vehicle, seat, at);
+    }
+    const int stage = at < 1 ? 0 : at < 4 ? 1 : at < 5 ? 2 : at < 8 ? 3 : 4;
+    if (!mine || stage == g_gunStage) return;
+    g_gunStage = stage;
+    CryLogAlways("[SplitTest] GUN %s", stage == 1 ? "presses on the pad" : stage == 3 ? "presses straight to the vehicle" : "lets go");
+    if (stage == 1) { LogGunInput(actor, vehicle); SplitScreen::TestHoldAim(3); }
+    if (stage == 3) PressGun(actor, vehicle, true);
+    if (stage == 4) PressGun(actor, vehicle, false);
 }
 
 void SplitTest::Speed(const char* player)

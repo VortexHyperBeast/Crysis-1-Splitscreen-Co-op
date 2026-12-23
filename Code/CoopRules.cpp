@@ -2339,6 +2339,11 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         else CryLogAlways("[CrysisCoop] CREDITS start");
         return true;
     }
+    else if (params.kind == eFlow_TestGun)
+    {
+        SplitTest::Gun(params.text);
+        return true;
+    }
     else if (params.kind == eFlow_TestBack)
     {
         SplitTest::HoldBack(params.text, params.arg);
@@ -5258,6 +5263,7 @@ void CCoopRules::PostUpdate(float frameTime)
     UpdateVehicleLockFilter();
     UpdateVehicleUse();
     SplitTest::UpdateSpeed();
+    SplitTest::UpdateGun();
     SplitTest::UpdateFrames();
     // Reapply after native actor/item updates, even while the HUD is hidden.
     // This also restores presentation after a normal end, abort or skip.

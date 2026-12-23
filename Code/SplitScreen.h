@@ -52,6 +52,8 @@ bool CinemaOn();
 void UpdateBackHold();
 // Test helper: BACK counts as held on this window's pad, from after seconds on, for hold seconds.
 void TestHoldBack(float after, float hold);
+// Test helper: the right stick is held to the right and the right trigger pulled for that long.
+void TestHoldAim(float hold);
 // The in-game SPLITSCREEN CO-OP screen is open (the Flash menu ignores the mouse).
 bool MenuOpen();
 void SetMenuOpen(bool open);

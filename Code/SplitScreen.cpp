@@ -168,6 +168,7 @@ WORD g_padWaits = 0;                       // buttons still down since the menu 
 bool g_leftWaits = false, g_rightWaits = false;   // the same for the triggers
 DWORD g_backSeen = 0;   // BACK was last down on the player's own pad
 DWORD g_testBackAt = 0, g_testBackFor = 0;   // SplitScreen::TestHoldBack
+DWORD g_testAimAt = 0, g_testAimFor = 0;     // SplitScreen::TestHoldAim
 bool TestBackDown() { return g_testBackFor && int(GetTickCount() - g_testBackAt) >= 0 && GetTickCount() - g_testBackAt < g_testBackFor; }
 
 DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
@@ -187,6 +188,13 @@ DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
         if (TestBackDown())
         {
             read.buttons |= 0x0020;
+            read.packet = GetTickCount();
+        }
+        if (g_testAimFor && GetTickCount() - g_testAimAt < g_testAimFor)
+        {
+            read.rx = 32767;
+            read.ry = 0;
+            read.rt = 255;
             read.packet = GetTickCount();
         }
         // The same for BACK, with how long it was held: the vote, the map and the pause menu share it.
@@ -872,6 +880,11 @@ void SplitScreen::TestHoldBack(float after, float hold)
 {
     g_testBackAt = GetTickCount() + DWORD(after * 1000);
     g_testBackFor = DWORD(hold * 1000);
+}
+void SplitScreen::TestHoldAim(float hold)
+{
+    g_testAimAt = GetTickCount();
+    g_testAimFor = DWORD(hold * 1000);
 }
 bool SplitScreen::BackReserved()
 {
