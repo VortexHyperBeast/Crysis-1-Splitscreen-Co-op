@@ -152,6 +152,9 @@ foreach(unit HUD/HUD HUD/HUDRadar HUD/HUDMissionObjectiveSystem HUD/HUDTextEvent
         # just after a skip vote must not open the menu.
         coop_objective_replace(source "if(m_fBackPressedTime && (now-m_fBackPressedTime)<0.2f)"
             "if(m_fBackPressedTime && (now-m_fBackPressedTime)<0.2f && !SplitScreen::BackReserved())")
+        # Nor may a hold that began with the vote open the objectives once the scene is over.
+        coop_objective_replace(source "\t\t\tm_fBackPressedTime = 0.0f;\n\t\t\tOnAction(g_pGame->Actions().hud_show_multiplayer_scoreboard, eIS_Pressed, 1);"
+            "\t\t\tm_fBackPressedTime = 0.0f;\n\t\t\tif(!SplitScreen::BackReserved())\n\t\t\t\tOnAction(g_pGame->Actions().hud_show_multiplayer_scoreboard, eIS_Pressed, 1);")
         coop_objective_replace(source "#include \"CoopObjectives.h\"" "#include \"CoopObjectives.h\"\n#include \"SplitScreen.h\"")
     endif()
     set(output "${CMAKE_BINARY_DIR}/generated/${unit}.cpp")

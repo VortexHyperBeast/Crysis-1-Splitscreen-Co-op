@@ -2,11 +2,12 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test100
+## test101
 Not tested yet.
 - Closing the pause menu clears everything the vehicle was told while it stood still, so the driver goes on at once.
 - A trigger pressed just before the pause menu closes works at once, instead of only after everything was let go.
 - Pause menu: the D-pad or stick held while it opens no longer moves the selection; a held stick must rest for half a second first.
+- Holding BACK to skip a scene that ends meanwhile no longer opens the objectives.
 - For tests: `split_test speed <player>` and `split_test flat <player>`.
 - Boarding a teammate's vehicle needs the view on the vehicle itself, not on the empty space at its corners.
 

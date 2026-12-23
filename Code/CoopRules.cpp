@@ -1823,8 +1823,12 @@ void CCoopRules::UpdateVehicleUse()
             IScriptTable* script = local->GetEntity()->GetScriptTable();
             IEntity* target = script && script->GetValue("OnUseEntityId", offered) ? gEnv->pEntitySystem->GetEntity(EntityId(offered.n)) : nullptr;
             const EntityId lookAt = local->GetGameObject()->GetWorldQuery() ? local->GetGameObject()->GetWorldQuery()->GetLookAtEntityId() : 0;
-            CryLogAlways("[CrysisCoop] VEHICLE use on foot vehicle=%s distance=%.1f offered=%s lookat=%d", nearest->GetEntity()->GetName(), distance,
-                target ? target->GetName() : "nothing", lookAt == nearest->GetEntityId() ? 1 : 0);
+            int free = 0;
+            for (TVehicleSeatId id = 1; id <= TVehicleSeatId(nearest->GetSeatCount()); ++id)
+                if (IVehicleSeat* seat = nearest->GetSeatById(id)) free += seat->GetPassenger() ? 0 : 1;
+            CryLogAlways("[CrysisCoop] VEHICLE use on foot vehicle=%s distance=%.1f offered=%s lookat=%d seats=%d free=%d team=%d ask=%d", nearest->GetEntity()->GetName(), distance,
+                target ? target->GetName() : "nothing", lookAt == nearest->GetEntityId() ? 1 : 0, int(nearest->GetSeatCount()), free,
+                TakesTeammates(*nearest) ? 1 : 0, BoardableVehicle(*local) == nearest ? 1 : 0);
         }
         IVehicle* board = BoardableVehicle(*local);
         m_boardVehicle = board ? board->GetEntityId() : 0;

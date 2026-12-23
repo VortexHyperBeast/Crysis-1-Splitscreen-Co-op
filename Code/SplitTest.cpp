@@ -755,9 +755,24 @@ void Status()
         {
             const Vec3 at = actor->GetEntity()->GetWorldPos();
             IVehicle* vehicle = actor->GetLinkedVehicle();
-            CryLogAlways("[SplitTest] player %s channel=%d health=%d energy=%.0f protection=%s pos=%.1f,%.1f,%.1f fromRespawn=%.0f vehicle=%s",
+            string seats;
+            if (vehicle)
+            {
+                IVehicleSeat* own = vehicle->GetSeatForPassenger(actor->GetEntityId());
+                string empty, one;
+                for (TVehicleSeatId id = 1; id <= TVehicleSeatId(vehicle->GetSeatCount()); ++id)
+                    if (IVehicleSeat* seat = vehicle->GetSeatById(id))
+                    {
+                        if (seat->GetPassenger()) continue;
+                        one.Format(" %d%s", int(id), seat->IsLocked() ? "(locked)" : seat->IsDriver() ? "(driver)" : "");
+                        empty += one;
+                    }
+                seats.Format(" seat=%d driver=%d seats=%d free=%s", own ? int(own->GetSeatId()) : 0, own && own->IsDriver() ? 1 : 0,
+                    int(vehicle->GetSeatCount()), empty.empty() ? " none" : empty.c_str());
+            }
+            CryLogAlways("[SplitTest] player %s channel=%d health=%d energy=%.0f protection=%s pos=%.1f,%.1f,%.1f fromRespawn=%.0f vehicle=%s%s",
                 actor->GetEntity()->GetName(), channel, actor->GetHealth(), Energy(actor), CCoopRevive::Protection(actor->GetEntityId()),
-                at.x, at.y, at.z, at.GetDistance(respawn), vehicle ? vehicle->GetEntity()->GetName() : "none");
+                at.x, at.y, at.z, at.GetDistance(respawn), vehicle ? vehicle->GetEntity()->GetName() : "none", seats.c_str());
         }
 }
 
