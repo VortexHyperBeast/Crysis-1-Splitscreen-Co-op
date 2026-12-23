@@ -2247,6 +2247,11 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         else CryLogAlways("[CrysisCoop] CREDITS start");
         return true;
     }
+    else if (params.kind == eFlow_TestSpeed)
+    {
+        SplitTest::Speed(params.text);
+        return true;
+    }
     else if (params.kind == eFlow_VehiclePrompt)
     {
         // Seat locks exist on the server only; without this a client offers ENTER on a locked vehicle.
@@ -5142,6 +5147,7 @@ void CCoopRules::PostUpdate(float frameTime)
     UpdateSeatFreeze();
     UpdateVehicleLockFilter();
     UpdateVehicleUse();
+    SplitTest::UpdateSpeed();
     // Reapply after native actor/item updates, even while the HUD is hidden.
     // This also restores presentation after a normal end, abort or skip.
     UpdateSceneTeam();

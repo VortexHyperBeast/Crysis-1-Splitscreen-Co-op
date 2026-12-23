@@ -6,6 +6,7 @@
 #include "Game.h"
 #include "NanoSuit.h"
 #include "Player.h"
+#include "VehicleMovementBase.h"
 
 #include <ICmdLine.h>
 #include <IEntityProxy.h>
@@ -826,6 +827,138 @@ void UpdateShoot(float now)
         CryLogAlways("[SplitTest] shoot: no clear ground in front of %s", target->GetEntity()->GetName());
 }
 
+string g_speedPlayer;
+float g_speedUntil = 0, g_speedNext = 0;
+
+// The movement keeps its input to itself.
+struct SMovementPeek : public CVehicleMovementBase
+{
+    static const SVehicleMovementAction& Action(CVehicleMovementBase& movement) { return movement.*(&SMovementPeek::m_movementAction); }
+};
+
+bool Wheeled(IVehicle* vehicle)
+{
+    IVehicleMovement* movement = vehicle->GetMovement();
+    return movement && (movement->GetMovementType() == IVehicleMovement::eVMT_Land || movement->GetMovementType() == IVehicleMovement::eVMT_Amphibious);
+}
+
+void LogSpeed(IActor* actor)
+{
+    IVehicle* vehicle = actor->GetLinkedVehicle();
+    if (!vehicle) { CryLogAlways("[SplitTest] speed %s: on foot", actor->GetEntity()->GetName()); return; }
+    IEntity* entity = vehicle->GetEntity();
+    IVehicleMovement* movement = vehicle->GetMovement();
+    IVehicleSeat* seat = vehicle->GetSeatForPassenger(actor->GetEntityId());
+    const SVehicleMovementAction none, *input = &none;
+    if (Wheeled(vehicle)) input = &SMovementPeek::Action(*static_cast<CVehicleMovementBase*>(movement));
+    IPhysicalEntity* body = entity->GetPhysics();
+    pe_status_vehicle state;
+    pe_status_dynamics motion;
+    pe_status_awake awake;
+    const bool wheels = body && body->GetType() == PE_WHEELEDVEHICLE && body->GetStatus(&state);
+    const bool moves = body && body->GetStatus(&motion);
+    const Vec3 at = entity->GetWorldPos();
+    CryLogAlways("[SplitTest] speed %s vehicle=%s seat=%d driver=%d pos=%.1f,%.1f,%.1f slope=%.0f speed=%.1f engine=%d throttle=%.2f steer=%.2f brake=%d "
+        "pedal=%.2f handbrake=%d awake=%d contacts=%d",
+        actor->GetEntity()->GetName(), entity->GetName(), seat ? int(seat->GetSeatId()) : 0, seat && seat->IsDriver() ? 1 : 0, at.x, at.y, at.z,
+        RAD2DEG(asin_tpl(clamp_tpl(entity->GetWorldTM().GetColumn1().z, -1.0f, 1.0f))), moves ? motion.v.GetLength() : -1.0f,
+        movement && movement->IsPowered() ? 1 : 0, input->power, input->rotateYaw, input->brake ? 1 : 0,
+        wheels ? state.pedal : 0.0f, wheels ? state.bHandBrake : -1, body ? body->GetStatus(&awake) : -1, movement ? movement->GetWheelContacts() : -1);
+}
+
+// A strip of dry terrain, 100 m long and 12 m wide, that rises less than 4 in 100 and has nothing standing on it.
+bool FlatStrip(const Vec3& start, const Vec3& along)
+{
+    I3DEngine* world = gEnv->p3DEngine;
+    const Vec3 across(along.y, -along.x, 0);
+    const int size = world->GetTerrainSize();
+    for (float side : { 0.0f, -6.0f, 6.0f })
+    {
+        float last = -1;
+        for (float distance = 0; distance <= 100; distance += 5)
+        {
+            Vec3 at = start + along * distance + across * side;
+            if (at.x < 50 || at.y < 50 || at.x > size - 50 || at.y > size - 50) return false;
+            at.z = world->GetTerrainElevation(at.x, at.y);
+            if (at.z < world->GetWaterLevel(&at) + 1 || (last >= 0 && fabsf(at.z - last) > 0.2f)) return false;
+            if (side != 0 && fabsf(at.z - world->GetTerrainElevation(at.x - across.x * side, at.y - across.y * side)) > 0.3f) return false;
+            last = at.z;
+        }
+    }
+    for (float side : { 0.0f, -2.0f, 2.0f, -5.0f, 5.0f })
+        for (float distance = 0; distance < 100; distance += 10)
+        {
+            Vec3 from = start + along * distance + across * side, to = from + along * 10;
+            from.z = world->GetTerrainElevation(from.x, from.y) + 0.8f;
+            to.z = world->GetTerrainElevation(to.x, to.y) + 0.8f;
+            ray_hit hit;
+            if (gEnv->pPhysicalWorld->RayWorldIntersection(from, to - from, ent_static | ent_terrain | ent_rigid | ent_sleeping_rigid,
+                    rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1) ||
+                gEnv->pPhysicalWorld->RayWorldIntersection(from, Vec3(0, 0, 15), ent_static, rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1)) return false;
+        }
+    return true;
+}
+
+bool FindFlat(const Vec3& centre, Vec3& start, Vec3& along)
+{
+    // Rings around the place, nearest first.
+    for (int ring = 0; ring <= 60; ++ring)
+        for (int x = -ring; x <= ring; ++x)
+            for (int y = -ring; y <= ring; y += (x == -ring || x == ring || !ring) ? 1 : ring * 2)
+                for (int turn = 0; turn < 8; ++turn)
+                {
+                    start = centre + Vec3(x * 20.0f, y * 20.0f, 0);
+                    along = Matrix33::CreateRotationZ(turn * gf_PI * 0.25f).GetColumn1();
+                    if (!FlatStrip(start, along)) continue;
+                    start.z = gEnv->p3DEngine->GetTerrainElevation(start.x, start.y);
+                    return true;
+                }
+    return false;
+}
+
+void SeatIn(CActor* player, IVehicle* vehicle)
+{
+    const Matrix34 tm = vehicle->GetEntity()->GetWorldTM();
+    Rules()->MovePlayer(player, tm.GetTranslation() + tm.GetColumn0() * 4.0f + Vec3(0, 0, 1), Ang3(Quat(tm)));
+    g_rider = player->GetEntityId();
+    g_ride = vehicle->GetEntityId();
+    g_rideAt = gEnv->pTimer->GetCurrTime() + 2;
+}
+
+void Flat(CActor* player)
+{
+    if (player->GetLinkedVehicle()) { CryLogAlways("[SplitTest] flat: %s must be on foot", player->GetEntity()->GetName()); return; }
+    const Vec3 from = player->GetEntity()->GetWorldPos();
+    IVehicle* best = nullptr;
+    float nearest = 1e9f;
+    IVehicleIteratorPtr vehicles = g_pGame->GetIGameFramework()->GetIVehicleSystem()->CreateVehicleIterator();
+    while (IVehicle* vehicle = vehicles->Next())
+    {
+        IEntity* entity = vehicle->GetEntity();
+        // Cars only: a tank is patrolling or part of the story more often than not.
+        if (vehicle->IsDestroyed() || entity->IsHidden() || !entity->GetGuid() || !Wheeled(vehicle) || strstr(entity->GetClass()->GetName(), "tank")) continue;
+        bool empty = vehicle->GetSeatCount() > 0;
+        for (TVehicleSeatId id = 1; id <= TVehicleSeatId(vehicle->GetSeatCount()); ++id)
+            if (IVehicleSeat* seat = vehicle->GetSeatById(id)) empty = empty && !seat->GetPassenger() && !(id == 1 && seat->IsLocked());
+        const float distance = entity->GetWorldPos().GetDistance(from);
+        if (!empty || distance >= nearest) continue;
+        nearest = distance;
+        best = vehicle;
+    }
+    if (!best) { CryLogAlways("[SplitTest] flat: no empty car in this level"); return; }
+    Vec3 start, along;
+    if (!FindFlat(from, start, along)) { CryLogAlways("[SplitTest] flat: no flat open ground within 1200 m of %s", player->GetEntity()->GetName()); return; }
+    IEntity* entity = best->GetEntity();
+    const Quat turn = Quat::CreateRotationVDir(along);
+    start.z += 0.7f;
+    PlaceCoopVTOL(*Rules(), *best, start, turn);   // on every peer, any vehicle
+    pe_action_awake wake;
+    if (entity->GetPhysics()) entity->GetPhysics()->Action(&wake);
+    CryLogAlways("[SplitTest] flat: %s with %s at %.1f,%.1f,%.1f, 100 m free towards %.2f,%.2f", player->GetEntity()->GetName(), entity->GetName(),
+        start.x, start.y, start.z, along.x, along.y);
+    SeatIn(player, best);
+}
+
 void Ride(CActor* player)
 {
     const Vec3 respawn = Rules()->RespawnPoint();
@@ -846,11 +979,7 @@ void Ride(CActor* player)
         best = vehicle;
     }
     if (!best) { CryLogAlways("[SplitTest] ride: no empty ground vehicle more than 60 m from the respawn point in this level"); return; }
-    const Matrix34 tm = best->GetEntity()->GetWorldTM();
-    Rules()->MovePlayer(player, tm.GetTranslation() + tm.GetColumn0() * 4.0f + Vec3(0, 0, 1), Ang3(Quat(tm)));
-    g_rider = player->GetEntityId();
-    g_ride = best->GetEntityId();
-    g_rideAt = gEnv->pTimer->GetCurrTime() + 2;
+    SeatIn(player, best);
     CryLogAlways("[SplitTest] ride %s goes to %s, %.0f m from the respawn point", player->GetEntity()->GetName(), best->GetEntity()->GetName(), nearest);
 }
 
@@ -944,6 +1073,15 @@ void Command(IConsoleCmdArgs* args)
         if (CActor* actor = PlayerArg(arg(2))) Shoot(actor, atof(arg(3)) > 0 ? float(atof(arg(3))) : 30.0f, arg(4));
     }
     else if (!stricmp(verb, "ride") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) Ride(actor); }
+    else if (!stricmp(verb, "flat") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) Flat(actor); }
+    else if (!stricmp(verb, "speed") && *arg(2))
+    {
+        if (CActor* actor = PlayerArg(arg(2)))
+        {
+            SplitTest::Speed(actor->GetEntity()->GetName());
+            Rules()->SendFlowEvent(CCoopRules::eFlow_TestSpeed, actor->GetEntity()->GetName());
+        }
+    }
     else CryLogAlways("[SplitTest] unknown: %s (see SplitTest.h)", args->GetCommandLine());
 }
 }
@@ -1000,4 +1138,26 @@ void SplitTest::Update(CCoopRules& rules)
     UpdateShoot(now);
     UpdateRide(now);
     UpdateProtect(now);
+}
+
+void SplitTest::Speed(const char* player)
+{
+    if (!Enabled()) return;
+    g_speedPlayer = player;
+    g_speedNext = 0;
+    g_speedUntil = gEnv->pTimer->GetCurrTime() + 10;
+}
+
+void SplitTest::UpdateSpeed()
+{
+    if (g_speedPlayer.empty()) return;
+    const float now = gEnv->pTimer->GetCurrTime();
+    if (now > g_speedUntil || g_speedUntil > now + 11) { g_speedPlayer.clear(); return; }
+    if (now < g_speedNext) return;
+    g_speedNext = now + 1;
+    // The server follows the player; of the clients only that player's own.
+    IActor* local = gEnv->bServer ? nullptr : g_pGame->GetIGameFramework()->GetClientActor();
+    IEntity* entity = gEnv->pEntitySystem->FindEntityByName(g_speedPlayer.c_str());
+    IActor* actor = entity ? ActorOf(entity->GetId()) : nullptr;
+    if (actor && (gEnv->bServer || actor == local)) LogSpeed(actor);
 }

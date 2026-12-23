@@ -814,6 +814,10 @@ void CSplitMenu::HoldVehicle(bool hold)
         if (m_heldVehicle == vehicle->GetEntityId() && !air)
         {
             vehicle->OnAction(eVAI_Brake, eAAM_OnRelease, 0, id);
+            // To be sure of it: no input at all is left, and physics that fell asleep under the brake run again.
+            if (vehicle->GetMovement()) vehicle->GetMovement()->ResetInput();
+            pe_action_awake wake;
+            if (vehicle->GetEntity()->GetPhysics()) vehicle->GetEntity()->GetPhysics()->Action(&wake);
             CryLogAlways("[SplitScreen] Pause menu: %s released", vehicle->GetEntity()->GetName());
         }
         m_heldVehicle = 0;

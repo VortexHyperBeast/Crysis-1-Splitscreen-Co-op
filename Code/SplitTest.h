@@ -21,6 +21,9 @@ class CCoopRules;
 //   split_test protect <player>          down, back up, then hits after 0.5 s and 4 s; logs what each one did
 //   split_test shoot <player> [seconds] [enemy]  puts an armed enemy in front of a player, who then attacks by its own AI
 //   split_test ride <player>             seats a player in a ground vehicle more than 60 m from the respawn point
+//   split_test speed <player>            once a second for 10 s, in the server log and the driver's own: vehicle, speed, engine,
+//                                        the input it was given (throttle, steer, brake) and what its physics use (pedal, handbrake, awake)
+//   split_test flat <player>             the same on flat open ground: the nearest empty car is put there and the player into its driver seat
 // In a player's log: "[SplitTest] PAUSE ..." = the pause menu's state, buttons and commands.
 namespace SplitTest
 {
@@ -29,4 +32,7 @@ void Init();
 void Shutdown();
 // Server, every frame.
 void Update(CCoopRules& rules);
+// Server and clients: the vehicle that this player rides in goes to the log for 10 s.
+void Speed(const char* player);
+void UpdateSpeed();
 }
