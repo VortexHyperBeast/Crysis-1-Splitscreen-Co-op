@@ -23,6 +23,9 @@ int g_pad = -1;            // XInput user index owned by this player
 bool g_kbm = false;        // owns keyboard and mouse
 bool g_mute = false;
 bool g_tags = false;
+bool g_tagsSetup = false;   // as the setup screen has it
+int g_keptLook = -1, g_keptInvert = -1;   // the player's own from pausemenu.cfg, -1 = the profile's
+float g_keepAt = -1;        // the original menu changed one of them: keep it then
 int g_subtitles = -1;     // hud_subtitles for every window, -1 = profile's
 RECT g_rect = {};
 bool g_hasRect = false;
@@ -159,6 +162,7 @@ XInputGetCapabilitiesFn g_getCapabilities = nullptr;
 // The pause menu has the pad: the game sees it at rest, so whatever was held is let go. Buttons
 // still down when the menu closes (A on RESUME) reach the game only after they were released.
 bool g_padPaused = false, g_padWaitsForRelease = false;
+DWORD g_backSeen = 0;   // BACK was last down on the player's own pad
 
 DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
 {
@@ -180,6 +184,7 @@ DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
             CryLogAlways("[SplitScreen] Pad %d: X pressed", g_pad);
         }
         s_last = read;
+        if (read.buttons & 0x0020) { const DWORD tick = GetTickCount(); g_backSeen = tick ? tick : 1; }
         s_present = true;
         s_lostAt = 0;
         if (g_padWaitsForRelease && !read.buttons && read.lt < 30 && read.rt < 30) g_padWaitsForRelease = false;
@@ -365,6 +370,50 @@ HWND CoveringWindow()
     return search.found;
 }
 
+string PlayerFile(const char* file)
+{
+    char documents[MAX_PATH] = {};
+    string path;
+    if (g_player && SUCCEEDED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents)))
+        path.Format("%s\\My Games\\Crysis SplitScreen\\Player%d\\%s", documents, g_player, file);
+    return path;
+}
+
+void LoadSettings()
+{
+    const string path = PlayerFile("pausemenu.cfg");
+    FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "r");
+    if (!file) return;
+    char key[64] = {};
+    int value = 0, tags = -1, setup = -1;
+    while (fscanf(file, "%63s %d", key, &value) == 2)
+    {
+        if (!strcmp(key, "look")) g_keptLook = value < 10 ? 10 : value > 100 ? 100 : value;
+        else if (!strcmp(key, "invert")) g_keptInvert = value ? 1 : 0;
+        else if (!strcmp(key, "tags")) tags = value ? 1 : 0;
+        else if (!strcmp(key, "tagssetup")) setup = value ? 1 : 0;
+    }
+    fclose(file);
+    if (tags >= 0 && setup == (g_tagsSetup ? 1 : 0)) g_tags = tags != 0;
+}
+
+// The profile brings its own look speed and invert at the start: the player's come after it, in every level.
+void UpdateSettings(float now)
+{
+    static bool s_there = false;
+    const bool there = g_pGame && !g_pGame->GetIGameFramework()->IsInLevelLoad() && g_pGame->GetIGameFramework()->GetClientActor();
+    if (there && !s_there && g_keptLook >= 0 && g_keptInvert >= 0)
+    {
+        char value[16];
+        sprintf_s(value, "%d", g_keptLook);
+        if (ICVar* look = gEnv->pConsole->GetCVar("cl_controllersensitivity")) look->Set(value);
+        if (ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController")) invert->Set(g_keptInvert);
+        CryLogAlways("[SplitScreen] Settings applied: look=%d invert=%d tags=%d", g_keptLook, g_keptInvert, g_tags ? 1 : 0);
+    }
+    s_there = there;
+    if (g_keepAt >= 0 && now >= g_keepAt) { g_keepAt = -1; SplitScreen::KeepSettings(); }
+}
+
 void ApplyWindow()
 {
     if (!g_hasRect || !g_window) return;
@@ -417,7 +466,8 @@ void SplitScreen::Init()
     g_kbm = Flag("split_kbm");
     g_mute = Flag("split_mute");
     if (const char* subtitles = Arg("split_subtitles")) g_subtitles = atoi(subtitles);
-    if (const char* tags = Arg("split_tags")) g_tags = atoi(tags) != 0;
+    if (const char* tags = Arg("split_tags")) g_tags = g_tagsSetup = atoi(tags) != 0;
+    LoadSettings();
     if (const char* cinema = Arg("split_cinema"))
     {
         int x = 0, y = 0, w = 0, h = 0;
@@ -520,10 +570,8 @@ void NoteExit(const char* file, int cause, bool connected, bool toMenu)
 {
     if (g_exitNoted || !g_player) return;
     g_exitNoted = true;
-    char documents[MAX_PATH] = {};
-    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return;
-    string path;
-    path.Format("%s\\My Games\\Crysis SplitScreen\\Player%d\\%s", documents, g_player, file);
+    const string path = PlayerFile(file);
+    if (path.empty()) return;
     if (FILE* out = fopen(path.c_str(), "w"))
     {
         fprintf(out, "cause %d connected %d menu %d\n", cause, connected ? 1 : 0, toMenu ? 1 : 0);
@@ -587,6 +635,7 @@ void SplitScreen::Update()
     }
     ApplyDevices();
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    UpdateSettings(now);
     if (now >= g_nextWindowCheck)
     {
         g_nextWindowCheck = now + 0.5f;
@@ -632,6 +681,24 @@ void SplitScreen::Update()
 
 bool SplitScreen::Enabled() { return g_player > 0; }
 bool SplitScreen::PadPlayer() { return g_player > 0 && !g_kbm; }
+bool SplitScreen::PauseByPad() { return g_player > 0 && (!g_kbm || (g_backSeen && GetTickCount() - g_backSeen < 500)); }
+void SplitScreen::KeepSettings()
+{
+    ICVar* look = gEnv->pConsole->GetCVar("cl_controllersensitivity");
+    ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController");
+    if (!look || !invert) return;
+    g_keptLook = int(look->GetFVal() + 0.5f);
+    g_keptInvert = invert->GetIVal() ? 1 : 0;
+    const string path = PlayerFile("pausemenu.cfg");
+    FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "w");
+    if (file)
+    {
+        // The setup screen's tags setting is noted too: once the team changes it there, that counts again.
+        fprintf(file, "look %d\ninvert %d\ntags %d\ntagssetup %d\n", g_keptLook, g_keptInvert, g_tags ? 1 : 0, g_tagsSetup ? 1 : 0);
+        fclose(file);
+    }
+    CryLogAlways("[SplitScreen] Settings kept=%d: look=%d invert=%d tags=%d", file ? 1 : 0, g_keptLook, g_keptInvert, g_tags ? 1 : 0);
+}
 void SplitScreen::SetPadPaused(bool paused)
 {
     if (g_padPaused && !paused) g_padWaitsForRelease = true;
@@ -654,6 +721,8 @@ void SplitScreen::LeaveGame()
 SplitScreen::EMenuCommand SplitScreen::MenuCommand(const char* command)
 {
     if (!g_player || !command) return MenuCommand_Allowed;
+    for (const char* name : { "cl_controllersensitivity", "cl_invertController" })
+        if (!stricmp(command, name) && gEnv->pTimer) g_keepAt = gEnv->pTimer->GetAsyncTime().GetSeconds() + 0.5f;
     for (const char* name : { "SetVideoMode", "r_Fullscreen" })
         if (!stricmp(command, name)) return MenuCommand_Ignored;
     for (const char* name : { "LoadMod", "UnloadMOD", "LoadGame", "SaveGame", "DeleteSaveGame", "StartSingleplayerGame", "Restart",

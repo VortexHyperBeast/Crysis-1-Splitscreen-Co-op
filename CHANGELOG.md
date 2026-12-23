@@ -4,6 +4,9 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 
 ## test97
 Not tested yet. The window positions were checked by calculation for 2 landscape monitors plus 1 upright one, 2 to 4 players.
+- **Player 1 with a pad and the keyboard gets the pad pause menu too:** tapping BACK opens it, so player 1 can leave with the pad. Esc still opens the original menu, or closes the pad menu.
+- Look speed, invert look and teammate tags are saved for each player at every change (`PlayerN\pausemenu.cfg`). D-pad left/right or A changes them. Tags are still off by default, and changing them in the setup screen counts for everyone again.
+- Pause menu: one push of the stick moves one row. A stick held for long no longer makes the selection run.
 - Several monitors: a monitor to the left of (or above) the main one gets its window. Its negative position was probably read as another switch.
 - With more players than monitors, an upright monitor is shared first: two 9:8 views, one above the other. Before, the main monitor was cut into two very flat views.
 - One player alone on an upright monitor gets a 9:8 view in the middle with black around it. Over the full height the HUD would run off the sides.
@@ -11,7 +14,7 @@ Not tested yet. The window positions were checked by calculation for 2 landscape
 - The setup screen's preview shows upright monitors.
 
 ## test96
-Not tested yet.
+On the Ally: leaving closes only that player's window, they stay out, and BACK + START brings them back with all their items. Invert look is kept after rejoining. Not tested: the last player leaving, driving with a held stick.
 - **Leaving from the pause menu no longer crashes.** The game was deleted while it was still updating. The launcher also counts it as "left" now, whatever happens while the window closes.
 - A stick that is already pushed when the pause menu opens doesn't move the selection.
 

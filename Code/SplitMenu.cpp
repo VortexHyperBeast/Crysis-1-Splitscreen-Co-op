@@ -767,6 +767,8 @@ void CSplitMenu::OpenPause()
     // What is held now (BACK) is not a press in the menu.
     m_pausePad.connected = SplitScreen::ReadPad(m_pausePad.buttons, m_pausePad.lx, m_pausePad.ly);
     m_pauseStickHeld = true;
+    m_pauseStick = 0;
+    m_pauseStickRest = -1;
     SplitScreen::SetPadPaused(true);
     CryLogAlways("[SplitScreen] Pause menu opened");
 }
@@ -790,19 +792,27 @@ void CSplitMenu::ClosePause()
     CryLogAlways("[SplitScreen] Pause menu closed");
 }
 
-void CSplitMenu::ChangePause(int direction)
+void CSplitMenu::ChangePause(int direction, bool wrap)
 {
     m_pauseChanged = true;
     if (m_pauseRow == Pause_LookSpeed)
     {
         if (ICVar* speed = gEnv->pConsole->GetCVar("cl_controllersensitivity"))
-            speed->Set(float(min(100, max(10, int(speed->GetFVal() / 5.0f + 0.5f) * 5 + direction * 5))));
+        {
+            int next = int(speed->GetFVal() / 5.0f + 0.5f) * 5 + direction * 5;
+            if (next > 100) next = wrap ? 10 : 100;   // A only goes up: it starts again at the lowest
+            string value;
+            value.Format("%d", max(10, next));
+            speed->Set(value.c_str());
+        }
     }
     else if (m_pauseRow == Pause_Invert)
     {
         if (ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController")) invert->Set(invert->GetIVal() ? 0 : 1);
     }
     else if (m_pauseRow == Pause_Tags) SplitScreen::SetTeammateTags(!SplitScreen::TeammateTags());
+    else return;
+    SplitScreen::KeepSettings();
 }
 
 void CSplitMenu::UpdatePause()
@@ -812,9 +822,24 @@ void CSplitMenu::UpdatePause()
     SPad& pad = m_pausePad;
     pad.previous = pad.buttons;
     pad.connected = SplitScreen::ReadPad(pad.buttons, pad.lx, pad.ly);
-    if (fabsf(pad.lx) < 0.4f && fabsf(pad.ly) < 0.4f) m_pauseStickHeld = false;
-    if (m_pauseStickHeld) pad.lx = pad.ly = 0;
+    // One push of the stick is one direction until it has been back in the middle for a moment.
+    // A stick held since before the menu opened counts only after that.
+    const float now = Now();
+    const float x = pad.lx, y = pad.ly;
+    if (pad.connected && fabsf(x) < 0.3f && fabsf(y) < 0.3f)
+    {
+        if (m_pauseStickRest < 0) m_pauseStickRest = now;
+        if (now - m_pauseStickRest > 0.05f) { m_pauseStickHeld = false; m_pauseStick = 0; }
+    }
+    else m_pauseStickRest = -1;
+    if (!m_pauseStickHeld && !m_pauseStick && (fabsf(x) > 0.6f || fabsf(y) > 0.6f))
+        m_pauseStick = fabsf(x) > fabsf(y) ? (x < 0 ? Pad_Left : Pad_Right) : (y > 0 ? Pad_Up : Pad_Down);
+    pad.lx = m_pauseStick == Pad_Left ? -1.0f : m_pauseStick == Pad_Right ? 1.0f : 0.0f;
+    pad.ly = m_pauseStick == Pad_Down ? -1.0f : m_pauseStick == Pad_Up ? 1.0f : 0.0f;
+    const unsigned short held = pad.heldDirection;
     ReadDirections(pad);
+    // The few rows move one per press; only the look speed runs on while it is held.
+    if (pad.nav && pad.nav == held && ((held & (Pad_Up | Pad_Down)) || m_pauseRow != Pause_LookSpeed)) pad.nav = 0;
     const int up = (pad.nav & Pad_Up) ? -1 : (pad.nav & Pad_Down) ? 1 : 0;
     const int side = (pad.nav & Pad_Left) ? -1 : (pad.nav & Pad_Right) ? 1 : 0;
     const bool accept = pad.Pressed(Pad_A);
@@ -833,7 +858,7 @@ void CSplitMenu::UpdatePause()
     else if (up) m_pauseRow = (m_pauseRow + up + Pause_Count) % Pause_Count;
     else if (accept && m_pauseRow == Pause_Resume) ClosePause();
     else if (accept && m_pauseRow == Pause_Leave) m_leaveAsked = true;
-    else if (side || accept) ChangePause(side ? side : 1);
+    else if (side || accept) ChangePause(side ? side : 1, !side);
     if (!SplitTest::Enabled()) return;
     static string s_logged;
     string state;

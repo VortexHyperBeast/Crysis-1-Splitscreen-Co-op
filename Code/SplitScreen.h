@@ -53,9 +53,13 @@ void UpdateBackHold();
 // The in-game SPLITSCREEN CO-OP screen is open (the Flash menu ignores the mouse).
 bool MenuOpen();
 void SetMenuOpen(bool open);
-// This window belongs to a pad player. It has no mouse cursor, which the game's Flash pause menu
-// needs, so it gets one of its own (CSplitMenu::OpenPause).
+// The pause menu was asked for with a pad. The game's Flash pause menu needs a mouse cursor, so a pad
+// gets one of its own (CSplitMenu::OpenPause). Always true for players without the keyboard.
+bool PauseByPad();
+// This window has no keyboard and mouse.
 bool PadPlayer();
+// The pause menu's settings, kept per player in PlayerN/pausemenu.cfg: written at every change.
+void KeepSettings();
 // While the pause menu is open the game sees the pad at rest, and after it until its buttons are up.
 void SetPadPaused(bool paused);
 // The pad as it really is.

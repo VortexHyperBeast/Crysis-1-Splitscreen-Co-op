@@ -138,10 +138,10 @@ coop_replace_menu_fragment(coop_flash_menu_source
     "#include \"CoopMenu.h\"\n#include \"CoopGame.h\"\n#include \"SplitScreen.h\"\n#include \"SplitTest.h\"\n")
 # The pause menu in a running split-screen game. The original needs the Windows cursor, which a pad
 # player's window doesn't have, and lists buttons of hidden pages: pad players get CSplitMenu's.
-# The keyboard player keeps the original, with only the commands that are safe for the team.
+# The keyboard player gets that one with their pad's BACK; Esc keeps the original (or closes ours), with only the commands that are safe for the team.
 coop_replace_menu_fragment(coop_flash_menu_source
     "\tif(gEnv->pSystem->IsEditor() || gEnv->pSystem->IsDedicated()) return;\n\n\t// prevent the menu of showing if the 'Press Fire to start level' screen is present\n"
-    "\tif(gEnv->pSystem->IsEditor() || gEnv->pSystem->IsDedicated()) return;\n\tif(bShow && !m_bUpdate && SplitScreen::PadPlayer() && g_pGame->GetIGameFramework()->GetClientChannel())\n\t{\n\t\tstatic_cast<CCoopGame*>(g_pGame)->SplitMenu().OpenPause();\n\t\treturn;\n\t}\n\n\t// prevent the menu of showing if the 'Press Fire to start level' screen is present\n")
+    "\tif(gEnv->pSystem->IsEditor() || gEnv->pSystem->IsDedicated()) return;\n\tif(bShow && !m_bUpdate && SplitScreen::Enabled() && g_pGame->GetIGameFramework()->GetClientChannel())\n\t{\n\t\tCSplitMenu& splitMenu = static_cast<CCoopGame*>(g_pGame)->SplitMenu();\n\t\tif(SplitScreen::PauseByPad())\n\t\t{\n\t\t\tsplitMenu.OpenPause();\n\t\t\treturn;\n\t\t}\n\t\tif(splitMenu.IsPaused())\n\t\t{\n\t\t\tsplitMenu.ClosePause();\n\t\t\treturn;\n\t\t}\n\t}\n\n\t// prevent the menu of showing if the 'Press Fire to start level' screen is present\n")
 file(READ "${CMAKE_CURRENT_LIST_DIR}/snippets/SplitPauseCommand.inc" coop_pause_Command)
 string(REPLACE "\r\n" "\n" coop_pause_Command "${coop_pause_Command}")
 coop_replace_menu_fragment(coop_flash_menu_source

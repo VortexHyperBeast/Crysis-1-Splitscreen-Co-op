@@ -18,9 +18,10 @@ public:
     void Update();
     // In-game overlays (waiting, downed, respawn), drawn from the game rules update.
     void DrawInGame();
-    // The pause menu of a pad player, drawn over their running game (the others play on).
+    // The pause menu for pads, drawn over their running game (the others play on).
     void OpenPause();
     void ClosePause();
+    bool IsPaused() const { return m_paused; }
     // The end credits, full screen. Returns true once they have rolled through.
     bool DrawCredits(float since) const;
     bool IsOpen() const { return m_open; }
@@ -42,7 +43,7 @@ private:
     void DrawTeammates(IActor* local) const;
     void DrawOverlays();
     void UpdatePause();
-    void ChangePause(int direction);
+    void ChangePause(int direction, bool wrap);
     void DrawPause() const;
     struct SPad
     {
@@ -77,6 +78,8 @@ private:
     int m_pauseRow = Pause_Resume;
     bool m_pauseChanged = false;
     bool m_pauseStickHeld = false;   // held since before the menu opened: does not move the selection
+    unsigned short m_pauseStick = 0; // the direction the stick is pushed in, until it is back in the middle
+    float m_pauseStickRest = -1;     // since when the stick is in the middle
     SPad m_pausePad;
     void DrawRect(float x, float y, float w, float h, float r, float g, float b, float a) const;
     void DrawLabel(float x, float y, const char* text, float size, float r, float g, float b, float a, bool center = false) const;
