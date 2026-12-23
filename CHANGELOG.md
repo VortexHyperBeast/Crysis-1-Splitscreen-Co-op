@@ -29,8 +29,14 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## test111
+## test112
 Not tested yet.
+- A player who bled out and came back stood there empty-handed until they changed weapon (seen in Exodus). Now the weapon comes back after 2 seconds.
+- The last five logs of the server and of each player are kept in "Old logs", with the time.
+- `split_test finish`: a second one while it runs no longer starts it over (that kept Onslaught from ending in a test), and it begins afresh in each chapter. The "HANDS" line shows the time, scenes and the weapon put away.
+
+## test111
+Passed on the Ally: Relic to Harbor with a player in a vehicle at the end, everyone with a weapon in hand; the weapon comes back after leaving a vehicle.
 - A player who ended a chapter with the weapon put away (in a vehicle or a scene) starts the next one, or comes back after dying, with that weapon in hand. Before, they stood there empty-handed until they changed weapon.
 - `split_test keys` looks at the car before the second F (test only).
 

@@ -18,6 +18,8 @@
 #include <IFlowSystem.h>
 #include <IGameTokens.h>
 #include <IInput.h>
+#include <ILevelSystem.h>
+#include <IViewSystem.h>
 #include <IRenderer.h>
 #include <IVehicleSystem.h>
 #include <algorithm>
@@ -1080,6 +1082,7 @@ void Command(IConsoleCmdArgs* args)
     auto arg = [args](int index) { return args->GetArgCount() > index ? args->GetArg(index) : ""; };
     if (!stricmp(verb, "status")) Status();
     else if (!stricmp(verb, "objectives")) Objectives();
+    else if (!stricmp(verb, "finish") && g_finish) CryLogAlways("[SplitTest] finish is already running (split_test stop ends it), exit step=%d", g_finishStep);
     else if (!stricmp(verb, "finish"))
     {
         g_fired.clear();
@@ -1184,15 +1187,21 @@ void SplitTest::Shutdown()
 void SplitTest::Update(CCoopRules& rules)
 {
     if (!Enabled() || !gEnv->bServer) return;
-    // Entities belong to one level's rules: nothing goes on into the next.
+    // Entities belong to one level's rules: nothing goes on into the next. Only finish does, from its first step.
     static EntityId s_rules = 0;
+    static string s_level;
     static float s_next = 0;
     const float now = gEnv->pTimer->GetCurrTime();
-    if (s_rules != rules.GetEntityId() || now < s_next - 5)
+    ILevel* level = g_pGame->GetIGameFramework()->GetILevelSystem()->GetCurrentLevel();
+    const string name = level && level->GetLevelInfo() ? level->GetLevelInfo()->GetName() : "";
+    if (s_rules != rules.GetEntityId() || now < s_next - 5 || s_level != name)
     {
+        s_level = name;
         s_rules = rules.GetEntityId();
         s_next = 0;
-        g_finish = false;
+        g_finishNext = now + 4;
+        g_finishSince = -1;
+        g_finishStep = g_finishNudges = g_finishStory = 0;
         g_shooter = g_rider = g_protect = g_enter = 0;
         g_fired.clear();
     }
@@ -1521,7 +1530,12 @@ void SplitTest::UpdateFrames()
         if (hands != s_hands)
         {
             s_hands = hands;
-            CryLogAlways("[SplitTest] HANDS %s health=%d vehicle=%d", hands.c_str(), actor ? actor->GetHealth() : 0, actor && actor->GetLinkedVehicle() ? 1 : 0);
+            IItem* away = actor ? actor->GetHolsteredItem() : nullptr;
+            SYSTEMTIME clock;
+            GetLocalTime(&clock);
+            CryLogAlways("[SplitTest] HANDS %s health=%d vehicle=%d scene=%d away=%s time=%02d:%02d:%02d.%03d", hands.c_str(), actor ? actor->GetHealth() : 0,
+                actor && actor->GetLinkedVehicle() ? 1 : 0, SplitScreen::CinemaOn() || g_pGame->GetIGameFramework()->GetIViewSystem()->IsPlayingCutScene() ? 1 : 0,
+                away ? away->GetEntity()->GetClass()->GetName() : "none", clock.wHour, clock.wMinute, clock.wSecond, clock.wMilliseconds);
         }
     }
     static float s_since = -1, s_last = 0, s_slowest = 0;

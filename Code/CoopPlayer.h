@@ -50,6 +50,7 @@ private:
     EntityId m_vehicleItem = 0;
     void UpdateVehicleSeat(float frameTime);
     float m_seatLost = 0;
+    bool m_lived = false, m_died = false;   // in this level, on the owner's machine
     float m_spawnAge = 0;
     float m_sceneFxTimer = 0;
     bool m_wasVehicleWeaponSeat = false;

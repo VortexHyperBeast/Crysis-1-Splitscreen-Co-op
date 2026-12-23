@@ -164,6 +164,19 @@ function Reset-MenuFullscreen([string]$profile) {
     if ($fixed -ne $text) { [IO.File]::WriteAllText($cfg, $fixed) }
 }
 
+# The game starts its log anew each time: the last five of each stay in the folder "Old logs", with the time they ended.
+function Keep-Log([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) { return }
+    try {
+        $folder = Join-Path $dataRoot 'Old logs'
+        New-Item -ItemType Directory -Path $folder -Force | Out-Null
+        $name = [IO.Path]::GetFileNameWithoutExtension($path)
+        $ended = (Get-Item -LiteralPath $path).LastWriteTime.ToString('yyyy-MM-dd_HH-mm-ss')
+        Move-Item -LiteralPath $path -Destination (Join-Path $folder "$name $ended.log") -Force
+        Get-ChildItem -LiteralPath $folder -Filter "$name *.log" | Sort-Object Name -Descending | Select-Object -Skip 5 | Remove-Item -Force
+    } catch { }
+}
+
 # The graphics levels chosen in the menu are saved in player 1's profile only; every window gets the same ones.
 function Get-MenuGraphics {
     $cfg = Join-Path (Join-Path $dataRoot 'Player1') 'game.cfg'
@@ -344,6 +357,7 @@ try {
     New-Item -ItemType Directory -Path $serverRoot -Force | Out-Null
     $serverLog = Join-Path $serverRoot 'CoopServer.log'
     function Start-CoopServer {
+    Keep-Log $serverLog
     Remove-Item -LiteralPath $serverLog -ErrorAction SilentlyContinue
     $serverArgs = @('-root', ('"' + $serverRoot + '"'), '-mod', 'CrysisCoop', '-coop_ai', '-coop_quietlog') + ($start[2] -split ' ') +
         @('-coop_lobby', "$lobby", '-coop_difficulty', "$Difficulty", '-split_players', "$Players", '-userpath', ('"' + $serverRoot + '"'), '-logfile', 'CoopServer.log',
@@ -373,6 +387,7 @@ try {
         $pad = if ($player -le $padList.Count) { $padList[$player - 1] } else { -1 }
         $profile = Join-Path $dataRoot "Player$player"
         New-Item -ItemType Directory -Path $profile -Force | Out-Null
+        Keep-Log (Join-Path $profile "Player$player.log")
         # The r in front of a rectangle: a monitor left of the main one starts at a negative x, and
         # the game would take "-1440,..." for the next switch.
         # -root puts the player's log and settings in their own folder, as the server's.
@@ -461,7 +476,6 @@ try {
             Show-Splash
             $windowsBy = [DateTime]::UtcNow.AddSeconds(300)
             Say "The server stopped (code $($server.ExitCode)). Starting it again..." 'Yellow'
-            Copy-Item -LiteralPath $serverLog -Destination (Join-Path $serverRoot "CoopServer-stopped$recoveries.log") -Force -ErrorAction SilentlyContinue
             $playing = @($order | Where-Object { $clients.ContainsKey($_) })
             foreach ($player in $playing) { if (-not $clients[$player].HasExited) { $clients[$player].Kill(); $clients[$player].WaitForExit() } }
             $progress = Join-Path $dataRoot 'progress.cfg'

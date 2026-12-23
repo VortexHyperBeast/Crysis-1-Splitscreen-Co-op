@@ -6,6 +6,7 @@
 #include "CoopCombat.h"
 #include "CoopSleep.h"
 #include "Item.h"
+#include "OffHand.h"
 #include <IAgent.h>
 #include <IAISystem.h>
 #include <I3DEngine.h>
@@ -205,14 +206,25 @@ void CCoopPlayer::UpdateItemSync(float frameTime)
             const bool alive = GetHealth() > 0 && !GetSpectatorMode();
             if (!alive) m_spawnAge = 0;
             else m_spawnAge += frameTime;
-            if (alive && m_spawnAge > 3.0f && m_spawnAge < 15.0f && !inventory->GetCurrentItem() && !GetHolsteredItem() &&
+            m_died = m_died || (m_lived && !alive);
+            m_lived = m_lived || alive;
+            // Or back after bleeding out: what the hands held as they went down stays put away
+            // (Exodus: empty hands for minutes). Not while they carry something or climb.
+            COffHand* offHand = static_cast<COffHand*>(GetItemByClass(CItem::sOffHandClass));
+            const SPlayerStats* stats = static_cast<const SPlayerStats*>(GetActorStats());
+            const bool busy = (offHand && offHand->GetOffHandState() != eOHS_INIT_STATE) || (stats && (stats->isOnLadder || stats->inFreefall.Value() > 0));
+            if (alive && m_spawnAge > 2.0f && m_spawnAge < 15.0f && !inventory->GetCurrentItem() && !busy &&
+                (m_died || !GetHolsteredItem()) &&
                 !GetLinkedVehicle() && inventory->GetCount() > 0 && !CCoopRevive::Downed(GetEntityId()) &&
                 !g_pGame->GetIGameFramework()->GetIViewSystem()->IsPlayingCutScene())
             {
                 m_spawnAge = 15.0f;
-                SelectNextItem(1, false, "primary");
+                IItem* away = GetHolsteredItem();
+                const bool holstered = away != nullptr;
+                if (away) HolsterItem(false);
+                if (!inventory->GetCurrentItem()) SelectNextItem(1, false, "primary");
                 if (!inventory->GetCurrentItem()) SelectNextItem(1, false, nullptr);
-                CryLogAlways("[SplitScreen] empty hands after spawn: took %s", GetCurrentItem() ? GetCurrentItem()->GetEntity()->GetClass()->GetName() : "nothing");
+                CryLogAlways("[SplitScreen] empty hands after spawn: took %s (put away before: %d)", GetCurrentItem() ? GetCurrentItem()->GetEntity()->GetClass()->GetName() : "nothing", holstered ? 1 : 0);
             }
         }
         const EntityId current = inventory->GetCurrentItem();
