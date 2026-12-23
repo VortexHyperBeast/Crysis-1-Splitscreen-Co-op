@@ -2259,6 +2259,11 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
     else if (params.kind == eFlow_VehiclePrompt)
     {
         // Seat locks exist on the server only; without this a client offers ENTER on a locked vehicle.
+        // The server repeats it every 10 s: nothing to run when the vehicle is marked already.
+        IEntity* marked = gEnv->pEntitySystem->FindEntityByName(params.text.c_str());
+        bool locked = false;
+        if (marked && marked->GetScriptTable()) marked->GetScriptTable()->GetValue("CoopLocked", locked);
+        if (!marked || locked == (params.arg == "1")) return true;
         string code;
         code.Format("local e=System.GetEntityByName(\"%s\") if e then if %s then if not e.CoopLocked then e.CoopLocked=true "
             "e.CoopIsUsable=rawget(e,\"IsUsable\") e.IsUsable=function() return 0 end end elseif e.CoopLocked then "
@@ -5152,6 +5157,7 @@ void CCoopRules::PostUpdate(float frameTime)
     UpdateVehicleLockFilter();
     UpdateVehicleUse();
     SplitTest::UpdateSpeed();
+    SplitTest::UpdateFrames();
     // Reapply after native actor/item updates, even while the HUD is hidden.
     // This also restores presentation after a normal end, abort or skip.
     UpdateSceneTeam();

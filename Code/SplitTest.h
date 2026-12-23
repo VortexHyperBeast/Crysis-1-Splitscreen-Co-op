@@ -35,4 +35,6 @@ void Update(CCoopRules& rules);
 // Server and clients: the vehicle that this player rides in goes to the log for 10 s.
 void Speed(const char* player);
 void UpdateSpeed();
+// Server and clients, every 30 s: "[SplitTest] FRAMES" = frame rate, slowest frame, entity count, script memory.
+void UpdateFrames();
 }

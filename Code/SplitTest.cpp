@@ -1189,6 +1189,26 @@ void SplitTest::Speed(const char* player)
     g_speedUntil = gEnv->pTimer->GetCurrTime() + 10;
 }
 
+void SplitTest::UpdateFrames()
+{
+    if (!Enabled()) return;
+    static float s_since = -1, s_last = 0, s_slowest = 0;
+    static int s_frames = 0, s_slow = 0;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (s_since < 0) { s_since = s_last = now; return; }
+    const float took = now - s_last;
+    s_last = now;
+    ++s_frames;
+    s_slowest = max(s_slowest, took);
+    if (took > 0.05f) ++s_slow;
+    if (now - s_since < 30) return;
+    CryLogAlways("[SplitTest] FRAMES fps=%.1f slowest=%.0fms over50ms=%d entities=%u lua=%.1fMB", s_frames / (now - s_since), s_slowest * 1000, s_slow,
+        unsigned(gEnv->pEntitySystem->GetNumEntities()), gEnv->pScriptSystem->GetScriptAllocSize() / 1048576.0f);
+    s_since = now;
+    s_frames = s_slow = 0;
+    s_slowest = 0;
+}
+
 void SplitTest::UpdateSpeed()
 {
     if (g_speedPlayer.empty()) return;

@@ -855,7 +855,9 @@ bool SplitScreen::CinemaOn() { return g_cinemaOn; }
 bool SplitScreen::BackReserved()
 {
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
-    return g_backHeldSinceVote || now - g_skipVoteSeen < 3.0f;
+    const bool reserved = g_backHeldSinceVote || now - g_skipVoteSeen < 3.0f;
+    if (reserved) CryLogAlways("[SplitScreen] BACK belongs to the skip vote (held=%d, vote or scene view %.1f s ago)", g_backHeldSinceVote ? 1 : 0, now - g_skipVoteSeen);
+    return reserved;
 }
 
 namespace { bool g_menuOpen = false; }

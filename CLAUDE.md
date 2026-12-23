@@ -45,7 +45,7 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2026-12-23)
-- Latest build test102; what was tested per build is in CHANGELOG.md (summary "since test86" on top). A 45-minute 4P stability run on test102 is under way. Pushed but not built: `flat` avoids ForbiddenArea, speed line shows enginedamage/submerged.
+- Latest build test102; what was tested per build is in CHANGELOG.md (summary "since test86" on top). 45 min 4P in Harbor passed on test102; client private memory grew ~1.5 MB/min (our containers, fonts and handles checked, nothing found: probably the engine). Pushed but not built: `flat` avoids ForbiddenArea, speed line shows enginedamage/submerged, "[SplitTest] FRAMES" every 30 s, "BACK belongs to the skip vote" / "Pause menu not opened" lines.
 - Not proven in the game: several monitors, BACK held as a scene ends.
 - test89 pieces: rejoin gets old inventory (`Equip`, log "[SplitScreen] rejoin:"), respawn behind a teammate's vehicle (`GetSpawnLocation`, log "respawn behind vehicle"),
   `CCoopRevive::GetUp` (scene/seat gets downed players up), launcher splash + error box + back to menu (only when started from the menu, `-WaitForPid`), pad re-assignment in `JoinPad`.

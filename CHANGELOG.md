@@ -12,6 +12,7 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - Dead players come back after 15 s, also when playing alone, and behind the team's vehicle if the team drove on.
 - Board together: press X at a teammate's vehicle and you get any free passenger seat. All four boarded the Exodus vehicle by themselves.
 - A car stands still while its driver has the pause menu open, and drives on normally afterwards.
+- 45 minutes with 4 players in Harbor (fights, downs, cars, menus): no crash and no lost player, and the change into Onslaught worked.
 - One player alone can start a game.
 - No damage for 3 s after a revive.
 - A player who is down gets up when a cutscene starts (checked with a scene started by a test command).
@@ -28,8 +29,13 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## Next build
+Not tested yet.
+- For tests: frame rate, entity count and script memory go to the log every 30 s, and the log says why a BACK tap opened nothing.
+
 ## test102
-On the Ally: a car drives on normally after its driver closed the pause menu (flat ground, 42 m); four players boarded the Exodus vehicle by themselves again; a held BACK opens the map and a tap opens the pause menu, as before. Not reported yet: BACK held as a scene ends, a trigger pressed while A is still down, the D-pad held while the menu opens.
+On the Ally: a car drives on normally after its driver closed the pause menu (flat ground, 42 m); four players boarded the Exodus vehicle by themselves again; a held BACK opens the map and a tap opens the pause menu, as before. A trigger pressed while A is still down works too. Not proven yet: BACK held as a scene ends, the D-pad held while the menu opens.
+- Stability run, 45 minutes, 4 players in Harbor: no crash, no lost player, server memory flat. Each window's memory grew by about 1.5 MB a minute after the first 5 minutes (60-70 MB in all). Nothing in the split-screen code was found that explains it, so it is probably the game itself. The frame rate was not measured.
 - Closing the pause menu clears everything the vehicle was told while it stood still, so the driver goes on at once.
 - A trigger pressed just before the pause menu closes works at once, instead of only after everything was let go.
 - Pause menu: the D-pad or stick held while it opens no longer moves the selection; a held stick must rest for half a second first.

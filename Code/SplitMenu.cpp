@@ -762,7 +762,12 @@ bool CSplitMenu::DrawCredits(float since) const
 void CSplitMenu::OpenPause()
 {
     // During a scene BACK is the skip vote, and other windows may lie behind the one that shows it.
-    if (m_paused || SplitScreen::CinemaOn() || SplitScreen::LobbyWaiting()) return;
+    if (m_paused) return;
+    if (SplitScreen::CinemaOn() || SplitScreen::LobbyWaiting())
+    {
+        CryLogAlways("[SplitScreen] Pause menu not opened: %s", SplitScreen::CinemaOn() ? "scene view" : "waiting for players");
+        return;
+    }
     m_paused = true;
     m_leaveAsked = false;
     m_pauseRow = Pause_Resume;
