@@ -2,6 +2,10 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test92
+- **Test helpers:** with `-TestHelpers` no player could connect, because the server ran in developer mode and the player windows did not. The launcher now gives both the same mode. Normal games were never affected. Not tested.
+- The readme explains the pause menu on a pad: tap BACK (hold it for the objectives).
+
 ## test91
 - **No glimpse of the desktop after START:** the menu window now stays ("STARTING...") until the launcher's dark screen is up. On test89 the desktop could show for a few seconds in between. Not tested.
 

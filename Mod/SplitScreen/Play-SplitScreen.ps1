@@ -334,6 +334,8 @@ try {
         $launchArgs += @('+r_Fullscreen', '0', '+r_Width', "$($r[2])", '+r_Height', "$($r[3])", '+g_startFirstTime', '0')
         # Four copies of the game fill 12 GB: medium textures (each view is a quarter of the screen) save memory.
         if ($Players -ge 4) { $launchArgs += @('+sys_spec_Texture', '2') }
+        # A server in dev mode does not answer clients that are not.
+        if ($TestHelpers -or (@($ServerExtraArgs -split ' ') -contains '-devmode')) { $launchArgs += '-devmode' }
         if ($ExtraArgs) { $launchArgs += ($ExtraArgs -split ' ') }
         $launchArgs += @('+name', "Player$player")   # named before joining: no "Nomad connected"
         $launchArgs += @('+connect', '127.0.0.1', "$Port")

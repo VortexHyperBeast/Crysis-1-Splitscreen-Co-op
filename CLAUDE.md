@@ -26,7 +26,7 @@ fed by its own pad.
 - `Code/Coop*.cpp`, `Code/Levels/`: CrysisCoop (rules, revive, AI, co-op level generator). `Docs/`: upstream docs
   (Architecture, KnownIssues, Troubleshooting...). `scripts/`: upstream build/test PowerShell.
 - Args: client `-split_player N -split_pad P -split_rect x,y,w,h -split_kbm 1 -split_mute 1 -split_subtitles N -split_cinema x,y,w,h`;
-  server `-split_players N` (`-devmode` needed for Lua in commands.txt).
+  server `-split_players N` (`-devmode` needed for Lua in commands.txt; the clients need it too then, else "Connection attempt timed out"; launcher adds it since test92).
 
 ## Test routine
 - Test PC: ROG Ally (`ROG-ALLY-1`) via Remote Control, Steam folder
