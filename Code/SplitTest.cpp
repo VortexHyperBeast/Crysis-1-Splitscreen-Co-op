@@ -1363,7 +1363,7 @@ const SKeyStep KeySteps[] = {
     { 1, 3, 0x11, "W: walk" }, { 3.5f, 4.5f, KeyMouseTurn, "mouse: turn right" }, { 5, 6, KeyClick, "left button: fire" },
     { 6.5f, 6.7f, 0x39, "Space: jump" }, { 7.5f, 7.7f, 0x0F, "Tab: map open" }, { 9, 9.2f, 0x0F, "Tab: map closed" },
     { 10.5f, 10.7f, 0x21, "F: into or out of the vehicle" }, { 13, 13.6f, 0x11, "W: drive or walk" }, { 14.5f, 15.1f, 0x1F, "S: back" }, { 16.5f, 17.5f, KeyMouseTurn, "mouse: turn right" },
-    { 18, 18.5f, KeyClick, "left button: fire" }, { 18.7f, 19.7f, KeyMouseBack, "mouse: turn back" }, { 20.2f, 20.4f, 0x21, "F: out of or into the vehicle" },
+    { 18, 18.5f, KeyClick, "left button: fire" }, { 18.7f, 20.1f, KeyMouseBack, "mouse: look at the vehicle, else turn back" }, { 20.2f, 20.4f, 0x21, "F: out of or into the vehicle" },
     { 22, 22.1f, 0x01, "Esc: menu open" }, { 24, 24.1f, 0x01, "Esc: menu closed" } };
 const int KeyStepCount = sizeof(KeySteps) / sizeof(KeySteps[0]);
 bool g_keys = false;
@@ -1371,6 +1371,24 @@ bool g_keyDown[KeyStepCount], g_keyDone[KeyStepCount];
 float g_keysSince = 0, g_keysNext = 0, g_keysTurnNext = 0, g_keysMoved = 0;
 int g_keysMissed = 0, g_keysVehicle = 0, g_keysMenu = 0;
 Vec3 g_keysPos;
+EntityId g_keysCar = 0;               // the vehicle they last sat in
+
+// Turns the view with the mouse towards the vehicle they got out of, as a player does before pressing F again.
+void KeyLookBack()
+{
+    IEntity* car = g_keysCar ? gEnv->pEntitySystem->GetEntity(g_keysCar) : nullptr;
+    if (!car) { SplitScreen::TestMouse(-20, 0); return; }
+    AABB box;
+    car->GetWorldBounds(box);
+    const CCamera& camera = gEnv->pSystem->GetViewCamera();
+    const Vec3 to = (box.GetCenter() - camera.GetPosition()).GetNormalizedSafe(Vec3(0, 1, 0));
+    const Vec3 view = camera.GetViewdir();
+    float right = RAD2DEG(atan2f(view.y, view.x) - atan2f(to.y, to.x));
+    if (right > 180) right -= 360;
+    if (right < -180) right += 360;
+    const float down = RAD2DEG(asinf(clamp_tpl(view.z, -1.0f, 1.0f)) - asinf(clamp_tpl(to.z, -1.0f, 1.0f)));
+    SplitScreen::TestMouse(int(clamp_tpl(right * 3, -60.0f, 60.0f)), int(clamp_tpl(down * 3, -60.0f, 60.0f)));
+}
 
 void KeyRelease(int i)
 {
@@ -1410,6 +1428,7 @@ void SplitTest::Keys()
     g_keysSince = gEnv->pTimer->GetAsyncTime().GetSeconds();
     g_keysNext = g_keysTurnNext = g_keysMoved = 0;
     g_keysMissed = g_keysVehicle = g_keysMenu = 0;
+    g_keysCar = 0;
     g_keysPos = Vec3(ZERO);
     for (int i = 0; i < KeyStepCount; ++i) g_keyDown[i] = g_keyDone[i] = false;
     g_gunShots.shots.clear();
@@ -1439,7 +1458,8 @@ void SplitTest::UpdateKeys()
             if ((step.scan == KeyMouseTurn || step.scan == KeyMouseBack) && g_keyDown[i] && now >= g_keysTurnNext)
             {
                 g_keysTurnNext = now + 0.05f;
-                SplitScreen::TestMouse(step.scan == KeyMouseTurn ? 20 : -20, 0);
+                if (step.scan == KeyMouseTurn) SplitScreen::TestMouse(20, 0);
+                else KeyLookBack();
             }
         }
 
@@ -1448,7 +1468,7 @@ void SplitTest::UpdateKeys()
     IItem* item = !actor ? nullptr : vehicle ? g_pGame->GetIGameFramework()->GetIItemSystem()->GetItem(vehicle->GetCurrentWeaponId(actor->GetEntityId())) : actor->GetCurrentItem();
     const int shots = CountShots(item ? item->GetIWeapon() : nullptr);
     const bool menu = g_pGame->GetMenu() && g_pGame->GetMenu()->IsActive();
-    if (vehicle) ++g_keysVehicle;
+    if (vehicle) { ++g_keysVehicle; g_keysCar = vehicle->GetEntityId(); }
     if (menu) ++g_keysMenu;
     if (now >= g_keysNext && actor)
     {

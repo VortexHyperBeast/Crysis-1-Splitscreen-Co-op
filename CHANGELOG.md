@@ -29,8 +29,11 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## Next build
+- `split_test keys` looks at the car before the second F (test only).
+
 ## test110
-Not tested yet.
+Passed on the Ally: CONTINUE brought both players back with their own weapons, also after the server was killed (back in about 10 seconds); another chapter from the menu gives its standard weapons; weapons carry over from Relic to Harbor to Onslaught. A 30-minute session with 4 players in Paradise (test109) had no crash, drop or stuck player: 48 to 49 frames per second on average, slowest frame 281 ms, no memory growth in the last 15 minutes.
 - CONTINUE in a later session gives every player the weapons and ammo they brought into that chapter. Before, they got the chapter's standard weapons. The same after the server was started again.
 - The launcher restarts a stopped server again in a long session: only stops within 10 minutes of the last restart count towards the limit of two.
 - `split_test keys`: a shorter drive and a turn back, so that the second F reaches the car.
