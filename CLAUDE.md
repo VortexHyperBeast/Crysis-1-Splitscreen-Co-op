@@ -50,6 +50,7 @@ fed by its own pad.
   launcher splash + error box + back to menu (only when started from the menu, `-WaitForPid`), pad re-assignment in `JoinPad`.
 - Test helpers (test90): start with `-TestHelpers` (menu or direct launch); commands in `Code/SplitTest.h`, written to `Server\commands.txt`,
   answers "[SplitTest]" in CoopServer.log; menu state "[SplitTest] MENU" in Menu.log. Never active without the switch.
+  `split_test finish` (test94) completes objectives, then walks the team into the exit, else reports it entered, else starts the ending scene. A trigger entity often lies outside the AreaShape it watches: use `split_test enter <trigger>`, don't teleport to the trigger.
 - Pad in a running game: BACK released within 0.2 s = pause menu (CHUD::OnAction xi_hud_back; not during a skip vote or 2 s after), longer = objectives.
   Pad windows have no cursor (SetCursorPos is hooked away): `cmake/snippets/SplitPause*.inc` point and click in the Flash pause menu (test93),
   `SplitScreen::MenuCommand` refuses saves/mods/other servers there. Log with -TestHelpers: "[SplitTest] PAUSE" in PlayerN.log.

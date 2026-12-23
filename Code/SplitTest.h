@@ -8,7 +8,9 @@ class CCoopRules;
 //
 //   split_test status                    players, health, suit energy, vehicles, protection
 //   split_test objectives                the level's active objectives
-//   split_test finish                    completes active objectives one after another, from the outputs the level completes them with
+//   split_test finish                    completes active objectives one after another, from the outputs the level completes them with,
+//                                        then leaves the level: walks everyone into the exit, else reports it as entered, else starts the ending scene
+//   split_test enter <trigger>           puts everyone in the area that the trigger watches
 //   split_test stop                      stops finish and shoot
 //   split_test end                       what leads to the level end: graph nodes, trigger names, positions, token values
 //   split_test fire <entity> <node> <port>  activates one output port of a node in that entity's graph

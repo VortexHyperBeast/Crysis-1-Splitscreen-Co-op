@@ -2,6 +2,10 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test94
+Not tested yet. No change for players.
+- **Test helpers:** `split_test finish` now also starts a level whose first objective waits for a player's first step (Recovery), and leaves the level by itself: everyone into the exit area, else the exit's cutscene. New: `split_test enter <trigger>`.
+
 ## test93
 Not tested yet.
 - **Pause menu with a pad:** D-pad and left stick now move the selection and A presses it. Before, A clicked at the position of the hidden mouse cursor, so nothing happened. One entry is always selected, also when a question opens.

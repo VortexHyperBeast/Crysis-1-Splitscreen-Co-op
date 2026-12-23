@@ -30,7 +30,10 @@ struct SGraph
 typedef IFlowEdgeIterator::Edge SEdge;
 
 bool g_finish = false;
-float g_finishNext = 0, g_finishIdle = -1;
+float g_finishNext = 0;
+float g_finishSince = -1;             // since when nothing is left to complete
+int g_finishStep = 0;                 // of LeaveLevel
+int g_finishNudges = 0;
 std::map<EntityId, int> g_fired;      // objectives finish has completed, and how often it tried
 EntityId g_shooter = 0, g_shootAt = 0;
 float g_shootEnds = 0, g_shootNext = 0;
@@ -78,6 +81,14 @@ std::vector<TFlowNodeId> NodesOf(IFlowGraph* graph)
     TFlowNodeId id;
     while (it && it->Next(id)) nodes.push_back(id);
     return nodes;
+}
+
+// The entity an "entity:" node stands for: the graph's own one when the node names none.
+IEntity* EntityOf(const SGraph& entry, TFlowNodeId node)
+{
+    if (IEntity* entity = gEnv->pEntitySystem->GetEntity(entry.graph->GetEntityId(node))) return entity;
+    const char* type = entry.graph->GetNodeTypeName(node);
+    return type && !strnicmp(type, "entity:", 7) ? entry.owner : nullptr;
 }
 
 std::vector<SEdge> EdgesInto(IFlowGraph* graph, TFlowNodeId node, int port = -1)
@@ -246,11 +257,256 @@ void TraceEnd()
     CryLogAlways("[SplitTest] end found=%d", ends);
 }
 
+bool IsTrigger(IEntity* entity)
+{
+    return entity && (!stricmp(entity->GetClass()->GetName(), "AreaTrigger") || !stricmp(entity->GetClass()->GetName(), "ProximityTrigger"));
+}
+
+IEntityAreaProxy* AreaOf(IEntity* entity) { return static_cast<IEntityAreaProxy*>(entity->GetProxy(ENTITY_PROXY_AREA)); }
+
+// The area that reports to an AreaTrigger. The engine doesn't tell which one does: the
+// levels give it the trigger's name, or it lies around or beside it.
+IEntity* AreaFor(IEntity* trigger)
+{
+    IEntity* best = nullptr;
+    float nearest = sqr(40.0f);
+    const Vec3 from = trigger->GetWorldPos();
+    IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
+    while (IEntity* entity = entities->Next())
+    {
+        IEntityAreaProxy* area = AreaOf(entity);
+        if (!area) continue;
+        if (!stricmp(entity->GetName(), trigger->GetName())) return entity;
+        Vec3 onHull;
+        const float distance = area->IsPointWithin(from) ? 0 : area->PointNearDistSq(from, onHull);
+        if (distance < nearest) { nearest = distance; best = entity; }
+    }
+    return best;
+}
+
+// Ground below a point, within reach.
+bool GroundBelow(Vec3& at, float reach)
+{
+    ray_hit hit;
+    if (!gEnv->pPhysicalWorld->RayWorldIntersection(at, Vec3(0, 0, -reach), ent_static | ent_terrain, rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1)) return false;
+    at = hit.pt + Vec3(0, 0, 0.1f);
+    return true;
+}
+
+// Somewhere to stand in the area.
+bool SpotIn(IEntity* entity, float triggerZ, Vec3& spot)
+{
+    IEntityAreaProxy* area = AreaOf(entity);
+    const Matrix34 tm = entity->GetWorldTM();
+    std::vector<Vec3> tries;
+    float top = triggerZ + 2;
+    if (area->GetAreaType() == ENTITY_AREA_TYPE_SHAPE && area->GetPointsCount() > 2)
+    {
+        const Vec3* points = area->GetPoints();
+        const int count = area->GetPointsCount();
+        Vec3 middle(0, 0, 0);
+        float base = tm.TransformPoint(points[0]).z;
+        for (int i = 0; i < count; ++i)
+        {
+            middle += points[i] / float(count);
+            base = min(base, tm.TransformPoint(points[i]).z);
+        }
+        if (area->GetHeight() > 0) top = base + area->GetHeight() - 0.1f;
+        tries.push_back(tm.TransformPoint(middle));
+        // The middle of a bent shape can be outside: inside one of its corners then.
+        for (int i = 0; i < count; ++i)
+            tries.push_back(tm.TransformPoint((points[i] * 2.0f + points[(i + 1) % count] + points[(i + count - 1) % count]) / 4.0f));
+    }
+    else if (area->GetAreaType() == ENTITY_AREA_TYPE_BOX)
+    {
+        Vec3 low, high;
+        area->GetBox(low, high);
+        tries.push_back(tm.TransformPoint((low + high) * 0.5f));
+        top = tm.TransformPoint(high).z - 0.1f;
+    }
+    else
+    {
+        tries.push_back(tm.GetTranslation());
+        top = tries[0].z;
+    }
+    for (const Vec3& point : tries)
+    {
+        if (!area->IsPointWithin(point, true)) continue;
+        Vec3 at(point.x, point.y, top);
+        const float terrain = gEnv->p3DEngine->GetTerrainElevation(at.x, at.y);
+        if (area->GetHeight() <= 0 && at.z < terrain) at.z = terrain + 2;
+        if ((GroundBelow(at, 60) && area->IsPointWithin(at)) || (at = point, area->IsPointWithin(at))) { spot = at; return true; }
+    }
+    return false;
+}
+
+// Puts everyone where the trigger looks, so that the engine itself reports them.
+void Enter(IEntity* trigger)
+{
+    Vec3 spot = trigger->GetWorldPos();
+    IEntity* area = AreaOf(trigger) ? trigger : !stricmp(trigger->GetClass()->GetName(), "AreaTrigger") ? AreaFor(trigger) : nullptr;
+    if (area && !SpotIn(area, trigger->GetWorldPos().z, spot)) CryLogAlways("[SplitTest] enter: no spot found in area %s", area->GetName());
+    int moved = 0;
+    for (int channel : Rules()->JoinedChannels())
+        if (CActor* actor = static_cast<CActor*>(Rules()->GetActorByChannelId(channel)))
+        {
+            if (actor->GetHealth() <= 0) continue;
+            if (IVehicle* vehicle = actor->GetLinkedVehicle())
+            {
+                CryLogAlways("[SplitTest] enter: %s stays in %s", actor->GetEntity()->GetName(), vehicle->GetEntity()->GetName());
+                continue;
+            }
+            const float turn = moved * gf_PI * 0.5f;
+            Vec3 at = spot + (moved ? Vec3(cosf(turn), sinf(turn), 0) * 0.8f : Vec3(0, 0, 0));
+            if (area && !AreaOf(area)->IsPointWithin(at)) at = spot;
+            Rules()->MovePlayer(actor, at, Ang3(actor->GetEntity()->GetWorldRotation()));
+            ++moved;
+        }
+    CryLogAlways("[SplitTest] enter %s area=%s pos=%.1f,%.1f,%.1f players=%d", trigger->GetName(), area ? area->GetName() : "none", spot.x, spot.y, spot.z, moved);
+}
+
+void EnterByName(const char* name)
+{
+    IEntity* found = nullptr;
+    IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
+    while (IEntity* entity = entities->Next())
+        if (!stricmp(entity->GetName(), name) && (IsTrigger(entity) || (!found && AreaOf(entity)))) found = entity;
+    if (found) Enter(found);
+    else CryLogAlways("[SplitTest] enter: no trigger or area called %s", name);
+}
+
+struct SNode
+{
+    size_t graph;
+    TFlowNodeId node;
+};
+
+string InputByName(IFlowGraph* graph, TFlowNodeId node, const char* name)
+{
+    const int port = InputIndex(graph, node, name);
+    return port < 0 ? string() : InputText(graph, node, port);
+}
+
+IGameToken* TokenOf(IFlowGraph* graph, TFlowNodeId node)
+{
+    IGameTokenSystem* tokens = g_pGame->GetIGameFramework()->GetIGameTokenSystem();
+    SFlowNodeConfig config;
+    graph->GetNodeConfiguration(node, config);
+    for (int i = 0; tokens && config.pInputPorts && config.pInputPorts[i].name; ++i)
+    {
+        const string value = InputText(graph, node, i);
+        if (!value.empty() && value.length() <= 80)
+            if (IGameToken* token = tokens->FindToken(value.c_str())) return token;
+    }
+    return nullptr;
+}
+
+// What starts the level end: the nearest trigger that players walk into, and the nearest
+// cutscene. A token the end waits for is followed to where the level sets it.
+void FindExit(const std::vector<SGraph>& graphs, std::vector<SNode>& triggers, std::vector<SNode>& scenes)
+{
+    std::vector<SNode> open;
+    std::set<std::pair<size_t, TFlowNodeId>> seen;
+    std::vector<SNode> setters;
+    auto add = [&](size_t graph, TFlowNodeId node)
+    {
+        if (seen.insert(std::make_pair(graph, node)).second) open.push_back({ graph, node });
+    };
+    for (size_t i = 0; i < graphs.size(); ++i)
+        for (TFlowNodeId node : NodesOf(graphs[i].graph))
+        {
+            const char* type = graphs[i].graph->GetNodeTypeName(node);
+            if (!type) continue;
+            if (!stricmp(type, "Coop:EndLevel")) add(i, node);
+            else if (!stricmp(type, "Mission:SetGameToken")) setters.push_back({ i, node });
+        }
+    static const char* const Ignored[] = { "Disable", "Deactivate", "Reset", "Hide", "Stop", "Cancel", "Block", "Close", "Failed", "Abort", "CheckValue", "Value", "Pos", "Rotate", "Scale" };
+    for (size_t i = 0; i < open.size() && i < 400; ++i)
+    {
+        const SNode at = open[i];
+        IFlowGraph* graph = graphs[at.graph].graph;
+        const char* type = graph->GetNodeTypeName(at.node);
+        if (type && !strnicmp(type, "entity:", 7) && IsTrigger(EntityOf(graphs[at.graph], at.node))) triggers.push_back(at);
+        else if (type && !stricmp(type, "Coop:PlaySequence")) scenes.push_back(at);
+        else if (type && !stricmp(type, "Mission:CheckGameToken"))
+        {
+            const IGameToken* token = TokenOf(graph, at.node);
+            const string wanted = InputByName(graph, at.node, "CheckValue");
+            for (const SNode& setter : setters)
+            {
+                IFlowGraph* other = graphs[setter.graph].graph;
+                if (token && TokenOf(other, setter.node) == token && !stricmp(InputByName(other, setter.node, "Value").c_str(), wanted.c_str()))
+                    add(setter.graph, setter.node);
+            }
+        }
+        for (const SEdge& edge : EdgesInto(graph, at.node))
+        {
+            const string input = InputName(graph, edge.toNodeId, edge.toPortId);
+            bool ignored = false;
+            for (const char* name : Ignored) ignored = ignored || !stricmp(input.c_str(), name);
+            if (!ignored) add(at.graph, edge.fromNodeId);
+        }
+    }
+}
+
+// One step further out of the level, each only when the one before has not ended it:
+// walk into the exit, report the exit as entered, start the ending scene. False = no step left.
+bool LeaveLevel()
+{
+    const std::vector<SGraph> graphs = Graphs();
+    std::vector<SNode> triggers, scenes;
+    FindExit(graphs, triggers, scenes);
+    while (g_finishStep < 3)
+    {
+        const int step = g_finishStep++;
+        const std::vector<SNode>& from = step < 2 ? triggers : scenes;
+        if (from.empty()) continue;
+        IFlowGraph* graph = graphs[from[0].graph].graph;
+        const TFlowNodeId node = from[0].node;
+        CryLogAlways("[SplitTest] finish exit step=%d graph=%s %s", step + 1, graphs[from[0].graph].owner->GetName(), Describe(graph, node).c_str());
+        if (step == 0) Enter(EntityOf(graphs[from[0].graph], node));
+        else if (step == 1)
+        {
+            const int port = OutputIndex(graph, node, "Enter");
+            if (port < 0) continue;
+            graph->ActivatePort(SFlowAddress(node, TFlowPortId(port), true), true);
+        }
+        else if (!FireInto(graph, node, 0, 0)) continue;
+        return true;
+    }
+    return false;
+}
+
+// Some levels start their first objective only once a player has walked a step.
+void Nudge()
+{
+    for (int channel : Rules()->JoinedChannels())
+        if (CActor* actor = static_cast<CActor*>(Rules()->GetActorByChannelId(channel)))
+        {
+            if (actor->GetHealth() <= 0 || actor->GetLinkedVehicle()) continue;
+            const Vec3 from = actor->GetEntity()->GetWorldPos();
+            const Vec3 eye = from + Vec3(0, 0, 1);
+            for (int i = 0; i < 8; ++i)
+            {
+                const float turn = i * gf_PI * 0.25f;
+                const Vec3 step = Vec3(cosf(turn), sinf(turn), 0) * 2.0f;
+                ray_hit hit;
+                if (gEnv->pPhysicalWorld->RayWorldIntersection(eye, step * 1.3f, ent_static | ent_terrain | ent_rigid | ent_living,
+                    rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1, actor->GetEntity()->GetPhysics())) continue;
+                Vec3 at = eye + step;
+                if (!GroundBelow(at, 2.5f)) continue;
+                Rules()->MovePlayer(actor, at, Ang3(actor->GetEntity()->GetWorldRotation()));
+                CryLogAlways("[SplitTest] finish nudge %s to %.1f,%.1f,%.1f", actor->GetEntity()->GetName(), at.x, at.y, at.z);
+                break;
+            }
+        }
+}
+
 void UpdateFinish(float now)
 {
     if (!g_finish || now < g_finishNext) return;
     g_finishNext = now + 4;
-    if (Rules()->SceneHolding()) { g_finishIdle = -1; return; }
+    if (Rules()->SceneHolding()) { g_finishSince = -1; return; }
     for (const SObjective& objective : ActiveObjectives())
     {
         int& tries = g_fired[objective.entity->GetId()];
@@ -260,7 +516,7 @@ void UpdateFinish(float now)
         {
             for (TFlowNodeId node : NodesOf(entry.graph))
             {
-                if (entry.graph->GetEntityId(node) != objective.entity->GetId()) continue;
+                if (EntityOf(entry, node) != objective.entity) continue;
                 const int port = InputIndex(entry.graph, node, "Completed");
                 if (port >= 0 && FireInto(entry.graph, node, port, tries)) { fired = true; break; }
             }
@@ -269,13 +525,25 @@ void UpdateFinish(float now)
         ++tries;
         CryLogAlways("[SplitTest] finish objective id=%s entity=%s try=%d fired=%d", objective.id.c_str(), objective.entity->GetName(), tries, fired ? 1 : 0);
         if (!fired) continue;
-        g_finishIdle = -1;
+        g_finishSince = -1;
+        g_finishStep = 0;
         return;   // one at a time: the next may depend on it
     }
-    if (g_finishIdle < 0) g_finishIdle = now;
-    if (now - g_finishIdle < 40) return;
+    if (g_finishSince < 0) g_finishSince = now;
+    const float idle = now - g_finishSince;
+    if (g_fired.empty() && g_finishNudges < 2 && idle >= 8 + g_finishNudges * 12) { ++g_finishNudges; Nudge(); return; }
+    // Up to 35 s pass in some levels until the next objective comes. Leaving takes a fade or a dialog.
+    if (idle < (g_finishStep ? 30 : 45)) return;
+    if (!g_finishStep)
+    {
+        CryLogAlways("[SplitTest] finish: nothing left to complete, leaving the level");
+        Objectives();
+        TraceEnd();
+    }
+    g_finishSince = now;
+    if (LeaveLevel()) return;
     g_finish = false;
-    CryLogAlways("[SplitTest] finish done: nothing left to complete");
+    CryLogAlways("[SplitTest] finish done: the level did not end");
     Objectives();
     TraceEnd();
 }
@@ -544,11 +812,13 @@ void Command(IConsoleCmdArgs* args)
         g_fired.clear();
         g_finish = true;
         g_finishNext = 0;
-        g_finishIdle = -1;
+        g_finishSince = -1;
+        g_finishStep = g_finishNudges = 0;
         CryLogAlways("[SplitTest] finish started");
     }
     else if (!stricmp(verb, "stop")) { g_finish = false; g_shooter = 0; CryLogAlways("[SplitTest] stopped"); }
     else if (!stricmp(verb, "end")) TraceEnd();
+    else if (!stricmp(verb, "enter") && *arg(2)) EnterByName(arg(2));
     else if (!stricmp(verb, "fire") && args->GetArgCount() > 4) Fire(arg(2), arg(3), arg(4));
     else if (!stricmp(verb, "scenes")) Scene("");
     else if (!stricmp(verb, "scene") && args->GetArgCount() > 2) Scene(arg(2));
