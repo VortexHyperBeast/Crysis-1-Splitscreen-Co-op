@@ -767,6 +767,8 @@ void SplitScreen::UpdateBackHold()
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
     struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
     const bool held = g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && (state.buttons & 0x0020);
+    // The full-screen view stays a few seconds longer than the vote: the scene is not over for the players.
+    if (CinemaOn()) NoteSkipVote();
     if (held && now - g_skipVoteSeen < 0.5f) g_backHeldSinceVote = true;
     if (g_backHeldSinceVote && !held) { g_backHeldSinceVote = false; g_skipVoteSeen = now - 2.0f; }
 }
