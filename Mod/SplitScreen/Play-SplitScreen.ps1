@@ -31,6 +31,8 @@ param(
     [switch]$TeammateTags,
     # For test scripts only: the helpers in Code/SplitTest.h.
     [switch]$TestHelpers,
+    # For test scripts only: other window places, as player=x,y,width,height, e.g. '1=-200,0,960,540;2=0,540,960,540'.
+    [string]$TestRects = '',
     [ValidateRange(1024, 65533)][int]$Port = 64087,
     [string]$ExtraArgs = '',
     [string]$ServerExtraArgs = ''
@@ -316,6 +318,10 @@ try {
     $lobby = [array]::IndexOf($chapters, $start)
     $padList = if ($Pads) { @($Pads -split '[,; ]+' | Where-Object { $_ -ne '' } | ForEach-Object { $n = 0; if ([int]::TryParse($_, [ref]$n) -and $n -ge 0 -and $n -le 3) { $n } else { -1 } }) } else { @(0..($Players - 1)) }
     $regions = @(Get-Regions)
+    foreach ($entry in @($TestRects -split ';' | Where-Object { $_.Trim() })) {
+        if ($entry -notmatch '^\s*([1-4])=(-?\d+),(-?\d+),(\d+),(\d+)\s*$' -or [int]$Matches[1] -gt $Players) { throw "TestRects: '$entry' is not player=x,y,width,height." }
+        $regions[[int]$Matches[1] - 1] = @([int]$Matches[2], [int]$Matches[3], [int]$Matches[4], [int]$Matches[5])
+    }
 
     Install-C1Launcher
     Set-HighDpiAware (Join-Path $bin 'CrysisSplitScreen.exe')

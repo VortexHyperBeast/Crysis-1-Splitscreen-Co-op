@@ -1721,8 +1721,37 @@ void CCoopRules::UpdateSeatTransfers()
     }
 }
 
+// Server: a player on foot who aims at a vehicle with teammates in it and presses use gets any free
+// passenger seat. The game itself only offers the seat of the door in front of the player, and nothing
+// once that one is taken.
+bool CCoopRules::BoardVehicle(CActor& actor, IVehicle& vehicle)
+{
+    if (actor.GetHealth() <= 0 || actor.GetSpectatorMode() || actor.GetLinkedVehicle() || CCoopRevive::Downed(actor.GetEntityId()) ||
+        vehicle.IsDestroyed() || vehicle.GetEntity()->IsHidden() || SceneHolding()) return false;
+    AABB bounds;
+    vehicle.GetEntity()->GetWorldBounds(bounds);
+    if (bounds.GetDistanceSqr(actor.GetEntity()->GetWorldPos()) > 4.0f * 4.0f) return false;
+    pe_status_dynamics motion;
+    IPhysicalEntity* physics = vehicle.GetEntity()->GetPhysics();
+    if (physics && physics->GetStatus(&motion) && motion.v.GetLengthSquared() > 3.0f * 3.0f) return false;
+    bool friends = false;
+    for (TVehicleSeatId id = 1; id <= TVehicleSeatId(vehicle.GetSeatCount()); ++id)
+    {
+        IVehicleSeat* seat = vehicle.GetSeatById(id);
+        IActor* passenger = seat && seat->GetPassenger() ? g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(seat->GetPassenger()) : nullptr;
+        if (!passenger || passenger->GetHealth() <= 0) continue;
+        int species = passenger->IsPlayer() ? 0 : -1;
+        SmartScriptTable properties;
+        IScriptTable* script = passenger->GetEntity()->GetScriptTable();
+        if (!passenger->IsPlayer() && script && script->GetValue("Properties", properties)) properties->GetValue("species", species);
+        if (species != 0) return false;
+        friends = true;
+    }
+    return friends && TransferPlayerSeat(actor.GetEntityId(), &vehicle, InvalidVehicleSeatId);
+}
+
 // A use press inside a vehicle leaves a trace: whether it arrived, and what held the player in.
-void CCoopRules::LogVehicleUse()
+void CCoopRules::UpdateVehicleUse()
 {
     if (!gEnv->bClient || gEnv->bServer || !m_coop || !SplitScreen::Enabled()) return;
     auto* local = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetClientActor());
@@ -1752,7 +1781,26 @@ void CCoopRules::LogVehicleUse()
             const EntityId lookAt = local->GetGameObject()->GetWorldQuery() ? local->GetGameObject()->GetWorldQuery()->GetLookAtEntityId() : 0;
             CryLogAlways("[CrysisCoop] VEHICLE use on foot vehicle=%s distance=%.1f offered=%s lookat=%d", nearest->GetEntity()->GetName(), distance,
                 target ? target->GetName() : "nothing", lookAt == nearest->GetEntityId() ? 1 : 0);
+            // Aimed at it from close by, and nothing else is on offer.
+            AABB bounds;
+            nearest->GetEntity()->GetWorldBounds(bounds);
+            bounds.min -= Vec3(0.3f, 0.3f, 0.3f);
+            bounds.max += Vec3(0.3f, 0.3f, 0.3f);
+            const CCamera& camera = gEnv->pSystem->GetViewCamera();
+            bool aimed = lookAt == nearest->GetEntityId();
+            for (float reach = 0; !aimed && reach < 4; reach += 0.1f) aimed = bounds.IsContainPoint(camera.GetPosition() + camera.GetViewdir() * reach);
+            m_boardVehicle = aimed && (!target || target == nearest->GetEntity()) && !CCoopRevive::Downed(local->GetEntityId()) ? nearest->GetEntityId() : 0;
+            m_boardAt = gEnv->pTimer->GetCurrTime() + 0.4f;
         }
+    }
+    if (m_boardVehicle && (!local || vehicle || local->GetHealth() <= 0)) m_boardVehicle = 0;
+    if (m_boardVehicle && gEnv->pTimer->GetCurrTime() >= m_boardAt)
+    {
+        UseEntityParams params;
+        params.entity = m_boardVehicle;
+        params.index = kBoardVehicle;
+        m_boardVehicle = 0;
+        GetGameObject()->InvokeRMI(SvUseEntity(), params, eRMI_ToServer);
     }
     m_vehicleUseHeld = held;
 }
@@ -2322,6 +2370,13 @@ IMPLEMENT_RMI(CCoopRules, SvUseEntity)
     const int channel = g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel);
     CActor* actor = GetActorByChannelId(channel);
     IEntity* entity = gEnv->pEntitySystem->GetEntity(params.entity);
+    if (params.index == kBoardVehicle)
+    {
+        IVehicle* vehicle = m_coop && entity ? g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(params.entity) : nullptr;
+        const bool in = actor && vehicle && BoardVehicle(*actor, *vehicle);
+        CryLogAlways("[CrysisCoop] VEHICLE board request player=%s vehicle=%s seated=%d", actor ? actor->GetEntity()->GetName() : "", entity ? entity->GetName() : "", in ? 1 : 0);
+        return true;
+    }
     // Validate the server's current usable state too: a second client's queued
     // press must not restart a scene after its graph has disabled the door.
     IScriptTable* target = entity ? entity->GetScriptTable() : nullptr;
@@ -5049,7 +5104,7 @@ void CCoopRules::PostUpdate(float frameTime)
     // Every peer: the HUD's Update never runs on a headless server.
     UpdateSeatFreeze();
     UpdateVehicleLockFilter();
-    LogVehicleUse();
+    UpdateVehicleUse();
     // Reapply after native actor/item updates, even while the HUD is hidden.
     // This also restores presentation after a normal end, abort or skip.
     UpdateSceneTeam();

@@ -6,6 +6,7 @@
 #include <IGameFramework.h>
 #include <ILevelSystem.h>
 #include "Game.h"
+#include "GameCVars.h"
 #include <ISound.h>
 #include <windows.h>
 #include <shlobj.h>
@@ -407,6 +408,7 @@ void UpdateSettings(float now)
         char value[16];
         sprintf_s(value, "%d", g_keptLook);
         if (ICVar* look = gEnv->pConsole->GetCVar("cl_controllersensitivity")) look->Set(value);
+        if (g_pGameCVars) g_pGameCVars->cl_controllersensitivity = float(g_keptLook);
         if (ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController")) invert->Set(g_keptInvert);
         CryLogAlways("[SplitScreen] Settings applied: look=%d invert=%d tags=%d", g_keptLook, g_keptInvert, g_tags ? 1 : 0);
     }
@@ -684,10 +686,9 @@ bool SplitScreen::PadPlayer() { return g_player > 0 && !g_kbm; }
 bool SplitScreen::PauseByPad() { return g_player > 0 && (!g_kbm || (g_backSeen && GetTickCount() - g_backSeen < 500)); }
 void SplitScreen::KeepSettings()
 {
-    ICVar* look = gEnv->pConsole->GetCVar("cl_controllersensitivity");
     ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController");
-    if (!look || !invert) return;
-    g_keptLook = int(look->GetFVal() + 0.5f);
+    if (!invert || !g_pGameCVars) return;
+    g_keptLook = int(g_pGameCVars->cl_controllersensitivity + 0.5f);
     g_keptInvert = invert->GetIVal() ? 1 : 0;
     const string path = PlayerFile("pausemenu.cfg");
     FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "w");

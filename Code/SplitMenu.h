@@ -45,6 +45,7 @@ private:
     void UpdatePause();
     void ChangePause(int direction, bool wrap);
     void DrawPause() const;
+    void HoldVehicle(bool hold);   // the vehicle this player drives stands still while the pause menu is open
     struct SPad
     {
         bool connected = false;
@@ -81,6 +82,7 @@ private:
     unsigned short m_pauseStick = 0; // the direction the stick is pushed in, until it is back in the middle
     float m_pauseStickRest = -1;     // since when the stick is in the middle
     SPad m_pausePad;
+    EntityId m_heldVehicle = 0;
     void DrawRect(float x, float y, float w, float h, float r, float g, float b, float a) const;
     void DrawLabel(float x, float y, const char* text, float size, float r, float g, float b, float a, bool center = false) const;
     void RowRect(int row, float& x, float& y, float& w, float& h) const;

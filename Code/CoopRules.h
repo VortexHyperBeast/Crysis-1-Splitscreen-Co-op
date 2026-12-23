@@ -157,6 +157,7 @@ public:
         bool done = false;
         void SerializeWith(TSerialize ser) { ser.Value("start", start); ser.Value("players", players); ser.Value("self", self); ser.Value("done", done); }
     };
+    static constexpr int kBoardVehicle = -7;   // UseEntityParams.index: any free seat of that vehicle
     struct UseEntityParams
     {
         EntityId entity = 0;
@@ -516,8 +517,11 @@ private:
     void UpdateSceneFreeze();
     struct SceneAnchor { Vec3 pos = Vec3(ZERO); float since = 0; };
     std::map<EntityId, SceneAnchor> m_sceneAnchors;
-    void LogVehicleUse();
+    void UpdateVehicleUse();
+    bool BoardVehicle(CActor& actor, IVehicle& vehicle);
     bool m_vehicleUseHeld = false;
+    EntityId m_boardVehicle = 0;   // aimed at when use was pressed: asked for a seat if the game gives none
+    float m_boardAt = 0;
     void UpdateAutoRespawn();
     void UpdateGonePlayers();
     std::set<EntityId> m_seenPlayers;

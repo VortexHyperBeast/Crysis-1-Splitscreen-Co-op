@@ -5,12 +5,15 @@
 #include "SplitScreen.h"
 #include "SplitTest.h"
 #include "Game.h"
+#include "GameCVars.h"
+#include "GameActions.h"
 #include "Menus/FlashMenuObject.h"
 #include "Menus/FlashMenuScreen.h"
 #include "Menus/OptionsManager.h"
 
 #include <IFont.h>
 #include <IMovieSystem.h>
+#include <IVehicleSystem.h>
 #include <windows.h>
 #include <shlobj.h>
 #include <cstdio>
@@ -777,6 +780,7 @@ void CSplitMenu::ClosePause()
 {
     if (!m_paused) return;
     m_paused = false;
+    HoldVehicle(false);
     SplitScreen::SetPadPaused(false);
     if (m_pauseChanged && g_pGame->GetOptions())
         for (const char* name : { "cl_controllersensitivity", "cl_invertController" })
@@ -792,6 +796,35 @@ void CSplitMenu::ClosePause()
     CryLogAlways("[SplitScreen] Pause menu closed");
 }
 
+void CSplitMenu::HoldVehicle(bool hold)
+{
+    IVehicleSystem* vehicles = g_pGame->GetIGameFramework()->GetIVehicleSystem();
+    auto* local = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetClientActor());
+    IVehicle* vehicle = local ? local->GetLinkedVehicle() : nullptr;
+    IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(local->GetEntityId()) : nullptr;
+    if (!seat || !seat->IsDriver()) { m_heldVehicle = 0; return; }
+    const EntityId id = local->GetEntityId();
+    const bool air = vehicle->GetMovement() && vehicle->GetMovement()->GetMovementType() == IVehicleMovement::eVMT_Air;
+    if (!hold)
+    {
+        if (m_heldVehicle == vehicle->GetEntityId() && !air) vehicle->OnAction(eVAI_Brake, eAAM_OnRelease, 0, id);
+        m_heldVehicle = 0;
+        return;
+    }
+    // A vehicle keeps the last throttle and steering it was given. The pad at rest should take them
+    // back, but did not on the Ally: the vehicle client's own state first, then the vehicle.
+    if (IVehicleClient* client = m_heldVehicle != vehicle->GetEntityId() ? vehicles->GetVehicleClient() : nullptr)
+    {
+        for (const char* name : { "v_moveforward", "v_moveback" }) client->OnAction(vehicle, id, ActionId(name), eAAM_OnRelease, 0);
+        for (const char* name : { "xi_v_movex", "xi_v_movey", "xi_v_rotateyaw", "xi_v_rotatepitch" }) client->OnAction(vehicle, id, ActionId(name), eAAM_Always, 0);
+        CryLogAlways("[SplitScreen] Pause menu: %s held still", vehicle->GetEntity()->GetName());
+    }
+    m_heldVehicle = vehicle->GetEntityId();
+    for (EVehicleActionIds action : { eVAI_MoveForward, eVAI_MoveBack, eVAI_TurnLeft, eVAI_TurnRight, eVAI_StrafeLeft, eVAI_StrafeRight, eVAI_Boost })
+        vehicle->OnAction(action, eAAM_OnRelease, 0, id);
+    if (!air) vehicle->OnAction(eVAI_Brake, eAAM_OnPress, 1, id);
+}
+
 void CSplitMenu::ChangePause(int direction, bool wrap)
 {
     m_pauseChanged = true;
@@ -803,7 +836,12 @@ void CSplitMenu::ChangePause(int direction, bool wrap)
             if (next > 100) next = wrap ? 10 : 100;   // A only goes up: it starts again at the lowest
             string value;
             value.Format("%d", max(10, next));
+            const float before = speed->GetFVal();
             speed->Set(value.c_str());
+            // The console did not take a new value on the Ally; the game reads this one.
+            const bool taken = fabsf(speed->GetFVal() - float(max(10, next))) < 0.5f;
+            if (!taken) g_pGameCVars->cl_controllersensitivity = float(max(10, next));
+            CryLogAlways("[SplitScreen] Look speed %.0f -> %s: %.0f (console took it: %d)", before, value.c_str(), speed->GetFVal(), taken ? 1 : 0);
         }
     }
     else if (m_pauseRow == Pause_Invert)
@@ -819,6 +857,7 @@ void CSplitMenu::UpdatePause()
 {
     IGameFramework* framework = g_pGame->GetIGameFramework();
     if (framework->IsInLevelLoad() || SplitScreen::CinemaOn() || SplitScreen::LobbyWaiting()) { ClosePause(); return; }
+    HoldVehicle(true);
     SPad& pad = m_pausePad;
     pad.previous = pad.buttons;
     pad.connected = SplitScreen::ReadPad(pad.buttons, pad.lx, pad.ly);
@@ -829,7 +868,7 @@ void CSplitMenu::UpdatePause()
     if (pad.connected && fabsf(x) < 0.3f && fabsf(y) < 0.3f)
     {
         if (m_pauseStickRest < 0) m_pauseStickRest = now;
-        if (now - m_pauseStickRest > 0.05f) { m_pauseStickHeld = false; m_pauseStick = 0; }
+        if (now - m_pauseStickRest > (m_pauseStickHeld ? 0.25f : 0.05f)) { m_pauseStickHeld = false; m_pauseStick = 0; }
     }
     else m_pauseStickRest = -1;
     if (!m_pauseStickHeld && !m_pauseStick && (fabsf(x) > 0.6f || fabsf(y) > 0.6f))
@@ -888,7 +927,6 @@ void CSplitMenu::DrawPause() const
         DrawLabel(400, top + 292, "A  LEAVE      B  STAY", 13, 0.7f, 0.75f, 0.72f, 1, true);
         return;
     }
-    ICVar* speed = gEnv->pConsole->GetCVar("cl_controllersensitivity");
     ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController");
     for (int row = 0; row < Pause_Count; ++row)
     {
@@ -900,7 +938,7 @@ void CSplitMenu::DrawPause() const
         switch (row)
         {
         case Pause_Resume: text = "RESUME"; break;
-        case Pause_LookSpeed: text.Format("LOOK SPEED   <  %d  >", int((speed ? speed->GetFVal() : 0) + 0.5f)); break;
+        case Pause_LookSpeed: text.Format("LOOK SPEED   <  %d  >", int(g_pGameCVars->cl_controllersensitivity + 0.5f)); break;
         case Pause_Invert: text.Format("INVERT LOOK   <  %s  >", invert && invert->GetIVal() ? "ON" : "OFF"); break;
         case Pause_Tags: text.Format("TEAMMATE TAGS   <  %s  >", SplitScreen::TeammateTags() ? "ON" : "OFF"); break;
         case Pause_Leave: text = "LEAVE GAME"; break;
