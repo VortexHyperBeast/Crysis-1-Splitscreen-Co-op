@@ -29,7 +29,7 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## test105
+## test106
 Not tested yet.
 - For tests: `split_test gun <player>` shows whether a vehicle seat's gun can turn and fire, and presses the pad by itself. Reported on test103: the tank gunners in Onslaught seemed unable to aim or fire. The cause is not known yet.
 

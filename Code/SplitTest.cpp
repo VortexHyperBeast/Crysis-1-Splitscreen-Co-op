@@ -8,6 +8,8 @@
 #include "NanoSuit.h"
 #include "Player.h"
 #include "VehicleMovementBase.h"
+#include "Weapon.h"
+#include "GameActions.h"
 
 #include <ICmdLine.h>
 #include <IActionMapManager.h>
