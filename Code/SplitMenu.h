@@ -76,6 +76,7 @@ private:
     bool m_leaveAsked = false;   // LEAVE GAME was chosen: asks once more
     int m_pauseRow = Pause_Resume;
     bool m_pauseChanged = false;
+    bool m_pauseStickHeld = false;   // held since before the menu opened: does not move the selection
     SPad m_pausePad;
     void DrawRect(float x, float y, float w, float h, float r, float g, float b, float a) const;
     void DrawLabel(float x, float y, const char* text, float size, float r, float g, float b, float a, bool center = false) const;

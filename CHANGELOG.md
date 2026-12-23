@@ -2,8 +2,13 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test95
+## test96
 Not tested yet.
+- **Leaving from the pause menu no longer crashes.** The game was deleted while it was still updating. The launcher also counts it as "left" now, whatever happens while the window closes.
+- A stick that is already pushed when the pause menu opens doesn't move the selection.
+
+## test95
+On the Ally (2 players): the pause menu opens, moves, asks before leaving and stops the player's input. LEAVE GAME crashed the window (fixed in test96). The rest is not tested yet.
 - **New pause menu for pads:** tap BACK and a small panel opens in the player's own part of the screen: resume, look speed, invert look, teammate tags, leave game (asks once more). The others play on. It replaces the original menu on pads, where only hidden buttons could be selected. Look speed and invert are remembered. Keyboard & mouse keeps the original menu.
 - **A crash in the wrong place no longer blocks the level:** when a player's game crashed while they stood in a trigger area, that area could stay "occupied" for the rest of the level. It is now freed when the player is gone. Assault, for example, waits for an empty tunnel before the tank opens the gate.
 - Test helpers: `finish` plays Assault's ending in the right order, waits up to 5 minutes for a long ending (Reckoning), and `enter` checks at the trigger that it chose the right area.

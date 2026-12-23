@@ -541,6 +541,15 @@ void UpdateLeave()
     if (s_leaving || !gEnv->pTimer || !gEnv->pConsole || !g_pGame) return;
     IGameFramework* framework = g_pGame->GetIGameFramework();
     const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    static bool s_disconnected = false;
+    if (g_leaveChosen && !s_disconnected)
+    {
+        s_disconnected = true;
+        // Noted first: whatever happens on the way out, the player has left. The last one gets the main menu.
+        NoteExit("left.txt", eDC_UserRequested, true, true);
+        gEnv->pConsole->ExecuteString("disconnect");
+        return;
+    }
     if (framework->GetClientChannel()) { s_connected = true; s_since = -1; g_disconnectCause = -1; return; }
     if (framework->IsInLevelLoad()) { s_since = -1; return; }
     if (s_since < 0) { s_since = now; return; }
@@ -639,9 +648,8 @@ bool SplitScreen::ReadPad(unsigned short& buttons, float& lx, float& ly)
 }
 void SplitScreen::LeaveGame()
 {
-    // UpdateLeave closes the window once the connection is gone; the last one to leave gets the main menu.
+    // Asked from the game rules' own update, and disconnecting deletes them: UpdateLeave does it.
     g_leaveChosen = true;
-    gEnv->pConsole->ExecuteString("disconnect");
 }
 SplitScreen::EMenuCommand SplitScreen::MenuCommand(const char* command)
 {

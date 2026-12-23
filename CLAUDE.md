@@ -54,7 +54,7 @@ fed by its own pad.
 - Pad in a running game: BACK released within 0.2 s = pause menu (CHUD::OnAction xi_hud_back; not during a skip vote or 2 s after), longer = objectives.
   Pad windows have no cursor and the Flash pause menu lists hidden buttons, so pad players get our own panel (test95): `CSplitMenu::OpenPause/UpdatePause/DrawPause`,
   hooked in `ShowInGameMenu` (PatchMenus). While it is open the XInput hook hands the game a pad at rest (`SetPadPaused`). Log with -TestHelpers: "[SplitTest] PAUSE open= row= leaveAsked=" in PlayerN.log
-  (rows 0 resume, 1 look speed, 2 invert, 3 tags, 4 leave). KB+M keeps the Flash menu; `SplitScreen::MenuCommand` refuses saves/mods/other servers there.
+  (rows 0 resume, 1 look speed, 2 invert, 3 tags, 4 leave). Never run `disconnect` from CCoopRules::Update or anything it draws (deletes the rules: heap corruption, test95). KB+M keeps the Flash menu; `SplitScreen::MenuCommand` refuses saves/mods/other servers there.
 - test94: 4P chain Recovery to "Campaign complete" passed with `split_test finish` (Harbor by hand). Harbor ending: helicopters down -> VTOLs land -> walk to Strickland (2405,3103,102) -> 46 s scene -> tank opens the gate if the tunnel is empty.
 - Exodus probe `HoldsUntilAllAboard` fails because of our 12 s team seating ("FLOW team force seat" comes first in the log): not a fault.
 - Pieces from test87/88:

@@ -5684,7 +5684,8 @@ void CCoopRules::Update(float frameTime)
             m_creditsStart = 0;
             m_creditsSkipped = false;
             m_creditsLeaveAt = 0;
-            gEnv->pConsole->ExecuteString(SplitScreen::Enabled() ? "quit" : "disconnect");
+            // Not from here: disconnecting deletes these rules.
+            g_pGame->GetIGameFramework()->ExecuteCommandNextFrame(SplitScreen::Enabled() ? "quit" : "disconnect");
         }
     }
     if (gEnv->bClient && m_creditsStart > 0) static_cast<CCoopGame*>(g_pGame)->SplitMenu().ClosePause();

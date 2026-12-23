@@ -738,6 +738,7 @@ void CSplitMenu::OpenPause()
     m_pausePad = SPad();
     // What is held now (BACK) is not a press in the menu.
     m_pausePad.connected = SplitScreen::ReadPad(m_pausePad.buttons, m_pausePad.lx, m_pausePad.ly);
+    m_pauseStickHeld = true;
     SplitScreen::SetPadPaused(true);
     CryLogAlways("[SplitScreen] Pause menu opened");
 }
@@ -783,6 +784,8 @@ void CSplitMenu::UpdatePause()
     SPad& pad = m_pausePad;
     pad.previous = pad.buttons;
     pad.connected = SplitScreen::ReadPad(pad.buttons, pad.lx, pad.ly);
+    if (fabsf(pad.lx) < 0.4f && fabsf(pad.ly) < 0.4f) m_pauseStickHeld = false;
+    if (m_pauseStickHeld) pad.lx = pad.ly = 0;
     ReadDirections(pad);
     const int up = (pad.nav & Pad_Up) ? -1 : (pad.nav & Pad_Down) ? 1 : 0;
     const int side = (pad.nav & Pad_Left) ? -1 : (pad.nav & Pad_Right) ? 1 : 0;
