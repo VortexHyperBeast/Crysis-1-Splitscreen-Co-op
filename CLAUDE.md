@@ -57,6 +57,7 @@ fed by its own pad.
   hooked in `ShowInGameMenu` (PatchMenus). While it is open the XInput hook hands the game a pad at rest (`SetPadPaused`). Log with -TestHelpers: "[SplitTest] PAUSE open= row= leaveAsked=" in PlayerN.log
   (rows 0 resume, 1 look speed, 2 invert, 3 tags, 4 leave). Never run `disconnect` from CCoopRules::Update or anything it draws (deletes the rules: heap corruption, test95). KB+M keeps the Flash menu; `SplitScreen::MenuCommand` refuses saves/mods/other servers there.
 - test94: 4P chain Recovery to "Campaign complete" passed with `split_test finish` (Harbor by hand). Harbor ending: helicopters down -> VTOLs land -> walk to Strickland (2405,3103,102) -> 46 s scene -> tank opens the gate if the tunnel is empty.
+- Exodus boarding: starts by walking into AB1_Meet_Keegan (3354.3,2804.8,258; enabled ~20 s after the opening) -> 3 waves -> "OBJECTIVE server id=Sphere.Objective_05 status=3" = LTV (3338.3,2826.0) unlocked. Killing all aliens with OnHit skips straight there in ~8 s. Barnes takes the wheel ~27 s later. All four must press X within 12 s of the first, else we seat them ("force seat"). Seat log lines before test97 can hide the unlock (shared 10 s limit).
 - Exodus probe `HoldsUntilAllAboard` fails because of our 12 s team seating ("FLOW team force seat" comes first in the log): not a fault.
 - Pieces from test87/88:
   `UpdateLeave` in SplitScreen.cpp (window without a game quits, writes PlayerN\rejoin.txt unless the player chose to leave),

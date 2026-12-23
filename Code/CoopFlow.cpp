@@ -2717,11 +2717,10 @@ public:
         if (!allIn)
         {
             // Why a ride waits: every seat's state, every 10 s.
-            static float s_seatLog = 0;
             const float now = gEnv->pTimer->GetCurrTime();
-            if (now - s_seatLog > 10)
+            if (now - m_seatLog > 10)
             {
-                s_seatLog = now;
+                m_seatLog = now;
                 for (TVehicleSeatId id = 1; id <= TVehicleSeatId(vehicle->GetSeatCount()); ++id)
                     if (IVehicleSeat* seat = vehicle->GetSeatById(id))
                         CryLogAlways("[CrysisCoop] FLOW team seat vehicle=%s seat=%d passenger=%u locked=%d driver=%d reserved=%d aboard=%u/%u",
@@ -2835,7 +2834,7 @@ private:
     }
     std::set<EntityId> m_aboard;
     bool m_allIn = false, m_rideDone = false;
-    float m_waitSince = 0, m_lastForce = 0, m_lastCatchUp = 0;
+    float m_waitSince = 0, m_lastForce = 0, m_lastCatchUp = 0, m_seatLog = 0;
     std::set<EntityId> m_left, m_forced;
     int m_stillTicks = 0;
     bool m_hasDriven = false;
