@@ -50,6 +50,7 @@ fed by its own pad.
 - Player 1's window is only full-screen size during scenes; over 15 min 4P it averaged 39 fps, the others 37. To hold BACK past a scene's natural end use ONE player (`split_test back 1 29 7`); two votes skip the scene in 2P.
 - 4P chain Recovery to campaign end passed on test107 (`finish`, no real fights). `finish` can't complete Tank.Objective_03: nothing in the level's graph ever does, and nothing waits for it; not a fault.
 - `split_test keys` (passed on test109): real keys and mouse through Windows for the keyboard player; "[SplitTest] KEYS result OK/FAIL" per window, pad windows must show keyboard=0 mouse=0. P1's window must be in front.
+- Next build (untested): empty hands after `RestoreSavedInventory` fixed (weapon put away in a vehicle/scene counts as current, else the first owned); proof: "[SplitTest] HANDS" in PlayerN.log, `hands=` in the server's "save inventory restored".
 - Not proven in the game: several monitors. CONTINUE starts a chapter from its beginning: checkpoints live only in the server's memory.
 - test89 pieces: rejoin gets old inventory (`Equip`, log "[SplitScreen] rejoin:"), respawn behind a teammate's vehicle (`GetSpawnLocation`, log "respawn behind vehicle"),
   `CCoopRevive::GetUp` (scene/seat gets downed players up), launcher splash + error box + back to menu (only when started from the menu, `-WaitForPid`), pad re-assignment in `JoinPad`.

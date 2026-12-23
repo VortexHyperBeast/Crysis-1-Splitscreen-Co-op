@@ -1511,6 +1511,19 @@ void SplitTest::HoldBack(const char* player, const char* times)
 void SplitTest::UpdateFrames()
 {
     if (!Enabled()) return;
+    if (gEnv->bClient && !gEnv->bServer)
+    {
+        // What this player's own window has in the hands, at every change.
+        static string s_hands = "?";
+        CActor* actor = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetClientActor());
+        IItem* item = actor ? actor->GetCurrentItem() : nullptr;
+        const string hands = !actor ? "no player" : item ? item->GetEntity()->GetClass()->GetName() : "nothing";
+        if (hands != s_hands)
+        {
+            s_hands = hands;
+            CryLogAlways("[SplitTest] HANDS %s health=%d vehicle=%d", hands.c_str(), actor ? actor->GetHealth() : 0, actor && actor->GetLinkedVehicle() ? 1 : 0);
+        }
+    }
     static float s_since = -1, s_last = 0, s_slowest = 0;
     static int s_frames = 0, s_slow = 0;
     const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();

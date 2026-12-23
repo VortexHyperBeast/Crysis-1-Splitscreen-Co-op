@@ -3791,7 +3791,12 @@ CCoopRules::SavedPlayer CCoopRules::SaveInventory(CActor* actor) const
     for (const auto& ammo : PlayerAmmo)
         if (IEntityClass* type = classes->FindClass(ammo.name))
             saved.ammo[ammo.name] = inventory->GetAmmoCount(type);
-    if (IItem* current = actor->GetCurrentItem()) saved.current = current->GetEntity()->GetClass()->GetName();
+    // In a vehicle or a scene the weapon is put away: the one that comes back into the hands afterwards.
+    IEntity* hands = nullptr;
+    if (IItem* current = actor->GetCurrentItem()) hands = current->GetEntity();
+    if (!hands) hands = gEnv->pEntitySystem->GetEntity(inventory->GetHolsteredItem());
+    if (!hands) hands = gEnv->pEntitySystem->GetEntity(inventory->GetLastItem());
+    if (hands) saved.current = hands->GetClass()->GetName();
     return saved;
 }
 
@@ -4532,14 +4537,23 @@ void CCoopRules::RestoreSavedInventory(CActor* actor)
             const auto count = saved->second.ammo.find(ammo.name);
             inventory->SetAmmoCount(type, count == saved->second.ammo.end() ? 0 : count->second);
         }
-    if (!saved->second.current.empty() && inventory->GetItemByClass(classes->FindClass(saved->second.current.c_str())))
+    auto has = [&](const char* name) { IEntityClass* type = classes->FindClass(name); return type && inventory->GetItemByClass(type) != 0; };
+    string hands = saved->second.current;
+    if (hands.empty() || !has(hands.c_str()))
     {
-        actor->SelectItemByName(saved->second.current.c_str(), false);
-        actor->GetGameObject()->InvokeRMI(CActor::ClSelectItemByName(),
-            CActor::SelectItemParams(saved->second.current.c_str()), eRMI_ToRemoteClients);
+        // Nothing known to have been in the hands: the first weapon they own, never empty hands beside a full inventory.
+        hands = "";
+        for (const char* weapon : { "SCAR", "FY71", "SMG", "Shotgun", "GaussRifle", "DSG1", "Hurricane", "SOCOM" })
+            if (hands.empty() && has(weapon)) hands = weapon;
     }
-    CryLogAlways("[CrysisCoop] COOP save inventory restored channel=%u items=%u given=%d current=%s",
-        actor->GetChannelId(), unsigned(saved->second.items.size()), given, saved->second.current.c_str());
+    if (!hands.empty())
+    {
+        actor->SelectItemByName(hands.c_str(), false);
+        actor->GetGameObject()->InvokeRMI(CActor::ClSelectItemByName(),
+            CActor::SelectItemParams(hands.c_str()), eRMI_ToRemoteClients);
+    }
+    CryLogAlways("[CrysisCoop] COOP save inventory restored channel=%u items=%u given=%d current=%s hands=%s",
+        actor->GetChannelId(), unsigned(saved->second.items.size()), given, saved->second.current.c_str(), hands.c_str());
 }
 
 namespace

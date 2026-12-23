@@ -30,6 +30,8 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - Civilian cars like the one in Harbor have only 2 seats.
 
 ## Next build
+Not tested yet.
+- A player who ended a chapter with the weapon put away (in a vehicle or a scene) starts the next one, or comes back after dying, with that weapon in hand. Before, they stood there empty-handed until they changed weapon.
 - `split_test keys` looks at the car before the second F (test only).
 
 ## test110

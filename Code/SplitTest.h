@@ -51,6 +51,7 @@ void UpdateKeys();
 // Client: the pad of the named player (or "all") holds BACK. times: "<after> <hold>" in seconds.
 void HoldBack(const char* player, const char* times);
 // Server and clients, every 30 s: "[SplitTest] FRAMES" = frame rate, slowest frame, entity count, script memory.
+// Clients also: "[SplitTest] HANDS" = the weapon in this player's hands, at every change.
 // The first time also "[SplitTest] SETTINGS" = what this window draws and plays, to compare the players' windows.
 void UpdateFrames();
 }
