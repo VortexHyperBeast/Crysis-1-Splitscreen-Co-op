@@ -108,7 +108,7 @@ target_sources(CrysisCoop PRIVATE Code/CoopSceneSounds.cpp Code/EffectsProbe.cpp
 target_sources(CrysisCoop PRIVATE Code/CoopObjectives.cpp Code/CoopRadar.cpp Code/CoopRevive.cpp)
 target_sources(CrysisCoop PRIVATE Code/CoopNavigation.cpp Code/CoopSpawnTemplates.cpp)
 target_sources(CrysisCoop PRIVATE Code/NavigationProbe.cpp Code/CoopVTOL.cpp)
-target_sources(CrysisCoop PRIVATE Code/SplitScreen.cpp Code/SplitMenu.cpp)
+target_sources(CrysisCoop PRIVATE Code/SplitScreen.cpp Code/SplitMenu.cpp Code/SplitTest.cpp)
 # Menu text is Turkish UTF-8, which is what Flash expects.
 set_source_files_properties(Code/CoopMenu.cpp Code/CoopText.cpp Code/CoopLobby.cpp PROPERTIES COMPILE_OPTIONS /utf-8)
 target_link_libraries(CrysisCoop PRIVATE ws2_32 winhttp bcrypt shell32)

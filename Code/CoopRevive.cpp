@@ -137,6 +137,14 @@ void CCoopRevive::GetUp(EntityId player)
     s_server->Finish(player, *s_rules, true, "");
 }
 
+const char* CCoopRevive::Protection(EntityId player)
+{
+    if (!s_server) return "none";
+    if (s_server->m_down.count(player)) return "down";
+    const auto grace = s_server->m_grace.find(player);
+    return grace != s_server->m_grace.end() && grace->second > gEnv->pTimer->GetCurrTime() ? "revived" : "none";
+}
+
 int CCoopRevive::ScriptDownPlayer(IFunctionHandler* handler)
 {
     ScriptHandle target, shooter, weapon;

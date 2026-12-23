@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
+#include "SplitTest.h"
 #include "CoopRules.h"
 #include "CoopEntityUpdate.h"
 #include "CoopGrunt.h"
@@ -3463,6 +3464,13 @@ Vec3 CCoopRules::SavedPosition() const
     return platform ? platform->GetWorldTM().TransformPoint(m_save.onPlatform) : m_save.pos;
 }
 
+Vec3 CCoopRules::RespawnPoint() const
+{
+    if (m_save.count) return SavedPosition();
+    IEntity* spawn = gEnv->pEntitySystem->FindEntityByName("CoopSpawn1");
+    return spawn ? SpawnOrigin(spawn) : Vec3(ZERO);
+}
+
 CCoopRules::SavedPlayer CCoopRules::SaveInventory(CActor* actor) const
 {
     SavedPlayer saved;
@@ -5210,6 +5218,7 @@ void CCoopRules::PostUpdate(float frameTime)
         {
             UpdateIsland();
             UpdateRespawn(frameTime);
+            SplitTest::Update(*this);
         }
     }
     else

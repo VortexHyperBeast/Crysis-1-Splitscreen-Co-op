@@ -48,6 +48,8 @@ fed by its own pad.
 - test88 passed on the Ally (CHANGELOG.md). test89 = second review round, not tested yet: rejoin gets old inventory (`Equip`, log "[SplitScreen] rejoin:"),
   respawn behind a teammate's vehicle (`GetSpawnLocation`, log "respawn behind vehicle"), `CCoopRevive::GetUp` (scene/seat gets downed players up),
   launcher splash + error box + back to menu (only when started from the menu, `-WaitForPid`), pad re-assignment in `JoinPad`.
+- Test helpers (test90): start with `-TestHelpers` (menu or direct launch); commands in `Code/SplitTest.h`, written to `Server\commands.txt`,
+  answers "[SplitTest]" in CoopServer.log; menu state "[SplitTest] MENU" in Menu.log. Never active without the switch.
 - Pieces from test87/88:
   `UpdateLeave` in SplitScreen.cpp (window without a game quits, writes PlayerN\rejoin.txt unless the player chose to leave),
   launcher loop (rejoin, BACK+START drop-in, server restart), `UpdateAutoRespawn` in CoopRules.cpp (test88),

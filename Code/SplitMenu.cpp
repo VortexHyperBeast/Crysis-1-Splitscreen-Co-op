@@ -3,6 +3,7 @@
 #include "Actor.h"
 #include "CoopText.h"
 #include "SplitScreen.h"
+#include "SplitTest.h"
 #include "Game.h"
 #include "Menus/FlashMenuObject.h"
 #include "Menus/FlashMenuScreen.h"
@@ -176,6 +177,7 @@ void CSplitMenu::Update()
     if (!m_framework) return;
     PollPads();
     const bool mainMenu = OnMainMenu();
+    if (SplitTest::Enabled()) LogState(mainMenu);
     if (!m_open)
     {
         if (!mainMenu) return;
@@ -202,6 +204,31 @@ void CSplitMenu::Update()
         const int side = (pad.nav & Pad_Left) ? -1 : (pad.nav & Pad_Right) ? 1 : 0;
         Navigate(up, side, pad.Pressed(Pad_A) || pad.Pressed(Pad_Start), pad.Pressed(Pad_B));
     }
+}
+
+void CSplitMenu::LogState(bool mainMenu)
+{
+    static const char* const rows[] = {"PLAYERS", "SCREEN", "KEYBOARD", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND", "TAGS", "START", "CANCEL"};
+    string state;
+    if (!m_open) state.Format("open=0 mainmenu=%d", mainMenu ? 1 : 0);
+    else
+    {
+        string pads, connected;
+        for (int p = 0; p < MaxPlayers; ++p)
+        {
+            char value[16];
+            sprintf_s(value, "%s%d", p ? "," : "", m_padOf[p]);
+            pads += value;
+            connected += m_pads[p].connected ? "1" : "0";
+        }
+        state.Format("open=1 row=%s players=%d screen=%s keyboard=%d chapter=%s difficulty=%s subtitles=%d sound1=%d tags=%d pads=%s connected=%s message=\"%s\"",
+            m_row >= 0 && m_row < int(sizeof(rows) / sizeof(rows[0])) ? rows[m_row] : "?", m_players, kLayoutIds[m_layout], m_keyboardPlayer,
+            kChapterIds[m_chapter], kDifficulties[m_difficulty], m_subtitles, m_soundPlayer1Only ? 1 : 0, m_tags ? 1 : 0, pads.c_str(), connected.c_str(),
+            Now() < m_messageUntil ? m_message.c_str() : "");
+    }
+    if (state == m_loggedState) return;
+    m_loggedState = state;
+    CryLogAlways("[SplitTest] MENU %s", state.c_str());
 }
 
 void CSplitMenu::Navigate(int up, int side, bool accept, bool back)
@@ -310,6 +337,7 @@ void CSplitMenu::Start()
         "-Players %d -Layout %s -Chapter %s -Difficulty %d -KeyboardPlayer %d -Pads %s -Subtitles %d -WaitForPid %lu%s%s",
         root.c_str(), m_players, kLayoutIds[m_layout], kChapterIds[m_chapter], m_difficulty, m_keyboardPlayer, pads.c_str(), m_subtitles,
         GetCurrentProcessId(), m_soundPlayer1Only ? " -SoundPlayer1Only" : "", m_tags ? " -TeammateTags" : "");
+    if (SplitTest::Enabled()) command += " -TestHelpers";
     CryLogAlways("[SplitScreen] Menu START: %s", command.c_str());
     STARTUPINFOA startup = {sizeof(startup)};
     PROCESS_INFORMATION process = {};

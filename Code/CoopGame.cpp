@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
+#include "SplitTest.h"
 #include "EffectsProbe.h"
 #include "TerrainSprites.h"
 #include "CoopMaster.h"
@@ -204,6 +205,7 @@ bool CCoopGame::Init(IGameFramework* framework)
     m_itemConfiguration.Init(framework);
     m_menu.Init();
     m_splitMenu.Init(framework);
+    SplitTest::Init();
     CCoopNat::Init();
     CCoopMaster::Init();
     RegisterEffectsProbe();
@@ -389,6 +391,7 @@ void CCoopGame::Shutdown()
     m_networkProbe.Shutdown(*this);
     m_aiProbe.Shutdown(*this);
     gEnv->pConsole->RemoveCommand("coop_status");
+    SplitTest::Shutdown();
     // The SDK owns the placement-constructed game's shutdown/destruction path.
     CGame::Shutdown();
 }

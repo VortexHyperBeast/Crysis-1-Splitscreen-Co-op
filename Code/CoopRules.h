@@ -176,6 +176,8 @@ public:
     void SendReviveHold(const CCoopRevive::HoldParams& params);
     // The players who joined the team (spectators of the start hold included).
     const std::set<int>& JoinedChannels() const { return m_joinedChannels; }
+    // Where a player without a teammate to join comes back.
+    Vec3 RespawnPoint() const;
     // Server: a scene holds the team in place.
     bool SceneHolding() const { return m_sceneHoldCount > 0; }
     // A client's HUD started the level's airstrike on a target (FlowEventParams.text: its GUID).

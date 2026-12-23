@@ -29,6 +29,8 @@ param(
     [ValidateRange(0, 2)][int]$Subtitles = 1,
     # Teammate tags and edge markers in every window (off by default).
     [switch]$TeammateTags,
+    # For test scripts only: the helpers in Code/SplitTest.h.
+    [switch]$TestHelpers,
     [ValidateRange(1024, 65533)][int]$Port = 64087,
     [string]$ExtraArgs = '',
     [string]$ServerExtraArgs = ''
@@ -160,6 +162,7 @@ function Start-MenuWindow([string]$Extra) {
     Reset-MenuFullscreen $profile
     $menuArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', 'Menu.log',
         '+r_Fullscreen', '1', '+r_Width', "$($b.Width)", '+r_Height', "$($b.Height)", '+g_startFirstTime', '0')
+    if ($TestHelpers) { $menuArgs += '-split_test' }
     if ($Extra) { $menuArgs += ($Extra -split ' ') }
     Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $menuArgs -WorkingDirectory $gameRoot | Out-Null
 }
@@ -281,6 +284,7 @@ try {
         '+con_restricted', '0', '+g_startFirstTime', '0', '+sv_port', "$Port", '+sv_bind', '127.0.0.1', '+sv_lanonly', '1', '+sv_cheatprotection', '0',
         '+sv_gamerules', 'InstantAction', '+sv_maxplayers', '4', '+g_timelimit', '0', '+coop_upnp', '0', '+coop_nat', '0',
         '+map', ('"' + $start[1] + ' x"'))
+    if ($TestHelpers) { $serverArgs = @('-split_test', '-devmode') + $serverArgs }
     if ($ServerExtraArgs) { $serverArgs = @($ServerExtraArgs -split ' ') + $serverArgs }
     Say "Starting the server: $($start[0]) ($($start[1]))..." 'Cyan'
     $script:server = Start-Process -FilePath (Join-Path $bin 'CrysisHeadlessServer.exe') -ArgumentList $serverArgs -WorkingDirectory $gameRoot -WindowStyle Hidden -PassThru

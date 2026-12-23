@@ -43,6 +43,8 @@ public:
     static bool Downed(EntityId player);
     // Server: back on their feet at once (a scene or a ride takes the whole team along).
     static void GetUp(EntityId player);
+    // Server, for test logs: "down", "revived" (the first seconds back up) or "none".
+    static const char* Protection(EntityId player);
     // Server: damage that would otherwise kill (a water or exhaust trigger) is lethal while set.
     struct ForceDeath
     {

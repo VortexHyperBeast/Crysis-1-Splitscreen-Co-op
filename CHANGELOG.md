@@ -2,8 +2,12 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test90
+- **Test helpers for automatic testing**, only with a developer switch (`-TestHelpers`), never in a normal game: finish objectives, start cutscenes, let an enemy attack a player, log hits and the setup menu. No change for players.
+- Checked in the code: the protection after a revive does end after 3 seconds. Hits after that can still cost no health, because the suit's armor energy absorbs them. To be confirmed with the new hit log.
+
 ## test89
-New and not tested in the game yet (launcher logic checked with stand-in programs).
+Tested on the Ally: a crashed player comes back with the same weapons and ammo; a blocked port gives the reason and closes cleanly. The rest is not tested in the game yet (launcher logic checked with stand-in programs).
 - **Joining again in a running level** (after a crash or after leaving) gives back the weapons and ammo the player had, not the level's opening pack.
 - **Respawning while the others drive:** the player comes back behind their vehicle when the team has left the save point more than 50 m behind. Not for aircraft and boats.
 - **Down when a cutscene starts or the team is seated in a vehicle:** the player gets up instead of lying on the ground through it.
