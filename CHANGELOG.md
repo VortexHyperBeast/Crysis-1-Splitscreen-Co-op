@@ -8,7 +8,7 @@ Not tested yet.
 - A stick that is already pushed when the pause menu opens doesn't move the selection.
 
 ## test95
-On the Ally (2 players): the pause menu opens, moves, asks before leaving and stops the player's input. LEAVE GAME crashed the window (fixed in test96). The rest is not tested yet.
+On the Ally (2 players): the pause menu opens, moves, asks before leaving and stops the player's input. LEAVE GAME crashed the window (fixed in test96). Also passed: Assault to its end with 4 players, a crash inside the tunnel frees it, respawn behind a teammate's vehicle, the RT prompt, pad swap in the setup menu. Not tested: whether look speed and invert are kept.
 - **New pause menu for pads:** tap BACK and a small panel opens in the player's own part of the screen: resume, look speed, invert look, teammate tags, leave game (asks once more). The others play on. It replaces the original menu on pads, where only hidden buttons could be selected. Look speed and invert are remembered. Keyboard & mouse keeps the original menu.
 - **A crash in the wrong place no longer blocks the level:** when a player's game crashed while they stood in a trigger area, that area could stay "occupied" for the rest of the level. It is now freed when the player is gone. Assault, for example, waits for an empty tunnel before the tank opens the gate.
 - Test helpers: `finish` plays Assault's ending in the right order, waits up to 5 minutes for a long ending (Reckoning), and `enter` checks at the trigger that it chose the right area.
