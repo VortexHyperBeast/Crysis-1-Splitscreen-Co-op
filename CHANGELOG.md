@@ -2,7 +2,7 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test98
+## test99
 Not tested yet.
 - **Boarding together:** aim at a vehicle that has teammates in it, up to about 4 m away, and press X: you get any free passenger seat. Until now the game only offered the seat of the door in front of you, so often one player got in and the others had to wait for the mod. The ENTER VEHICLE prompt stays while a seat is free. Locked seats and the driver's seat are left alone.
 - A vehicle no longer drives on while its driver has the pause menu open: it brakes.
@@ -10,7 +10,7 @@ Not tested yet.
 - For tests: launcher option `-TestRects` places windows by hand.
 
 ## test97
-On the Ally: player 1's pad opens the new menu, all players leaving returns the main menu, invert and tags are kept per player, 2 and 4 windows sit right. Look speed stayed at 45 and a car kept driving behind the menu (both changed in test98). Several monitors: only calculated, for 2 landscape monitors plus 1 upright one, 2 to 4 players.
+On the Ally: player 1's pad opens the new menu, all players leaving returns the main menu, invert and tags are kept per player, 2 and 4 windows sit right. Look speed stayed at 45 and a car kept driving behind the menu (both changed in test99). Several monitors: only calculated, for 2 landscape monitors plus 1 upright one, 2 to 4 players.
 - **Player 1 with a pad and the keyboard gets the pad pause menu too:** tapping BACK opens it, so player 1 can leave with the pad. Esc still opens the original menu, or closes the pad menu.
 - Look speed, invert look and teammate tags are saved for each player at every change (`PlayerN\pausemenu.cfg`). D-pad left/right or A changes them. Tags are still off by default, and changing them in the setup screen counts for everyone again.
 - Pause menu: one push of the stick moves one row. A stick held for long no longer makes the selection run.
