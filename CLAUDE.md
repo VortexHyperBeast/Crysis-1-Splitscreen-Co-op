@@ -46,7 +46,7 @@ fed by its own pad.
 
 ## Current state (2026-12-23)
 - Latest build test102; what was tested per build is in CHANGELOG.md (summary "since test86" on top). A 45-minute 4P stability run on test102 is under way. Pushed but not built: `flat` avoids ForbiddenArea, speed line shows enginedamage/submerged.
-- Not proven in the game: several monitors, down when a cutscene starts, BACK held as a scene ends.
+- Not proven in the game: several monitors, BACK held as a scene ends.
 - test89 pieces: rejoin gets old inventory (`Equip`, log "[SplitScreen] rejoin:"), respawn behind a teammate's vehicle (`GetSpawnLocation`, log "respawn behind vehicle"),
   `CCoopRevive::GetUp` (scene/seat gets downed players up), launcher splash + error box + back to menu (only when started from the menu, `-WaitForPid`), pad re-assignment in `JoinPad`.
 - Test helpers (test90): start with `-TestHelpers` (menu or direct launch); commands in `Code/SplitTest.h`, written to `Server\commands.txt`,

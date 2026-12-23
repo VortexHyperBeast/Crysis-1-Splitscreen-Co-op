@@ -13,14 +13,16 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - Board together: press X at a teammate's vehicle and you get any free passenger seat. All four boarded the Exodus vehicle by themselves.
 - A car stands still while its driver has the pause menu open, and drives on normally afterwards.
 - One player alone can start a game.
+- No damage for 3 s after a revive.
+- A player who is down gets up when a cutscene starts (checked with a scene started by a test command).
+- "Controller disconnected" appears when a pad is lost and goes when it is back (seen in the logs, no screenshot).
 - Airstrike painting, the gauss rifle and both Onslaught tanks work.
 - The campaign ran from Recovery to "Campaign complete" with 4 players. Test commands completed the objectives, so this shows that the chapters connect, not that every fight was played.
 
 **Built, but not proven in the game**
 - Several monitors: the window places are only calculated. The HUD on an upright monitor was checked only as a window of that shape.
-- No damage for 3 s after a revive, and getting up when a cutscene starts while you are down.
 - Holding BACK exactly as a cutscene ends (test102).
-- The "controller disconnected" notice, and the menus with a real controller in hand.
+- The menus with a real controller in hand.
 
 **Known and left as it is**
 - A car driven into deep water is dead for good. That is the game's own rule.
