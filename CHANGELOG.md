@@ -2,6 +2,10 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test88 (not built yet)
+- **Dead players come back by themselves after 15 seconds** if they do not press RT / fire, also when playing alone (a solo player stayed dead after drowning). The prompt counts down. Not tested.
+- The log shows whether an X press reached the window and why a vehicle exit was not asked for (player 4 in the Onslaught tank).
+
 ## test87
 Code review round. Everything here is new and not tested in the game yet, unless noted.
 - **Coming back into the game:** a player whose window crashes or loses its connection is brought back into the running game by itself (up to 3 times). A player who left on purpose can join again by holding BACK + START on their pad for 2 seconds while the others play on. The launcher logic was run against stand-in programs only.

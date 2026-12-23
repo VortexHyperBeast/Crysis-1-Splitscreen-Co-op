@@ -516,6 +516,8 @@ private:
     std::map<EntityId, SceneAnchor> m_sceneAnchors;
     // A vehicle that will not let its player out (see UpdateStuckExit).
     void UpdateStuckExit();
+    void UpdateAutoRespawn();
+    std::map<int, float> m_deadSince;
     void LetOutOfVehicle(int channel);
     EntityId m_exitVehicle = 0;
     float m_exitAskedAt = -1;

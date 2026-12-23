@@ -167,7 +167,15 @@ DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
     const DWORD result = g_getState(DWORD(g_pad), state);
     if (result == ERROR_SUCCESS)
     {
-        s_last = *static_cast<PadState*>(state);
+        // X (use) leaves a trace: whether a press reached this window at all.
+        static DWORD s_loggedAt = 0;
+        const PadState& read = *static_cast<PadState*>(state);
+        if ((read.buttons & ~s_last.buttons & 0x4000) && GetTickCount() - s_loggedAt > 1000)
+        {
+            s_loggedAt = GetTickCount();
+            CryLogAlways("[SplitScreen] Pad %d: X pressed", g_pad);
+        }
+        s_last = read;
         s_present = true;
         s_lostAt = 0;
         return result;

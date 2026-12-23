@@ -1733,7 +1733,12 @@ void CCoopRules::UpdateStuckExit()
     // The press that boarded the vehicle does not count.
     if (vehicleId != m_exitVehicle) { m_exitVehicle = vehicleId; m_exitAskedAt = -1; m_exitUseHeld = held; return; }
     if (!vehicleId) return;
-    if (held && !m_exitUseHeld && !m_localVehicleLockFilter && !m_sceneFrozen) m_exitAskedAt = now;
+    if (held && !m_exitUseHeld)
+    {
+        CryLogAlways("[CrysisCoop] VEHICLE use pressed vehicle=%s lockfilter=%d frozen=%d", vehicle->GetEntity()->GetName(),
+            m_localVehicleLockFilter ? 1 : 0, m_sceneFrozen ? 1 : 0);
+        if (!m_localVehicleLockFilter && !m_sceneFrozen) m_exitAskedAt = now;
+    }
     m_exitUseHeld = held;
     if (m_exitAskedAt < 0 || now - m_exitAskedAt < 1.5f) return;
     m_exitAskedAt = -1;
@@ -4492,6 +4497,29 @@ void CCoopRules::UpdateZeroGRegroup()
     }
 }
 
+// Fire respawns a dead player after a few seconds. One who does not press it (did not see the
+// prompt, put the pad down, plays alone) comes back by themselves instead of staying dead.
+void CCoopRules::UpdateAutoRespawn()
+{
+    if (SplitScreen::AutoStartPlayers() <= 0 || !Campaign()) return;
+    const float now = gEnv->pTimer->GetCurrTime();
+    for (int channel : m_joinedChannels)
+    {
+        CActor* actor = GetActorByChannelId(channel);
+        if (!actor || actor->GetHealth() > 0 || !g_pGame->GetIGameFramework()->GetNetChannel(channel))
+        {
+            m_deadSince.erase(channel);
+            continue;
+        }
+        const auto dead = m_deadSince.emplace(channel, now).first;
+        // The first try after 15 s, then every second; a scene is watched to its end first.
+        if (now - dead->second < 15.0f || m_sceneHoldCount > 0) continue;
+        dead->second = now - 14.0f;
+        CallScript(m_serverScript, "RequestRevive", ScriptHandle(actor->GetEntityId()));
+        CryLogAlways("[CrysisCoop] COOP auto respawn channel=%d health=%d", channel, actor->GetHealth());
+    }
+}
+
 void CCoopRules::UpdateRespawn(float frameTime)
 {
     UpdateReviveTest(frameTime);
@@ -4520,6 +4548,7 @@ void CCoopRules::UpdateRespawn(float frameTime)
                 ++players;
                 if (actor->GetHealth() <= 0) ++dead;
             }
+        UpdateAutoRespawn();
         // A single player respawns by pressing fire, except after a failed mission (FailTeam):
         // that has to go back to the checkpoint and repair what the failure scene left behind.
         if (!players || dead != players || (players < 2 && !m_failRepairHud)) return;

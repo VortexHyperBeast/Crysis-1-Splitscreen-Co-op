@@ -745,7 +745,11 @@ void CSplitMenu::DrawInGame()
     if (now - m_deadSince < 3) return;
     DrawRect(250, 400, 300, 36, 0, 0, 0, 0.6f);
     DrawRect(250, 400, 300, 2, kAccent[0], kAccent[1], kAccent[2], 0.8f);
-    DrawLabel(400, 410, SplitScreen::Pad() >= 0 ? "PRESS RT TO RESPAWN" : "PRESS FIRE TO RESPAWN", 14, kAccent[0], kAccent[1], kAccent[2], 1, true);
+    // The server brings them back by itself after 15 s (CCoopRules::UpdateAutoRespawn).
+    string prompt = SplitScreen::Pad() >= 0 ? "PRESS RT TO RESPAWN" : "PRESS FIRE TO RESPAWN";
+    const int left = int(15.0f - (now - m_deadSince) + 0.999f);
+    if (left > 0) { char value[16]; sprintf_s(value, "  (%d)", left); prompt += value; }
+    DrawLabel(400, 410, prompt.c_str(), 14, kAccent[0], kAccent[1], kAccent[2], 1, true);
 }
 
 void CSplitMenu::Draw()
