@@ -3,7 +3,7 @@
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
 ## In short: everything since test86
-For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with virtual pads, not by people playing.
+For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with virtual pads, not by people playing.
 
 **New and tested in the game**
 - Tap BACK for a pause menu in your own part of the screen: resume, look speed, invert look, teammate tags, leave game. The others play on, and your settings are kept.
@@ -20,22 +20,34 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - Airstrike painting, the gauss rifle and both Onslaught tanks work.
 - The campaign ran from Recovery to "Campaign complete" with 4 players. Test commands completed the objectives, so this shows that the chapters connect, not that every fight was played.
 
+- Your weapons stay with you. CONTINUE on another day, or a restarted server, gives everyone the weapons they brought into the chapter. You start each chapter with a weapon in hand.
+- Awakening's capture takes all weapons, as in the original game. A player who picks up no gun afterwards gets Core's standard weapons, and no longer stays unarmed to the end.
+- Back in the game after a crash, you return to your seat in the vehicle, or to a free one in the team's other vehicle.
+- The gunner of the second Onslaught tank sits in it again. Both gunners can aim and fire.
+- Keyboard and mouse: walking, turning, firing, the map, the menu and driving work for player 1, and the pad players get none of it. The key presses came from a test command.
+- Every window uses the graphics levels chosen in the menu (4 players: medium textures, to save memory).
+- Holding BACK while a cutscene ends opens nothing by accident.
+- The game restarts a stopped server more than twice in a long session, and keeps the last five logs of the server and each player.
+- Longer runs without a crash or lost player: 4 players for 30 minutes in Paradise and 20 in Recovery, 3 players for 20 minutes in Relic.
+
 **Built, but not proven in the game**
-- Several monitors: the window places are only calculated. The HUD on an upright monitor was checked only as a window of that shape.
-- Holding BACK exactly as a cutscene ends (test102).
-- The menus with a real controller in hand.
+- Several real monitors: the window places are only calculated. The HUD on an upright monitor was checked only as a window of that shape.
+- A full playthrough by people, with real fights and driving. The chapter runs used test commands.
+- The menus and the game with real controllers in hand.
+- Empty hands after bleeding out: seen on test111, not seen again on test112. The cause was never found; a safety check now draws the weapon after 2 seconds.
 
 **Known and left as it is**
+- CONTINUE starts at the beginning of the chapter you had reached. Checkpoints last only while the game runs, so stopping halfway through a chapter loses that part.
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
 ## test113
-Not tested yet.
+Passed on the Ally with 4 players: all four came from Awakening without guns and got Core's weapons; a player with a SCAR kept it while the others got the pack; CONTINUE from an empty save gave everyone the pack; from Core to Reckoning nobody started without a gun, and Reckoning starts unarmed as it should. 9 guns lie near Awakening's exit, enough for 4.
 - Awakening's capture takes everyone's weapons, as in the original game, and only what they pick up afterwards goes on to Core. A player who brings no gun into a chapter now gets that chapter's standard weapons. Before, they could stay unarmed to the end of the campaign. CONTINUE from an already empty save recovers the same way.
 
 ## test112
-Passed on the Ally: the weapon is back in hand after bleeding out and after a teammate's revive; Harbor to Onslaught to the next chapter with one `finish`; a chain to the end of the campaign.
-- A player who bled out and came back stood there empty-handed until they changed weapon (seen in Exodus). Now the weapon comes back after 2 seconds.
+Passed on the Ally: the weapon is back in hand after bleeding out and after a teammate's revive; Harbor to Onslaught to the next chapter with one `finish`; a chain to the end of the campaign; old logs are kept. The safety check for empty hands was not needed in these runs. A 20-minute session with 4 players in Recovery had no crash, drop or stuck player: 35 to 37 frames per second on average, memory flat.
+- A player who bled out and came back stood there empty-handed until they changed weapon (seen in Exodus). Now a check draws the weapon after 2 seconds if the hands are still empty.
 - The last five logs of the server and of each player are kept in "Old logs", with the time.
 - `split_test finish`: a second one while it runs no longer starts it over (that kept Onslaught from ending in a test), and it begins afresh in each chapter. The "HANDS" line shows the time, scenes and the weapon put away.
 
