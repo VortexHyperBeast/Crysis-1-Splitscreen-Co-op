@@ -8,13 +8,14 @@
 # contributors).
 param(
     [ValidateRange(1, 4)][int]$Players = 2,
-    # Horizontal = stacked top/bottom, Vertical = side by side, Monitors = one per monitor.
+    # Horizontal = stacked top/bottom, Vertical = side by side, Monitors = one per monitor
+    # (more players than monitors: the first monitors are shared, top and bottom).
     [ValidateSet('Horizontal', 'Vertical', 'Monitors')][string]$Layout = 'Horizontal',
     [string]$Chapter = 'Contact',
     [ValidateRange(1, 4)][int]$Difficulty = 2,
     # Player who also gets the keyboard and mouse (0 = nobody).
     [ValidateRange(0, 4)][int]$KeyboardPlayer = 1,
-    # Pad for each player, in order, e.g. "0,1" (XInput index 0-3, -1 = none). Default: player N gets pad N-1.
+    # Pad for each player, in order, e.g. "0,1" (XInput index 0-3, x = none). Default: player N gets pad N-1.
     [string]$Pads,
     # Start the game with the in-game SPLITSCREEN CO-OP screen instead (default when no options are given).
     [switch]$Menu,
@@ -112,14 +113,25 @@ function Get-Regions {
     $screens = [System.Windows.Forms.Screen]::AllScreens
     $regions = @()
     if ($Layout -eq 'Monitors') {
-        if ($screens.Count -lt $Players) { throw "Layout Monitors needs $Players monitors; found $($screens.Count)." }
-        $ordered = @($screens | Sort-Object { -not $_.Primary }, { $_.Bounds.X })
-        for ($i = 0; $i -lt $Players; ++$i) { $b = $ordered[$i].Bounds; $regions += , @($b.X, $b.Y, $b.Width, $b.Height) }
+        if ($screens.Count -lt [Math]::Min(2, $Players)) { throw "Layout Monitors needs at least 2 monitors; found $($screens.Count)." }
+        $ordered = @($screens | Sort-Object { -not $_.Primary }, { $_.Bounds.Height -gt $_.Bounds.Width }, { $_.Bounds.X })   # upright monitors last
+        $used = [Math]::Min($screens.Count, $Players)
+        for ($i = 0; $i -lt $used; ++$i) {
+            $b = $ordered[$i].Bounds
+            $share = [Math]::Floor($Players / $used)
+            if ($i -lt ($Players % $used)) { ++$share }
+            $top = 0
+            for ($n = 1; $n -le $share; ++$n) {
+                $bottom = [int][Math]::Floor($b.Height * $n / $share)
+                $regions += , @($b.X, ($b.Y + $top), $b.Width, ($bottom - $top))
+                $top = $bottom
+            }
+        }
         return $regions
     }
     $screen = if ($Monitor -gt 0 -and $Monitor -lt $screens.Count) { $screens[$Monitor] } else { [System.Windows.Forms.Screen]::PrimaryScreen }
     $b = $screen.Bounds
-    if ($Players -eq 1) { return , @(, @($b.X, $b.Y, $b.Width, $b.Height)) }
+    if ($Players -eq 1) { return , @($b.X, $b.Y, $b.Width, $b.Height) }
     if ($Players -eq 2) {
         if ($Layout -eq 'Vertical') { $w = [int]($b.Width / 2); return @(@($b.X, $b.Y, $w, $b.Height), @(($b.X + $w), $b.Y, ($b.Width - $w), $b.Height)) }
         $h = [int]($b.Height / 2); return @(@($b.X, $b.Y, $b.Width, $h), @($b.X, ($b.Y + $h), $b.Width, ($b.Height - $h)))
@@ -137,6 +149,40 @@ function Reset-MenuFullscreen([string]$profile) {
     $text = [IO.File]::ReadAllText($cfg)
     $fixed = [regex]::Replace($text, '(?im)^(\s*r_Fullscreen\s*=\s*)0', '${1}1')
     if ($fixed -ne $text) { [IO.File]::WriteAllText($cfg, $fixed) }
+}
+
+# A server left behind (the launcher window was closed or killed) keeps the port and the exe
+# busy with nothing on screen to close: end it, but only our own, and only without its launcher.
+function Stop-OrphanServer {
+    foreach ($process in @(Get-CimInstance Win32_Process -Filter "Name = 'CrysisHeadlessServer.exe'" -ErrorAction SilentlyContinue)) {
+        if ("$($process.CommandLine)" -notmatch '-split_players') { continue }
+        $parent = Get-Process -Id $process.ParentProcessId -ErrorAction SilentlyContinue
+        if ($parent -and $parent.ProcessName -match 'powershell|pwsh') { continue }
+        if (Get-Process -Name CrysisSplitScreen -ErrorAction SilentlyContinue) { continue }
+        Say 'Closing a co-op server left over from an earlier session.' 'Yellow'
+        Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 1
+    }
+}
+
+# BACK + START held on a pad (XInput index), read while its player has no window.
+$xinput = $null
+function Test-JoinButtons([int]$Pad) {
+    if ($null -eq $script:xinput) {
+        foreach ($dll in 'xinput1_4.dll', 'xinput1_3.dll', 'xinput9_1_0.dll') {
+            try {
+                $type = Add-Type -Namespace Split -Name ('Pad' + ($dll -replace '\W', '_')) -PassThru -ErrorAction Stop `
+                    -MemberDefinition "[DllImport(`"$dll`")] public static extern int XInputGetState(int user, byte[] state);"
+                [void]$type::XInputGetState(0, (New-Object byte[] 16))
+                $script:xinput = $type
+                break
+            } catch { }
+        }
+        if ($null -eq $script:xinput) { $script:xinput = $false }
+    }
+    if (-not $script:xinput -or $Pad -lt 0) { return $false }
+    $state = New-Object byte[] 16
+    return ($script:xinput::XInputGetState($Pad, $state) -eq 0) -and (($state[4] -band 0x30) -eq 0x30)
 }
 
 $server = $null
@@ -162,13 +208,14 @@ try {
         exit 0
     }
     Say "Crysis split-screen co-op: $Players players, layout $Layout, chapter $Chapter" 'Cyan'
+    Stop-OrphanServer
     if (Get-Process -Name CrysisSplitScreen, CrysisHeadlessServer -ErrorAction SilentlyContinue) { throw 'A split-screen game is already running. Close it first.' }
     if (Get-NetUDPEndpoint -LocalPort $Port -ErrorAction SilentlyContinue) { throw "UDP port $Port is in use." }
     $start = $chapters | Where-Object { $_[0] -eq $Chapter -or $_[1] -eq $Chapter } | Select-Object -First 1
     if (-not $start) { $n = 0; if ([int]::TryParse($Chapter, [ref]$n) -and $n -ge 1 -and $n -le $chapters.Count) { $start = $chapters[$n - 1] } }
     if (-not $start) { throw "Unknown chapter '$Chapter'. Use 1-11 or a name like Contact." }
     $lobby = [array]::IndexOf($chapters, $start)
-    $padList = if ($Pads) { @($Pads -split '[,; ]+' | Where-Object { $_ -ne '' } | ForEach-Object { [int]$_ }) } else { @(0..($Players - 1)) }
+    $padList = if ($Pads) { @($Pads -split '[,; ]+' | Where-Object { $_ -ne '' } | ForEach-Object { $n = 0; if ([int]::TryParse($_, [ref]$n) -and $n -ge 0 -and $n -le 3) { $n } else { -1 } }) } else { @(0..($Players - 1)) }
     $regions = @(Get-Regions)
 
     Install-C1Launcher
@@ -179,6 +226,7 @@ try {
     $serverRoot = Join-Path $dataRoot 'Server'
     New-Item -ItemType Directory -Path $serverRoot -Force | Out-Null
     $serverLog = Join-Path $serverRoot 'CoopServer.log'
+    function Start-CoopServer {
     Remove-Item -LiteralPath $serverLog -ErrorAction SilentlyContinue
     $serverArgs = @('-root', ('"' + $serverRoot + '"'), '-mod', 'CrysisCoop', '-coop_ai', '-coop_quietlog') + ($start[2] -split ' ') +
         @('-coop_lobby', "$lobby", '-coop_difficulty', "$Difficulty", '-split_players', "$Players", '-userpath', ('"' + $serverRoot + '"'), '-logfile', 'CoopServer.log',
@@ -187,7 +235,7 @@ try {
         '+map', ('"' + $start[1] + ' x"'))
     if ($ServerExtraArgs) { $serverArgs = @($ServerExtraArgs -split ' ') + $serverArgs }
     Say "Starting the server: $($start[0]) ($($start[1]))..." 'Cyan'
-    $server = Start-Process -FilePath (Join-Path $bin 'CrysisHeadlessServer.exe') -ArgumentList $serverArgs -WorkingDirectory $gameRoot -WindowStyle Hidden -PassThru
+    $script:server = Start-Process -FilePath (Join-Path $bin 'CrysisHeadlessServer.exe') -ArgumentList $serverArgs -WorkingDirectory $gameRoot -WindowStyle Hidden -PassThru
     $deadline = [DateTime]::UtcNow.AddSeconds(240)
     $ready = $false
     while (-not $ready) {
@@ -199,19 +247,18 @@ try {
             try { $ready = (New-Object IO.StreamReader $stream).ReadToEnd().Contains('AI level ready role=0 server=1') } finally { $stream.Dispose() }
         }
     }
+    }
 
-    Say 'Server ready, starting the players...' 'Cyan'
-    $clients = @()
-    # The keyboard player starts last so their window ends up in front.
-    $order = @(1..$Players | Sort-Object { $_ -eq $KeyboardPlayer })
-    foreach ($player in $order) {
+    # Opens one player's window; its process.
+    function Start-Player([int]$player) {
         $r = $regions[$player - 1]
         $pad = if ($player -le $padList.Count) { $padList[$player - 1] } else { -1 }
         $profile = Join-Path $dataRoot "Player$player"
         New-Item -ItemType Directory -Path $profile -Force | Out-Null
         # -root puts the player's log and settings in their own folder, as the server's.
         $launchArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', "Player$player.log",
-            '-split_player', "$player", '-split_pad', "$pad", '-split_rect', ('{0},{1},{2},{3}' -f $r[0], $r[1], $r[2], $r[3]))
+            '-split_player', "$player", '-split_rect', ('{0},{1},{2},{3}' -f $r[0], $r[1], $r[2], $r[3]))
+        if ($pad -ge 0) { $launchArgs += @('-split_pad', "$pad") }
         $launchArgs += @('-split_subtitles', "$Subtitles")
         if ($TeammateTags) { $launchArgs += @('-split_tags', '1') }
         # Cutscenes play once per monitor: the first player on each monitor's window covers it
@@ -224,6 +271,7 @@ try {
             $otherCenter = New-Object System.Drawing.Point(([int]$o[0] + [int]($o[2] / 2)), ([int]$o[1] + [int]($o[3] / 2)))
             if ([System.Windows.Forms.Screen]::FromPoint($otherCenter).Bounds -eq $cinemaBounds) { $lead = $false }
         }
+        Remove-Item -LiteralPath (Join-Path $profile 'rejoin.txt') -ErrorAction SilentlyContinue
         if ($lead -and ($cinemaBounds.Width -ne $r[2] -or $cinemaBounds.Height -ne $r[3])) {
             $launchArgs += @('-split_cinema', ('{0},{1},{2},{3}' -f $cinemaBounds.X, $cinemaBounds.Y, $cinemaBounds.Width, $cinemaBounds.Height))
         }
@@ -236,20 +284,84 @@ try {
         $launchArgs += @('+name', "Player$player")   # named before joining: no "Nomad connected"
         $launchArgs += @('+connect', '127.0.0.1', "$Port")
         Say ("Player {0}: pad {1}{2}, region {3}" -f $player, $pad, $(if ($player -eq $KeyboardPlayer) { ' + keyboard/mouse' } else { '' }), ($r -join ','))
-        $clients += Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $launchArgs -WorkingDirectory $gameRoot -PassThru
+        $process = Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $launchArgs -WorkingDirectory $gameRoot -PassThru
+        $null = $process.Handle   # keeps the exit code readable after it closes
+        return $process
+    }
+
+    function Test-CampaignComplete {
+        return (Test-Path -LiteralPath $serverLog) -and (Select-String -LiteralPath $serverLog -Pattern 'COOP campaign complete' -Quiet)
+    }
+
+    Start-CoopServer
+    Say 'Server ready, starting the players...' 'Cyan'
+    # The keyboard player starts last so their window ends up in front.
+    $order = @(1..$Players | Sort-Object { $_ -eq $KeyboardPlayer })
+    $clients = @{}; $returns = @{}; $held = @{}
+    foreach ($player in $order) {
+        $clients[$player] = Start-Player $player
+        $returns[$player] = 0; $held[$player] = 0
         Start-Sleep -Seconds 3
     }
     Say 'All players started. The chapter begins once everyone has loaded.' 'Green'
     Say 'Keep this window open: closing every game window stops the server.'
-    while (@($clients | Where-Object { -not $_.HasExited }).Count) {
-        if ($server.HasExited) { Say 'The server closed.' 'Yellow'; break }
-        Start-Sleep -Seconds 2
+    $recoveries = 0
+    while ($true) {
+        if ($server.HasExited) {
+            # The server stopped under the players: start it again at the chapter they had reached.
+            if ($recoveries -ge 2 -or $clients.Count -eq 0 -or (Test-CampaignComplete)) { Say 'The server closed.' 'Yellow'; break }
+            ++$recoveries
+            Say "The server stopped (code $($server.ExitCode)). Starting it again..." 'Yellow'
+            Copy-Item -LiteralPath $serverLog -Destination (Join-Path $serverRoot "CoopServer-stopped$recoveries.log") -Force -ErrorAction SilentlyContinue
+            $playing = @($order | Where-Object { $clients.ContainsKey($_) })
+            foreach ($player in $playing) { if (-not $clients[$player].HasExited) { $clients[$player].Kill(); $clients[$player].WaitForExit() } }
+            $progress = Join-Path $dataRoot 'progress.cfg'
+            if ((Test-Path -LiteralPath $progress) -and ([IO.File]::ReadAllText($progress) -match '(?m)^chapter (\d+)') -and [int]$Matches[1] -lt $chapters.Count) {
+                $lobby = [int]$Matches[1]
+                $start = $chapters[$lobby]
+            }
+            # The lobby waits for the players who are still in, not for one who left.
+            $Players = $playing.Count
+            Start-CoopServer
+            foreach ($player in $playing) { $clients[$player] = Start-Player $player; Start-Sleep -Seconds 3 }
+            continue
+        }
+        foreach ($player in $order) {
+            if ($clients.ContainsKey($player)) {
+                $process = $clients[$player]
+                if (-not $process.HasExited) { continue }
+                # Lost its connection or crashed (an NTSTATUS code): back into the running game. Closed on purpose: out.
+                $rejoin = Join-Path (Join-Path $dataRoot "Player$player") 'rejoin.txt'
+                $dropped = (Test-Path -LiteralPath $rejoin) -or ($process.ExitCode -lt -1000000)
+                if ($dropped -and $returns[$player] -lt 3 -and -not $server.HasExited -and -not (Test-CampaignComplete)) {
+                    ++$returns[$player]
+                    Say "Player $player dropped out (code $($process.ExitCode)). Bringing them back..." 'Yellow'
+                    $clients[$player] = Start-Player $player
+                } else {
+                    $clients.Remove($player)
+                    Say "Player $player left. Hold BACK + START on their pad for 2 seconds to join again." 'Yellow'
+                }
+            } elseif ($clients.Count) {
+                # Drop in again while the others play on.
+                $pad = if ($player -le $padList.Count) { $padList[$player - 1] } else { -1 }
+                if (Test-JoinButtons $pad) { ++$held[$player] } else { $held[$player] = 0 }
+                if ($held[$player] -ge 4) {
+                    $held[$player] = 0; $returns[$player] = 0
+                    Say "Player $player joins again." 'Green'
+                    $clients[$player] = Start-Player $player
+                }
+            }
+        }
+        if ($clients.Count -eq 0) { break }
+        Start-Sleep -Milliseconds 500
     }
 } catch {
     Say "ERROR: $($_.Exception.Message)" 'Red'
     if (-not $env:SPLIT_NOPAUSE) { $null = Read-Host 'Press Enter to close' }
     exit 1
 } finally {
+    # No window may stay behind without its server (it would block the next start).
+    if ($clients) { foreach ($process in @($clients.Values)) { if ($process -and -not $process.HasExited) { try { $process.Kill() } catch { } } } }
     if ($server -and -not $server.HasExited) { $server.Kill(); $server.WaitForExit() }
     # The campaign is over and the credits have rolled: back to the main menu (SPLITSCREEN CO-OP screen).
     if ($serverLog -and (Test-Path -LiteralPath $serverLog) -and (Select-String -LiteralPath $serverLog -Pattern 'COOP campaign complete' -Quiet)) {

@@ -552,22 +552,41 @@ IEntity* CCoopPlayer::LinkToVehicle(EntityId vehicleId)
     // two bodies in one spot fill each other's view. Step aside (server, which owns it).
     if (gEnv->bServer && before && !vehicleId && SplitScreen::AutoStartPlayers() > 1)
     {
-        IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
-        while (IActor* other = actors->Next())
+        auto mateAt = [this](const Vec3& at) -> IActor*
         {
-            if (other == this || !other->IsPlayer() || other->GetLinkedVehicle()) continue;
-            const Vec3 delta = pos - other->GetEntity()->GetWorldPos();
-            if (delta.GetLengthSquared2D() > 0.8f * 0.8f || fabsf(delta.z) > 1.5f) continue;
+            IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+            while (IActor* other = actors->Next())
+            {
+                if (other == this || !other->IsPlayer() || other->GetLinkedVehicle()) continue;
+                const Vec3 delta = at - other->GetEntity()->GetWorldPos();
+                if (delta.GetLengthSquared2D() <= 0.8f * 0.8f && fabsf(delta.z) <= 1.5f) return other;
+            }
+            return nullptr;
+        };
+        if (IActor* mate = mateAt(pos))
+        {
             IEntity* vehicle = gEnv->pEntitySystem->GetEntity(before);
-            Vec3 side = vehicle ? (pos - vehicle->GetWorldPos()) : delta;
+            Vec3 side = vehicle ? (pos - vehicle->GetWorldPos()) : Vec3(0, 1, 0);
             side.z = 0;
             side = side.GetLengthSquared() > 0.01f ? side.GetNormalized().Cross(Vec3(0, 0, 1)) : Vec3(1, 0, 0);
-            pos += side * 1.2f;
+            // Along the vehicle, one way then the other: the first spot no other teammate has taken
+            // (with four players the next spot may be taken as well) and no wall cuts off.
+            Vec3 free = pos + side * 1.2f;
+            const float steps[] = { 1.2f, -1.2f, 2.4f, -2.4f, 3.6f, -3.6f };
+            for (float step : steps)
+            {
+                const Vec3 spot = pos + side * step;
+                ray_hit hit;
+                if (mateAt(spot) || gEnv->pPhysicalWorld->RayWorldIntersection(pos + Vec3(0, 0, 1), spot - pos,
+                    ent_static | ent_terrain, rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1)) continue;
+                free = spot;
+                break;
+            }
+            pos = free;
             Matrix34 tm = GetEntity()->GetWorldTM();
             tm.SetTranslation(pos);
             GetEntity()->SetWorldTM(tm);
-            CryLogAlways("[CrysisCoop] VEHICLE exit moved aside from %s", other->GetEntity()->GetName());
-            break;
+            CryLogAlways("[CrysisCoop] VEHICLE exit moved aside from %s", mate->GetEntity()->GetName());
         }
     }
     CryLogAlways("[CrysisCoop] VEHICLE link player=%s local=%d server=%d from=%u to=%u linked=%d pos=%.2f,%.2f,%.2f",

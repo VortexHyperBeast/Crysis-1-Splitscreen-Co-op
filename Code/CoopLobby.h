@@ -32,6 +32,7 @@ private:
     std::set<int> m_ready;
     string m_published;
     float m_nextPublish = 0;
+    float m_shortSince = -1;   // server: everyone here is ready, but a window is missing
 
     bool m_known = false;
     bool m_selfReady = false;

@@ -2,6 +2,22 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test87
+Code review round. Everything here is new and not tested in the game yet, unless noted.
+- **Coming back into the game:** a player whose window crashes or loses its connection is brought back into the running game by itself (up to 3 times). A player who left on purpose can join again by holding BACK + START on their pad for 2 seconds while the others play on. The launcher logic was run against stand-in programs only.
+- **Server crash:** the launcher starts the server again at the chapter the team had reached and reopens every player's window (up to 2 times). Before, the windows stayed on a main menu and blocked the next start.
+- **Fixed: 1 player could not start.** The launcher worked out a broken window area for one player. Checked with a script for 1-4 players on 1-3 monitors.
+- **Fixed: endless "waiting for the other players"** when a window closed while loading. The game starts without it after 2 minutes.
+- **Fixed: the last player could not leave a vehicle** while teammates stood on its exit points (likely cause of player 4 staying in the Onslaught tank). The server now lets them out beside the vehicle, unless the level locks its passengers in.
+- **Fixed: teammates getting out of a vehicle one after another** could still land inside each other with 3-4 players.
+- **Fixed: after the Exodus ride** the last player to board could be pulled back to the vehicle.
+- **Fixed: a failed mission with one player** did not go back to the checkpoint.
+- **Airstrike painting (LB, then RT):** the aim no longer has to be exact to the pixel (3 degrees), and works up to 1000 m. The log says why a press did nothing.
+- **Controller unplugged or empty:** the player stops instead of running on, and their view says "CONTROLLER DISCONNECTED".
+- **Revive:** no damage for 3 seconds after getting up, and the bleed-out timer waits during cutscenes.
+- **ACROSS MONITORS** (was ONE PER MONITOR) also works with more players than monitors: the first monitors are shared, top and bottom. Upright monitors are filled last.
+- A Turkish waiting text in the English game is now English.
+
 ## test86
 - **Onslaught, 4 players:** the second tank is reset on the clients too and now drives like the front one (past its old stop). Tested. A resting tank starts again by itself (sleeping physics was not the problem). Not tested by a person: both tanks through the bend with 3-4 players, painting the airstrike, picking up the gauss rifle, multiple monitors.
 

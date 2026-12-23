@@ -360,6 +360,7 @@ void CCoopGame::OnActionEvent(const SActionEvent& event)
             if (player->IsAvailable("_root.Root.MainMenu.CoopLobbyBackdrop"))
                 player->Invoke0("_root.Root.MainMenu.CoopLobbyBackdrop.removeMovieClip");
         }
+        SplitScreen::OnDisconnected(event.m_value);
         m_intro.OnDisconnected();
         m_sceneSounds.StopAll("disconnected");
         m_menu.OnDisconnected(event.m_value);

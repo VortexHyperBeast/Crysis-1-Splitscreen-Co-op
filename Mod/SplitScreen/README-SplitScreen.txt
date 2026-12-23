@@ -22,7 +22,7 @@ QUICK START WITHOUT THE MENU (add options after PlaySplitScreen.cmd)
   -Players 2|3|4             number of players (default 2)
   -Layout Horizontal         top/bottom (default)
   -Layout Vertical           side by side
-  -Layout Monitors           one player per monitor
+  -Layout Monitors           across monitors (needs two or more)
   -Chapter 1..11 or name     Contact, Recovery, Relic, Assault, Onslaught,
                              Awakening, Core, Paradise, Exodus, Ascension,
                              Reckoning (default Contact)
@@ -30,6 +30,10 @@ QUICK START WITHOUT THE MENU (add options after PlaySplitScreen.cmd)
   -KeyboardPlayer 0-4        who gets keyboard+mouse (default 1, 0 = nobody)
   -Pads 0,1                  pad per player (default player N = pad N-1)
   -SoundPlayer1Only          only player 1's window plays sound
+
+LEAVING AND JOINING AGAIN
+A player can leave while the others play on. To come back, hold BACK + START
+on that pad for 2 seconds. A window that crashes comes back by itself.
 
 Your single-player saves are never used: every player gets their own
 profile under Documents\My Games\Crysis SplitScreen.

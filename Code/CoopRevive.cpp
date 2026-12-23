@@ -150,7 +150,15 @@ int CCoopRevive::ScriptAbsorbs(IFunctionHandler* handler)
 {
     ScriptHandle target;
     if (!s_server || s_forceDeath || !handler->GetParam(1, target)) return handler->EndFunction(false);
-    return handler->EndFunction(s_server->m_down.count(EntityId(target.n)) != 0);
+    const EntityId id = EntityId(target.n);
+    const auto grace = s_server->m_grace.find(id);
+    if (grace != s_server->m_grace.end())
+    {
+        const float left = grace->second - gEnv->pTimer->GetCurrTime();
+        if (left > 0 && left <= ReviveGrace) return handler->EndFunction(true);
+        s_server->m_grace.erase(grace);
+    }
+    return handler->EndFunction(s_server->m_down.count(id) != 0);
 }
 
 bool CCoopRevive::DownPlayer(CActor* actor, CCoopRules& rules)
@@ -233,6 +241,7 @@ void CCoopRevive::Finish(EntityId player, CCoopRules& rules, bool revived, const
         actor->SetHealth(max(1, int(actor->GetMaxHealth() * ReviveHealth)));
         SetRagdoll(actor, false);
         SetAIHidden(actor, false);
+        m_grace[player] = gEnv->pTimer->GetCurrTime() + ReviveGrace;
         CryLogAlways("[CrysisCoop] REVIVE up channel=%u health=%d", actor->GetChannelId(), actor->GetHealth());
         return;
     }
@@ -330,7 +339,8 @@ void CCoopRevive::UpdateServer(float frameTime, CCoopRules& rules)
         else
         {
             down.progress = 0;
-            down.bleed += frameTime;
+            // Nobody can reach them while a scene holds the team: the bleeding waits too.
+            if (!rules.SceneHolding()) down.bleed += frameTime;
         }
         if (down.progress >= 1) finished.push_back({id, true});
         else if (down.bleed >= BleedTime || !teamStanding) finished.push_back({id, false});

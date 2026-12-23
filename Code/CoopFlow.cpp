@@ -2750,9 +2750,10 @@ public:
             m_rideOrigin = vehicle->GetEntity()->GetWorldPos();
             m_hasDriven = false;
             // Whoever is not aboard when the ride starts joins the team again once the vehicle stands still.
+            // (m_aboard holds this update's players now; "aboard" was swapped to the last update's.)
             m_left.clear();
             for (CActor* player : team)
-                if (!aboard.count(player->GetEntityId())) m_left.insert(player->GetEntityId());
+                if (!m_aboard.count(player->GetEntityId())) m_left.insert(player->GetEntityId());
             CryLogAlways("[CrysisCoop] FLOW team aboard vehicle=%s players=%u", vehicle->GetEntity()->GetName(), unsigned(team.size()));
             ActivateOutput(info, ActorIn, first->GetEntityId());
         }
@@ -3422,7 +3423,14 @@ void CoopAirstrikeClient(CHUD* hud, const string& op, const string& targets)
             if (end == string::npos) end = targets.size();
             const string guid = targets.substr(start, end - start);
             if (EntityId id = gEnv->pEntitySystem->FindEntityByGuid(_strtoui64(guid.c_str(), nullptr, 16)))
+            {
                 hud->AddAirstrikeEntity(id);
+                IEntity* target = gEnv->pEntitySystem->GetEntity(id);
+                const Vec3 at = target ? target->GetWorldPos() : Vec3(ZERO);
+                CryLogAlways("[CrysisCoop] AIRSTRIKE client target=%s class=%s pos=%.1f,%.1f,%.1f physics=%d hidden=%d",
+                    target ? target->GetName() : "?", target ? target->GetClass()->GetName() : "?", at.x, at.y, at.z,
+                    target && target->GetPhysics() ? 1 : 0, target && target->IsHidden() ? 1 : 0);
+            }
             start = end + 1;
         }
         hud->SetAirStrikeEnabled(true);

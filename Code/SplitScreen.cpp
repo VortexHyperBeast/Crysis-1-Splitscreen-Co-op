@@ -148,6 +148,7 @@ void HookUdp()
 
 // ---------------------------------------------------------------------------
 // Pads: the game sees this player's pad as pad 0 and no other pad.
+struct PadState { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
 using XInputGetStateFn = DWORD(WINAPI*)(DWORD, void*);
 using XInputSetStateFn = DWORD(WINAPI*)(DWORD, void*);
 using XInputGetCapabilitiesFn = DWORD(WINAPI*)(DWORD, DWORD, void*);
@@ -158,7 +159,31 @@ XInputGetCapabilitiesFn g_getCapabilities = nullptr;
 DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
 {
     if (user != 0 || g_pad < 0 || !g_getState) return ERROR_DEVICE_NOT_CONNECTED;
-    return g_getState(DWORD(g_pad), state);
+    // The engine keeps the last stick and buttons of a pad that goes away (flat battery, pulled
+    // cable), so the player would run on. Hand it a pad at rest for a moment first.
+    static PadState s_last = {};
+    static DWORD s_lostAt = 0;
+    static bool s_present = false;
+    const DWORD result = g_getState(DWORD(g_pad), state);
+    if (result == ERROR_SUCCESS)
+    {
+        s_last = *static_cast<PadState*>(state);
+        s_present = true;
+        s_lostAt = 0;
+        return result;
+    }
+    if (!s_present) return result;
+    const DWORD now = GetTickCount();
+    if (!s_lostAt)
+    {
+        s_lostAt = now ? now : 1;
+        CryLogAlways("[SplitScreen] Pad %d disconnected: input released", g_pad);
+    }
+    if (now - s_lostAt > 500) { s_present = false; return result; }
+    PadState rest = {};
+    rest.packet = s_last.packet + 1 + (now - s_lostAt);
+    *static_cast<PadState*>(state) = rest;
+    return ERROR_SUCCESS;
 }
 
 DWORD WINAPI SplitXInputSetState(DWORD user, void* vibration)
@@ -463,11 +488,52 @@ void UpdateServerCommands()
 }
 }
 
+namespace
+{
+int g_disconnectCause = -1;
+
+// A split window that lost its game (server gone, connection dropped, "leave game") would sit in
+// its part of the screen showing the main menu, which has nothing to offer there. It closes
+// instead. Unless the player chose to leave, it asks the launcher to bring it back.
+void UpdateLeave()
+{
+    static bool s_connected = false, s_leaving = false;
+    static float s_since = -1;
+    if (s_leaving || !gEnv->pTimer || !gEnv->pConsole || !g_pGame) return;
+    IGameFramework* framework = g_pGame->GetIGameFramework();
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (framework->GetClientChannel()) { s_connected = true; s_since = -1; g_disconnectCause = -1; return; }
+    if (framework->IsInLevelLoad()) { s_since = -1; return; }
+    if (s_since < 0) { s_since = now; return; }
+    if (now - s_since < (s_connected ? 6.0f : 90.0f)) return;
+    s_leaving = true;
+    const bool chosen = g_disconnectCause == eDC_UserRequested || g_disconnectCause == eDC_Kicked;
+    if (!chosen)
+    {
+        char documents[MAX_PATH] = {};
+        if (SUCCEEDED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents)))
+        {
+            string path;
+            path.Format("%s\\My Games\\Crysis SplitScreen\\Player%d\\rejoin.txt", documents, g_player);
+            if (FILE* file = fopen(path.c_str(), "w")) { fprintf(file, "cause %d\n", g_disconnectCause); fclose(file); }
+        }
+    }
+    CryLogAlways("[SplitScreen] No game any more (cause %d, was connected %d): closing%s", g_disconnectCause, s_connected ? 1 : 0, chosen ? "" : ", asking to rejoin");
+    gEnv->pConsole->ExecuteString("quit");
+}
+}
+
+void SplitScreen::OnDisconnected(int cause)
+{
+    if (g_player) g_disconnectCause = cause;
+}
+
 void SplitScreen::Update()
 {
     UpdateProgress();
     UpdateServerCommands();
     if (!g_player) return;
+    UpdateLeave();
     UpdateBackHold();
     if (!g_window && gEnv->pRenderer)
     {
@@ -548,6 +614,22 @@ bool SplitScreen::PadButtonDown(unsigned short mask)
 {
     struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
     return g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && (state.buttons & mask) == mask;
+}
+bool SplitScreen::PadLost()
+{
+    // Asking for a pad that is not there is slow: twice a second is enough.
+    static bool s_seen = false, s_lost = false;
+    static float s_next = 0;
+    if (g_kbm || g_pad < 0 || !g_getState || !gEnv->pTimer) return false;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < s_next) return s_lost;
+    s_next = now + 0.5f;
+    PadState state = {};
+    const bool present = g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS;
+    s_seen = s_seen || present;
+    const bool lost = s_seen && !present;
+    if (lost != s_lost) CryLogAlways("[SplitScreen] Pad %d %s", g_pad, lost ? "lost: notice shown" : "is back");
+    return s_lost = lost;
 }
 bool SplitScreen::PadRightTrigger()
 {

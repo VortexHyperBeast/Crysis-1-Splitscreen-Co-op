@@ -34,7 +34,7 @@ const char* const kChapters[] = {"CONTACT", "RECOVERY", "RELIC", "ASSAULT", "ONS
 const char* const kChapterIds[] = {"Contact", "Recovery", "Relic", "Assault", "Onslaught", "Awakening", "Core", "Paradise", "Exodus", "Ascension", "Reckoning"};
 const int kChapterCount = 11;
 const char* const kDifficulties[] = {"", "EASY", "NORMAL", "HARD", "DELTA"};
-const char* const kLayouts[] = {"TOP / BOTTOM", "SIDE BY SIDE", "ONE PER MONITOR"};
+const char* const kLayouts[] = {"TOP / BOTTOM", "SIDE BY SIDE", "ACROSS MONITORS"};
 const char* const kLayoutIds[] = {"Horizontal", "Vertical", "Monitors"};
 
 // XInput, read directly: the menu needs to know which pad pressed a button.
@@ -270,9 +270,9 @@ void CSplitMenu::Start()
             m_messageUntil = Now() + 4;
             return;
         }
-    if (m_layout == 2 && GetSystemMetrics(SM_CMONITORS) < m_players)
+    if (m_layout == 2 && m_players > 1 && GetSystemMetrics(SM_CMONITORS) < 2)
     {
-        m_message.Format("ONE PER MONITOR NEEDS %d MONITORS", m_players);
+        m_message = "THIS SCREEN SETTING NEEDS AT LEAST TWO MONITORS";
         m_messageUntil = Now() + 4;
         return;
     }
@@ -282,7 +282,15 @@ void CSplitMenu::Start()
     string root = exe;
     for (int up = 0; up < 2; ++up) { const size_t slash = root.rfind('\\'); if (slash != string::npos) root = root.substr(0, slash); }
     string pads;
-    for (int p = 0; p < m_players; ++p) { if (p) pads += ","; char value[8]; sprintf(value, "%d", m_padOf[p]); pads += value; }
+    for (int p = 0; p < m_players; ++p) 
+    {
+        // "x" for no pad: a value that starts with "-" would reach the script as an option of its own.
+        if (p) pads += ",";
+        if (m_padOf[p] < 0) { pads += "x"; continue; }
+        char value[8];
+        sprintf(value, "%d", m_padOf[p]);
+        pads += value;
+    }
     string command;
     command.Format("powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File \"%s\\Mods\\CrysisCoop\\SplitScreen\\Play-SplitScreen.ps1\" "
         "-Players %d -Layout %s -Chapter %s -Difficulty %d -KeyboardPlayer %d -Pads %s -Subtitles %d -WaitForPid %lu%s%s",
@@ -436,10 +444,21 @@ void CSplitMenu::PlayerRect(int player, float& x, float& y, float& w, float& h) 
     const float sx = kMonX + 8, sy = kMonY + 8, sw = kMonW - 16, sh = kMonH - 16;
     if (m_layout == 2 || m_players == 1)
     {
-        // One per monitor: small monitors in a row.
-        const float each = (sw - (m_players - 1) * 8) / m_players;
+        // Across monitors: small monitors in a row. With more players than monitors the first
+        // ones are shared, top and bottom (as Get-Regions in Play-SplitScreen.ps1).
+        const int monitors = max(1, min(m_players, max(2, GetSystemMetrics(SM_CMONITORS))));
+        const int perMonitor = m_players / monitors, extra = m_players % monitors;
+        int monitor = 0, first = 0, count = perMonitor + (extra > 0 ? 1 : 0);
+        while (player >= first + count && monitor < monitors - 1)
+        {
+            first += count;
+            ++monitor;
+            count = perMonitor + (monitor < extra ? 1 : 0);
+        }
+        const float each = (sw - (monitors - 1) * 8) / monitors;
         const float mh = min(sh, each * 9 / 16);
-        x = sx + player * (each + 8); w = each; h = mh; y = sy + (sh - mh) * 0.5f;
+        w = each; h = mh / count;
+        x = sx + monitor * (each + 8); y = sy + (sh - mh) * 0.5f + (player - first) * h;
         if (m_players == 1) { x = sx; w = sw; h = sh; y = sy; }
         return;
     }
@@ -688,6 +707,13 @@ void CSplitMenu::DrawInGame()
     }
     IActor* local = framework->GetClientActor();
     const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (SplitScreen::PadLost())
+    {
+        DrawRect(240, 60, 320, 52, 0, 0, 0, 0.65f);
+        DrawRect(240, 60, 320, 2, 0.95f, 0.7f, 0.25f, 0.9f);
+        DrawLabel(400, 68, "CONTROLLER DISCONNECTED", 16, 0.95f, 0.7f, 0.25f, 1, true);
+        DrawLabel(400, 90, "RECONNECT IT TO KEEP PLAYING", 11, 0.9f, 0.9f, 0.9f, 1, true);
+    }
     DrawTeammates(local);
     const SplitScreen::DownedPanel& downed = SplitScreen::Downed();
     if (downed.shown && local && local->GetHealth() > 0)

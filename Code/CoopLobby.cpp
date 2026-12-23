@@ -62,7 +62,14 @@ void CCoopLobby::UpdateServer(CCoopRules& rules)
     for (auto it = m_ready.begin(); it != m_ready.end(); )
         if (std::find(channels.begin(), channels.end(), *it) == channels.end()) it = m_ready.erase(it); else ++it;
     // The opening is played by one to four players.
-    if (allReady && !channels.empty() && int(channels.size()) >= SplitScreen::AutoStartPlayers())
+    // A split-screen window that closed or crashed while loading must not keep the others
+    // waiting for good: after two minutes with everyone else ready the game starts without it.
+    const bool shortTeam = allReady && !channels.empty() && int(channels.size()) < SplitScreen::AutoStartPlayers();
+    if (!shortTeam) m_shortSince = -1;
+    else if (m_shortSince < 0) m_shortSince = gEnv->pTimer->GetCurrTime();
+    const bool startShort = shortTeam && gEnv->pTimer->GetCurrTime() - m_shortSince >= 120;
+    if (startShort) CryLogAlways("[CrysisCoop] LOBBY missing players: starting with %u of %d", unsigned(channels.size()), SplitScreen::AutoStartPlayers());
+    if (startShort || (allReady && !channels.empty() && int(channels.size()) >= SplitScreen::AutoStartPlayers()))
     {
         m_done = true;
         g_started = true;

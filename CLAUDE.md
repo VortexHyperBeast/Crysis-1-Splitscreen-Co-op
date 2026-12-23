@@ -9,7 +9,7 @@ one headless server + one windowed client per player, each client placed in a bo
 fed by its own pad.
 
 ## Branches and releases
-- `claude/project-thread-0bwplt` = all code + test pre-releases. Work here.
+- `claude/project-thread-8453nc` = all code + test pre-releases. Work here. (`claude/project-thread-0bwplt` = the old work branch up to test86, no longer updated.)
 - `main` = front page only (README, docs/images banner/screenshots, licences) + official releases. Never merge code into main.
 - Push = build. `.github/workflows/splitscreen.yml` runs on every push (windows-latest, pinned c1-mod-sdk, x64 Release)
   and publishes pre-release `CrysisSplitScreen-0.1.0-testN` (N = run number) with `CrysisCoop.pdb` in the zip.
@@ -44,7 +44,13 @@ fed by its own pad.
 - Split-screen must be set up from the in-game menu, not only launcher args.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
-## Current state (2026-12-22)
+## Current state (2026-12-23)
+- test87 (code review round, list in CHANGELOG.md) is built but not tested in the game yet. New pieces:
+  `UpdateLeave` in SplitScreen.cpp (window without a game quits, writes PlayerN\rejoin.txt unless the player chose to leave),
+  launcher loop (rejoin, BACK+START drop-in, server restart), `UpdateStuckExit`/`LetOutOfVehicle` in CoopRules.cpp,
+  `cmake/snippets/SplitAirstrikeAssist.inc`, lobby timeout in CoopLobby.cpp, revive grace.
+- Launcher checks without the game: run it through pwsh (parser, Get-Regions, main loop with stand-in processes).
+- Log lines to look for: "VEHICLE exit asked", "AIRSTRIKE aim", "AIRSTRIKE client target", "No game any more", "Pad N lost", "LOBBY missing players".
 - Latest build test86 (bbdf987). Onslaught second tank (3-4P) drives (fixed, tested): it needed a reset on the clients too. Remaining Onslaught stops are scripted driving (dead end east at x~698-710, road turns south at x~655-665) and the tanks touching in the bend; tanks answer slowly, so wait before judging input. Not tested by a person: both tanks through the bend with 3-4P, airstrike painting, gauss rifle pickup, multiple monitors. Older: test84 (dd5668a): shared credits skip (4P, tested), Exodus ride 2P and 4P (tested), Exodus ends by walking into End_trigger (tested). Details per build: CHANGELOG.md (player-facing, tested vs not tested).
 - 4 players tested through Recovery, Rescue, Harbor, Onslaught (partly), Paradise start, Exodus obj 5, Ascension. Campaign ending (credits, back to menu) works. Teammate tags/edge markers are a menu setting, off by default (-split_tags 1, TEAMMATE TAGS row, splitscreen.cfg key "tags"). Tag health comes from synched key 32090 (client reads GetSynchedStorage, NOT GetServerSynchedStorage). Test lessons: scripted teleports/SetHealth/forced tokens cause fake bugs; kill via Server.OnHit and play triggers honestly.
 - Exodus level end (from the flow graph): cine_3_vtolDoor_open_dummyTrigger enables End_trigger (2542.24,2310.07,118.58); a player walking into it completes objective 10 and starts cine_3_p3_vtolEvac, then the level ends. Not cine_3_screenFade_dummyTrigger. Walk there, don't teleport.

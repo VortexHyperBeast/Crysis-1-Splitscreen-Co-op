@@ -1719,6 +1719,63 @@ void CCoopRules::UpdateSeatTransfers()
     }
 }
 
+// The vehicle refuses to let a passenger out while every exit point is taken. With three or four
+// players the teammates who got out first stand on them, and the last one could not leave.
+// A window whose player pressed use and still sits there a moment later asks the server.
+void CCoopRules::UpdateStuckExit()
+{
+    if (!gEnv->bClient || gEnv->bServer || !m_coop || !SplitScreen::Enabled()) return;
+    auto* local = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetClientActor());
+    IVehicle* vehicle = local && local->GetHealth() > 0 ? local->GetLinkedVehicle() : nullptr;
+    const EntityId vehicleId = vehicle ? vehicle->GetEntityId() : 0;
+    const float now = gEnv->pTimer->GetCurrTime();
+    const bool held = m_revive.UseHeld();
+    // The press that boarded the vehicle does not count.
+    if (vehicleId != m_exitVehicle) { m_exitVehicle = vehicleId; m_exitAskedAt = -1; m_exitUseHeld = held; return; }
+    if (!vehicleId) return;
+    if (held && !m_exitUseHeld && !m_localVehicleLockFilter && !m_sceneFrozen) m_exitAskedAt = now;
+    m_exitUseHeld = held;
+    if (m_exitAskedAt < 0 || now - m_exitAskedAt < 1.5f) return;
+    m_exitAskedAt = -1;
+    if (m_localVehicleLockFilter || m_sceneFrozen) return;
+    FlowEventParams params;
+    params.kind = eFlow_VehicleLeave;
+    GetGameObject()->InvokeRMI(SvAirstrike(), params, eRMI_ToServer);
+    CryLogAlways("[CrysisCoop] VEHICLE exit refused, asking the server vehicle=%s", vehicle->GetEntity()->GetName());
+}
+
+void CCoopRules::LetOutOfVehicle(int channel)
+{
+    CActor* actor = GetActorByChannelId(channel);
+    IVehicle* vehicle = m_coop && actor && actor->GetHealth() > 0 ? actor->GetLinkedVehicle() : nullptr;
+    const char* refused = nullptr;
+    if (!vehicle) refused = "not aboard";
+    // Whatever the level locks its passengers in for stays locked.
+    else if (m_vehicleLockFilter || m_sceneHoldCount > 0 || !m_staging.empty() || CoopMode::Ascension()) refused = "locked by the level";
+    else if (IsPlayerTransferringToVehicle(actor->GetEntityId(), vehicle->GetEntityId())) refused = "changing seats";
+    else
+    {
+        pe_status_dynamics dynamics;
+        IPhysicalEntity* body = vehicle->GetEntity()->GetPhysics();
+        if (body && body->GetStatus(&dynamics) && dynamics.v.GetLength() > 8.0f) refused = "moving";
+        AABB box;
+        vehicle->GetEntity()->GetWorldBounds(box);
+        Vec3 under = box.GetCenter();
+        under.z = box.min.z + 0.5f;
+        ray_hit hit;
+        const float water = gEnv->p3DEngine->GetWaterLevel(&under);
+        if (!refused && water < box.min.z - 4.0f && !gEnv->pPhysicalWorld->RayWorldIntersection(under, Vec3(0, 0, -4.5f), ent_static | ent_terrain | ent_rigid | ent_sleeping_rigid,
+            rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1, body ? &body : nullptr, body ? 1 : 0)) refused = "in the air";
+    }
+    if (!refused)
+    {
+        if (IVehicleSeat* seat = vehicle->GetSeatForPassenger(actor->GetEntityId())) seat->Exit(false, true);
+        if (actor->GetLinkedVehicle()) actor->LinkToVehicle(0);
+    }
+    CryLogAlways("[CrysisCoop] VEHICLE exit asked channel=%d vehicle=%s result=%s", channel,
+        vehicle ? vehicle->GetEntity()->GetName() : "", refused ? refused : actor->GetLinkedVehicle() ? "still aboard" : "out");
+}
+
 void CCoopRules::SetVehicleLockFilter(bool enable, int channel)
 {
     if (!channel) m_vehicleLockFilter = enable;
@@ -1744,6 +1801,11 @@ void CCoopRules::UpdateVehicleLockFilter()
 
 IMPLEMENT_RMI(CCoopRules, SvAirstrike)
 {
+    if (params.kind == eFlow_VehicleLeave)
+    {
+        LetOutOfVehicle(g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel));
+        return true;
+    }
     if (params.kind == eFlow_Credits)
     {
         // A player skipped the credits (the airstrike request channel carries it): everyone ends them.
@@ -3682,7 +3744,7 @@ void CCoopRules::DrawStartHold()
     if (!local || !local->GetSpectatorMode()) return;
     float color[] = { 1, 1, 1, 1 };
     gEnv->pRenderer->Draw2dLabel(gEnv->pRenderer->GetWidth() * 0.5f, gEnv->pRenderer->GetHeight() * 0.72f,
-        1.6f, color, true, "Oyuncular bekleniyor %d/%d", value / 16, value % 16);
+        1.6f, color, true, "Waiting for the other players %d/%d", value / 16, value % 16);
 }
 
 void CCoopRules::SendFade(bool out, float duration, const Vec3& color, bool useCurrent)
@@ -4458,7 +4520,9 @@ void CCoopRules::UpdateRespawn(float frameTime)
                 ++players;
                 if (actor->GetHealth() <= 0) ++dead;
             }
-        if (players < 2 || dead != players) return;
+        // A single player respawns by pressing fire, except after a failed mission (FailTeam):
+        // that has to go back to the checkpoint and repair what the failure scene left behind.
+        if (!players || dead != players || (players < 2 && !m_failRepairHud)) return;
         m_retryChannels = m_joinedChannels;
         m_wipeTimer = 0;
         m_rollbackStarted = false;
@@ -4889,6 +4953,7 @@ void CCoopRules::PostUpdate(float frameTime)
     // Every peer: the HUD's Update never runs on a headless server.
     UpdateSeatFreeze();
     UpdateVehicleLockFilter();
+    UpdateStuckExit();
     // Reapply after native actor/item updates, even while the HUD is hidden.
     // This also restores presentation after a normal end, abort or skip.
     UpdateSceneTeam();

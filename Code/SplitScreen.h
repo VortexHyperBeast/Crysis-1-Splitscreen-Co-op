@@ -38,6 +38,10 @@ bool BackReserved();
 bool PadButtonDown(unsigned short mask);
 // The player's own pad's right trigger is pulled past half way.
 bool PadRightTrigger();
+// The player's pad was there and is gone (never for the keyboard player).
+bool PadLost();
+// The connection to the co-op server ended (EDisconnectionCause).
+void OnDisconnected(int cause);
 bool KbmFire();
 bool KbmSkip();
 // A cutscene takes the player's control: one window per monitor shows it full size.

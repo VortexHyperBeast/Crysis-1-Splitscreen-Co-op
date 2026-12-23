@@ -176,6 +176,8 @@ public:
     void SendReviveHold(const CCoopRevive::HoldParams& params);
     // The players who joined the team (spectators of the start hold included).
     const std::set<int>& JoinedChannels() const { return m_joinedChannels; }
+    // Server: a scene holds the team in place.
+    bool SceneHolding() const { return m_sceneHoldCount > 0; }
     // A client's HUD started the level's airstrike on a target (FlowEventParams.text: its GUID).
     DECLARE_SERVER_RMI_NOATTACH(SvAirstrike, FlowEventParams, eNRT_ReliableOrdered);
     DECLARE_SERVER_RMI_NOATTACH(SvLobbyReady, LobbyReadyParams, eNRT_ReliableOrdered);
@@ -512,6 +514,12 @@ private:
     void UpdateSceneFreeze();
     struct SceneAnchor { Vec3 pos = Vec3(ZERO); float since = 0; };
     std::map<EntityId, SceneAnchor> m_sceneAnchors;
+    // A vehicle that will not let its player out (see UpdateStuckExit).
+    void UpdateStuckExit();
+    void LetOutOfVehicle(int channel);
+    EntityId m_exitVehicle = 0;
+    float m_exitAskedAt = -1;
+    bool m_exitUseHeld = false;
     int m_sceneHoldCount = 0;
     bool m_sceneFrozen = false;
     float m_sceneWalkProbeAt = -1;

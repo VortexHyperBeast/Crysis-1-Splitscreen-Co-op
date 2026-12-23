@@ -26,6 +26,8 @@ public:
     static constexpr float ReviveReach = 2.5f;
     // The share of full health a revived player gets back.
     static constexpr float ReviveHealth = 0.3f;
+    // No damage for a moment after getting up, so the same burst does not put them down again.
+    static constexpr float ReviveGrace = 3.0f;
     // Health held while down: the network sends health in 8 bits over -1..100 ('hlth'),
     // so 1 reaches clients as 0.98 and reads as dead there.
     static constexpr int DownedHealth = 5;
@@ -56,6 +58,8 @@ public:
     // Client.
     void UpdateClient(float frameTime, CCoopRules& rules, CHUD* hud);
     void OnInputEvent(const SInputEvent& event);
+    // Client: the use key or button is held.
+    bool UseHeld() const { return m_useHeld; }
 
 private:
     // Lua: ProcessActorDamage for players (CoopCombat.cpp).
@@ -79,6 +83,8 @@ private:
         int hitType = 0;
     };
     std::map<EntityId, Down> m_down;
+    // Just revived: takes no damage until this time.
+    std::map<EntityId, float> m_grace;
     // The downed player each reviving channel holds the use key over.
     std::map<int, EntityId> m_holds;
     bool m_scriptInstalled = false;
