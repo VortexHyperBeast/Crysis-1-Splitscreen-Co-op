@@ -29,8 +29,12 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## test112
+## test113
 Not tested yet.
+- Awakening's capture takes everyone's weapons, as in the original game, and only what they pick up afterwards goes on to Core. A player who brings no gun into a chapter now gets that chapter's standard weapons. Before, they could stay unarmed to the end of the campaign. CONTINUE from an already empty save recovers the same way.
+
+## test112
+Passed on the Ally: the weapon is back in hand after bleeding out and after a teammate's revive; Harbor to Onslaught to the next chapter with one `finish`; a chain to the end of the campaign.
 - A player who bled out and came back stood there empty-handed until they changed weapon (seen in Exodus). Now the weapon comes back after 2 seconds.
 - The last five logs of the server and of each player are kept in "Old logs", with the time.
 - `split_test finish`: a second one while it runs no longer starts it over (that kept Onslaught from ending in a test), and it begins afresh in each chapter. The "HANDS" line shows the time, scenes and the weapon put away.

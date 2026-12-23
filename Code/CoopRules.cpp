@@ -4296,6 +4296,14 @@ void CCoopRules::SpawnSceneItems()
     CryLogAlways("[CrysisCoop] COOP scene items spawned=%d listed=%d", spawned, listed);
 }
 
+static bool HasGun(const std::vector<string>& items)
+{
+    for (const string& item : items)
+        for (const char* gun : { "SCAR", "SCARTutorial", "FY71", "SMG", "Shotgun", "GaussRifle", "DSG1", "Hurricane", "SOCOM", "AlienMount", "MOAR", "MOAC", "TACGun" })
+            if (!stricmp(item.c_str(), gun)) return true;
+    return false;
+}
+
 // The pack the source's start gives, or what the player brought from the last level.
 void CCoopRules::Equip(CActor* actor)
 {
@@ -4336,6 +4344,14 @@ void CCoopRules::Equip(CActor* actor)
             if (left->second.vehicle) m_seatReturns[actor->GetEntityId()] = { left->second.vehicle, left->second.seat, now + 2, now + 20 };
             m_aliveInventory.erase(left);
         }
+    }
+    // Awakening's capture takes every weapon, and only what is picked up after it goes on to Core. Whoever
+    // brings no gun starts with the chapter's own pack instead of staying unarmed to the end of the campaign.
+    if (SplitScreen::AutoStartPlayers() > 0 && carried != s_carried.end() && !CoopMode::Fleet() && !HasGun(carried->second.items))
+    {
+        CryLogAlways("[SplitScreen] channel=%d brought no gun (%u items): gets the chapter's pack", self, unsigned(carried->second.items.size()));
+        s_carried.erase(carried);
+        carried = s_carried.end();
     }
     const char* select = nullptr;
     // InstantAction's EquipPlayer gave the multiplayer loadout: cloak, offhand, fists and a
