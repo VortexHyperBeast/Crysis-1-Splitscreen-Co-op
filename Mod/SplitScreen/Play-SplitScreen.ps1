@@ -445,6 +445,7 @@ try {
     Say 'All players started. The chapter begins once everyone has loaded.' 'Green'
     Say 'Keep this window open: closing every game window stops the server.'
     $recoveries = 0
+    $recoveredAt = [DateTime]::UtcNow
     $windowsBy = [DateTime]::UtcNow.AddSeconds(45)
     while ($true) {
         # Every player's window is there: the dark screen behind them can go.
@@ -452,8 +453,11 @@ try {
             -not @($clients.Values | Where-Object { -not $_.HasExited -and $_.MainWindowHandle -eq [IntPtr]::Zero }).Count)) { Hide-Splash }
         if ($server.HasExited) {
             # The server stopped under the players: start it again at the chapter they had reached.
+            # A long session may lose the server now and then; twice within 10 minutes of a start is a real fault.
+            if (([DateTime]::UtcNow - $recoveredAt).TotalMinutes -ge 10) { $recoveries = 0 }
             if ($recoveries -ge 2 -or $clients.Count -eq 0 -or (Test-CampaignComplete)) { Say 'The server closed.' 'Yellow'; break }
             ++$recoveries
+            $recoveredAt = [DateTime]::UtcNow
             Show-Splash
             $windowsBy = [DateTime]::UtcNow.AddSeconds(300)
             Say "The server stopped (code $($server.ExitCode)). Starting it again..." 'Yellow'

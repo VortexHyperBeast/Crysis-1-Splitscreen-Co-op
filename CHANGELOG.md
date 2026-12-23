@@ -29,8 +29,14 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## test109
+## test110
 Not tested yet.
+- CONTINUE in a later session gives every player the weapons and ammo they brought into that chapter. Before, they got the chapter's standard weapons. The same after the server was started again.
+- The launcher restarts a stopped server again in a long session: only stops within 10 minutes of the last restart count towards the limit of two.
+- `split_test keys`: a shorter drive and a turn back, so that the second F reaches the car.
+
+## test109
+On the Ally: with keyboard and mouse player 1 walks, turns, fires, opens the map and the menu, drives and gets out of a car. With 4 players and busy pads, player 1 got only keyboard and mouse input, the others only their pad. A 20-minute session with 3 players in Relic (test108) had no crash or drop: 39, 49 and 48 frames per second on average, about 0.2 GB more memory per game window.
 - Test command `split_test keys`: presses real keys and moves the mouse in the keyboard player's window (walk, turn, fire, map, vehicle, Esc menu), and every window logs what reached it.
 
 ## test108

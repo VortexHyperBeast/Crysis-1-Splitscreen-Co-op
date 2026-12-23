@@ -3820,6 +3820,71 @@ void CCoopRules::StoreTeamInventory()
     CryLogAlways("[CrysisCoop] COOP inventory stored players=%u", unsigned(s_carried.size()));
 }
 
+void CCoopRules::KeepTeamInventory(const char* map) const
+{
+    if (SplitScreen::AutoStartPlayers() <= 0) return;
+    string text, line;
+    text.Format("level %s\n", map);
+    for (const auto& carried : s_carried)
+    {
+        const SavedPlayer& saved = carried.second;
+        if (saved.name.empty()) continue;
+        text += "player " + saved.name + "\n";
+        if (!saved.current.empty()) text += "current " + saved.current + "\n";
+        for (const string& item : saved.items) text += "item " + item + "\n";
+        for (const auto& ammo : saved.ammo)
+            if (ammo.second > 0)
+            {
+                line.Format("ammo %s %d\n", ammo.first.c_str(), ammo.second);
+                text += line;
+            }
+    }
+    SplitScreen::WriteTeam(text);
+}
+
+// Once per server start: the weapons the team brought into this chapter, when it is the one they had reached.
+void CCoopRules::LoadTeamInventory()
+{
+    static bool s_loaded = false;
+    if (s_loaded || SplitScreen::AutoStartPlayers() <= 0) return;
+    s_loaded = true;
+    ILevel* level = g_pGame->GetIGameFramework()->GetILevelSystem()->GetCurrentLevel();
+    const char* name = level && level->GetLevelInfo() ? level->GetLevelInfo()->GetName() : nullptr;
+    if (!s_carried.empty() || !name) return;
+    const string text = SplitScreen::ReadTeam();
+    std::map<int, SavedPlayer> team;
+    SavedPlayer* player = nullptr;
+    bool here = false;
+    for (int start = 0; start < int(text.length());)
+    {
+        int end = int(text.find('\n', start));
+        if (end < 0) end = int(text.length());
+        const string line = text.substr(start, end - start);
+        start = end + 1;
+        char key[16] = {}, value[64] = {};
+        int count = 0;
+        if (sscanf(line.c_str(), "%15s %63s %d", key, value, &count) < 2) continue;
+        if (!strcmp(key, "level")) here = !stricmp(value, name);
+        else if (!strcmp(key, "player")) { player = &team[-1 - int(team.size())]; player->name = value; }
+        else if (!player) continue;
+        else if (!strcmp(key, "current")) player->current = value;
+        else if (!strcmp(key, "item")) player->items.push_back(value);
+        else if (!strcmp(key, "ammo")) player->ammo[value] = count;
+    }
+    if (here) s_carried.swap(team);
+    CryLogAlways("[SplitScreen] team weapons of the last session: level=%s fits=%d players=%u", name, here ? 1 : 0, unsigned(s_carried.size()));
+}
+
+// Weapons from the file are found by the player's name, which can arrive a moment after the player.
+bool CCoopRules::AwaitsName(CActor* actor)
+{
+    if (s_carried.empty() || s_carried.begin()->first >= 0) return false;
+    const char* name = actor->GetEntity()->GetName();
+    if (!strnicmp(name, "Player", 6) && name[6] >= '1' && name[6] <= '4' && !name[7]) return false;
+    const float now = gEnv->pTimer->GetCurrTime();
+    return now - m_nameWaits.insert(std::make_pair(actor->GetEntityId(), now)).first->second < 8;
+}
+
 // The source's level names and the co-op levels made from them.
 void CCoopRules::EndLevel(const string& next)
 {
@@ -3835,6 +3900,7 @@ void CCoopRules::EndLevel(const string& next)
         // keeping the DX10 server's physics and destruction ("x").
         m_levelEnding = true;
         CryLogAlways("[CrysisCoop] COOP level end next=%s map=%s carried=%u", next.c_str(), map, unsigned(s_carried.size()));
+        KeepTeamInventory(map);
         string command;
         command.Format("map %s%s", map, framework->IsImmersiveMPEnabled() ? " x" : "");
         framework->ExecuteCommandNextFrame(command.c_str());
@@ -5475,6 +5541,12 @@ void CCoopRules::PostUpdate(float frameTime)
                 if (IInventory* inventory = actor->GetInventory()) inventory->Destroy();
                 CryLogAlways("[CrysisCoop] COOP equipment deferred channel=%u", actor->GetChannelId());
                 it = m_pendingEquipment.erase(it);
+                continue;
+            }
+            LoadTeamInventory();
+            if (AwaitsName(actor))
+            {
+                ++it;
                 continue;
             }
             Equip(actor);

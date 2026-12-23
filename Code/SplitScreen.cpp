@@ -722,6 +722,33 @@ void SplitScreen::Update()
     }
 }
 
+static string TeamFile()
+{
+    char documents[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return "";
+    const string folder = string(documents) + "\\My Games\\Crysis SplitScreen";
+    SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
+    return folder + "\\team.cfg";
+}
+void SplitScreen::WriteTeam(const string& text)
+{
+    const string path = TeamFile();
+    FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "w");
+    if (!file) return;
+    fputs(text.c_str(), file);
+    fclose(file);
+}
+string SplitScreen::ReadTeam()
+{
+    string text;
+    const string path = TeamFile();
+    FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "r");
+    if (!file) return text;
+    char line[256];
+    while (fgets(line, sizeof(line), file)) text += line;
+    fclose(file);
+    return text;
+}
 bool SplitScreen::Enabled() { return g_player > 0; }
 bool SplitScreen::PadPlayer() { return g_player > 0 && !g_kbm; }
 bool SplitScreen::PauseByPad() { return g_player > 0 && (!g_kbm || (g_backSeen && GetTickCount() - g_backSeen < 500)); }

@@ -50,6 +50,9 @@ bool KbmSkip();
 void SetCinema(bool scene);
 bool CinemaOn();
 void UpdateBackHold();
+// Server: the text of team.cfg beside progress.cfg = what each player carried into the chapter (CCoopRules::KeepTeamInventory).
+void WriteTeam(const string& text);
+string ReadTeam();
 // Test helper: BACK counts as held on this window's pad, from after seconds on, for hold seconds.
 void TestHoldBack(float after, float hold);
 // Test helper: the right stick is held to the right and the right trigger pulled for that long.

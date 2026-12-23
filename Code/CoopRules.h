@@ -374,6 +374,11 @@ private:
     std::map<int, SavedPlayer> m_savedPlayers;
     // Carried from the last level by channel, until each player first spawns.
     static std::map<int, SavedPlayer> s_carried;
+    // The same in a file, for CONTINUE in a later session and for a server started again (negative keys, found by name).
+    void KeepTeamInventory(const char* map) const;
+    void LoadTeamInventory();
+    bool AwaitsName(CActor* actor);
+    std::map<EntityId, float> m_nameWaits;
     SavedPlayer SaveInventory(CActor* actor) const;
     void Equip(CActor* actor);
     // The weapons the level lays out (items.xml), spawned by the server.

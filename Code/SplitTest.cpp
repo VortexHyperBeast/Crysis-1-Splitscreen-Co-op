@@ -1357,13 +1357,13 @@ struct KeyCount : IInputEventListener
     }
 } g_keyCount;
 
-const int KeyMouseTurn = -1, KeyClick = -2;
+const int KeyMouseTurn = -1, KeyClick = -2, KeyMouseBack = -3;
 struct SKeyStep { float from, to; int scan; const char* what; };
 const SKeyStep KeySteps[] = {
     { 1, 3, 0x11, "W: walk" }, { 3.5f, 4.5f, KeyMouseTurn, "mouse: turn right" }, { 5, 6, KeyClick, "left button: fire" },
     { 6.5f, 6.7f, 0x39, "Space: jump" }, { 7.5f, 7.7f, 0x0F, "Tab: map open" }, { 9, 9.2f, 0x0F, "Tab: map closed" },
-    { 10.5f, 10.7f, 0x21, "F: into or out of the vehicle" }, { 13, 16, 0x11, "W: drive or walk" }, { 16.5f, 17.5f, KeyMouseTurn, "mouse: turn right" },
-    { 18, 18.5f, KeyClick, "left button: fire" }, { 19.5f, 19.7f, 0x21, "F: out of or into the vehicle" },
+    { 10.5f, 10.7f, 0x21, "F: into or out of the vehicle" }, { 13, 13.6f, 0x11, "W: drive or walk" }, { 14.5f, 15.1f, 0x1F, "S: back" }, { 16.5f, 17.5f, KeyMouseTurn, "mouse: turn right" },
+    { 18, 18.5f, KeyClick, "left button: fire" }, { 18.7f, 19.7f, KeyMouseBack, "mouse: turn back" }, { 20.2f, 20.4f, 0x21, "F: out of or into the vehicle" },
     { 22, 22.1f, 0x01, "Esc: menu open" }, { 24, 24.1f, 0x01, "Esc: menu closed" } };
 const int KeyStepCount = sizeof(KeySteps) / sizeof(KeySteps[0]);
 bool g_keys = false;
@@ -1432,14 +1432,14 @@ void SplitTest::UpdateKeys()
             if (!g_keyDone[i])
             {
                 g_keyDone[i] = true;
-                g_keyDown[i] = step.scan == KeyMouseTurn ? SplitScreen::TestMouse(1, 0) : step.scan == KeyClick ? SplitScreen::TestClick(true) : SplitScreen::TestKey(step.scan, true);
+                g_keyDown[i] = step.scan == KeyMouseTurn || step.scan == KeyMouseBack ? SplitScreen::TestMouse(1, 0) : step.scan == KeyClick ? SplitScreen::TestClick(true) : SplitScreen::TestKey(step.scan, true);
                 if (!g_keyDown[i]) ++g_keysMissed;
                 CryLogAlways("[SplitTest] KEYS t=%.1f %s%s", at, step.what, g_keyDown[i] ? "" : " NOT SENT (window not in front?)");
             }
-            if (step.scan == KeyMouseTurn && g_keyDown[i] && now >= g_keysTurnNext)
+            if ((step.scan == KeyMouseTurn || step.scan == KeyMouseBack) && g_keyDown[i] && now >= g_keysTurnNext)
             {
                 g_keysTurnNext = now + 0.05f;
-                SplitScreen::TestMouse(20, 0);
+                SplitScreen::TestMouse(step.scan == KeyMouseTurn ? 20 : -20, 0);
             }
         }
 
