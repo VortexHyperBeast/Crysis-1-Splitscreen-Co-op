@@ -15,6 +15,7 @@
 #include <shlobj.h>
 #include <cstdio>
 #include <vector>
+#include <algorithm>
 
 // See SplitMenu.h. Layout in the game's 800x600 menu coordinates.
 namespace
@@ -22,6 +23,20 @@ namespace
 const float kRowX = 30, kRowY = 80, kRowW = 300, kRowH = 34, kRowStep = 40;
 const float kMonX = 360, kMonY = 84, kMonW = 410, kMonH = 250;
 const float kTrayY = 356, kChipW = 92, kChipH = 30, kChipStep = 102;
+
+// Which monitors stand upright, in the order Get-Regions in Play-SplitScreen.ps1 fills them.
+struct MonitorShape { bool primary; bool upright; LONG x; };
+BOOL CALLBACK AddMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM param)
+{
+    MONITORINFO info = {};
+    info.cbSize = sizeof(info);
+    if (GetMonitorInfoA(monitor, &info))
+    {
+        const RECT& r = info.rcMonitor;
+        reinterpret_cast<std::vector<MonitorShape>*>(param)->push_back({(info.dwFlags & MONITORINFOF_PRIMARY) != 0, r.bottom - r.top > r.right - r.left, r.left});
+    }
+    return TRUE;
+}
 
 const float kAccent[3] = {0.62f, 0.86f, 0.48f};   // nanosuit HUD green
 const float kPlayerColor[CSplitMenu::MaxPlayers][3] =
@@ -506,21 +521,34 @@ void CSplitMenu::PlayerRect(int player, float& x, float& y, float& w, float& h) 
     if (m_layout == 2 || m_players == 1)
     {
         // Across monitors: small monitors in a row. With more players than monitors the first
-        // ones are shared, top and bottom (as Get-Regions in Play-SplitScreen.ps1).
-        const int monitors = max(1, min(m_players, max(2, GetSystemMetrics(SM_CMONITORS))));
-        const int perMonitor = m_players / monitors, extra = m_players % monitors;
-        int monitor = 0, first = 0, count = perMonitor + (extra > 0 ? 1 : 0);
-        while (player >= first + count && monitor < monitors - 1)
+        // ones are shared, top and bottom, upright ones before the others (as Get-Regions in
+        // Play-SplitScreen.ps1).
+        if (m_players == 1) { x = sx; w = sw; h = sh; y = sy; return; }
+        std::vector<MonitorShape> shapes;
+        EnumDisplayMonitors(nullptr, nullptr, &AddMonitor, reinterpret_cast<LPARAM>(&shapes));
+        while (shapes.size() < 2) shapes.push_back({false, false, 0});
+        std::stable_sort(shapes.begin(), shapes.end(), [](const MonitorShape& a, const MonitorShape& b)
         {
-            first += count;
-            ++monitor;
-            count = perMonitor + (monitor < extra ? 1 : 0);
-        }
+            if (a.primary != b.primary) return a.primary;
+            if (a.upright != b.upright) return b.upright;
+            return a.x < b.x;
+        });
+        const int monitors = min(m_players, int(shapes.size()));
+        std::vector<int> counts(monitors, m_players / monitors);
+        int extra = m_players % monitors;
+        for (int pass = 0; pass < 2; ++pass)
+            for (int i = 0; i < monitors && extra > 0; ++i)
+                if (shapes[i].upright == (pass == 0)) { ++counts[i]; --extra; }
+        int monitor = 0, first = 0;
+        while (monitor < monitors - 1 && player >= first + counts[monitor]) first += counts[monitor++];
         const float each = (sw - (monitors - 1) * 8) / monitors;
-        const float mh = min(sh, each * 9 / 16);
-        w = each; h = mh / count;
-        x = sx + monitor * (each + 8); y = sy + (sh - mh) * 0.5f + (player - first) * h;
-        if (m_players == 1) { x = sx; w = sw; h = sh; y = sy; }
+        const bool upright = shapes[monitor].upright;
+        const float mh = min(sh, upright ? each * 4 / 3 : each * 9 / 16);
+        w = upright ? min(each, mh * 9 / 16) : each;
+        h = mh / counts[monitor];
+        x = sx + monitor * (each + 8) + (each - w) * 0.5f;
+        y = sy + (sh - mh) * 0.5f + (player - first) * h;
+        if (upright && counts[monitor] == 1) { h = w * 8 / 9; y = sy + (sh - h) * 0.5f; }   // the view does not fill it
         return;
     }
     if (m_players == 2)

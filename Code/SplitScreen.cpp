@@ -421,7 +421,7 @@ void SplitScreen::Init()
     if (const char* cinema = Arg("split_cinema"))
     {
         int x = 0, y = 0, w = 0, h = 0;
-        if (sscanf(cinema, "%d,%d,%d,%d", &x, &y, &w, &h) == 4 && w > 0 && h > 0)
+        if (sscanf(cinema + (*cinema == 'r'), "%d,%d,%d,%d", &x, &y, &w, &h) == 4 && w > 0 && h > 0)
         {
             g_cinema = {x, y, x + w, y + h};
             g_hasCinema = true;
@@ -430,7 +430,7 @@ void SplitScreen::Init()
     if (const char* rect = Arg("split_rect"))
     {
         int x = 0, y = 0, w = 0, h = 0;
-        if (sscanf(rect, "%d,%d,%d,%d", &x, &y, &w, &h) == 4 && w > 0 && h > 0)
+        if (sscanf(rect + (*rect == 'r'), "%d,%d,%d,%d", &x, &y, &w, &h) == 4 && w > 0 && h > 0)
         {
             g_rect = {x, y, x + w, y + h};
             g_hasRect = true;

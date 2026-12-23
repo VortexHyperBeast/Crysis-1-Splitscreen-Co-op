@@ -2,6 +2,14 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test97
+Not tested yet. The window positions were checked by calculation for 2 landscape monitors plus 1 upright one, 2 to 4 players.
+- Several monitors: a monitor to the left of (or above) the main one gets its window. Its negative position was probably read as another switch.
+- With more players than monitors, an upright monitor is shared first: two 9:8 views, one above the other. Before, the main monitor was cut into two very flat views.
+- One player alone on an upright monitor gets a 9:8 view in the middle with black around it. Over the full height the HUD would run off the sides.
+- Upright monitors keep their normal views during cutscenes: a full-height view would show only the middle third of the scene.
+- The setup screen's preview shows upright monitors.
+
 ## test96
 Not tested yet.
 - **Leaving from the pause menu no longer crashes.** The game was deleted while it was still updating. The launcher also counts it as "left" now, whatever happens while the window closes.

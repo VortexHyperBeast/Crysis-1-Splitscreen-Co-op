@@ -118,10 +118,19 @@ function Get-Regions {
         if ($screens.Count -lt [Math]::Min(2, $Players)) { throw "Layout Monitors needs at least 2 monitors; found $($screens.Count)." }
         $ordered = @($screens | Sort-Object { -not $_.Primary }, { $_.Bounds.Height -gt $_.Bounds.Width }, { $_.Bounds.X })   # upright monitors last
         $used = [Math]::Min($screens.Count, $Players)
+        # More players than monitors: upright ones are shared first (two good views, one above the other).
+        $sharing = @(0..($used - 1) | Sort-Object { $ordered[$_].Bounds.Height -le $ordered[$_].Bounds.Width }, { $_ } | Select-Object -First ($Players % $used))
         for ($i = 0; $i -lt $used; ++$i) {
             $b = $ordered[$i].Bounds
             $share = [Math]::Floor($Players / $used)
-            if ($i -lt ($Players % $used)) { ++$share }
+            if ($sharing -contains $i) { ++$share }
+            if ($share -eq 1 -and $b.Height -gt $b.Width) {
+                # Alone on an upright monitor: the HUD grows with the height and would run off the sides
+                # of a view this narrow. The view keeps a 9:8 shape in the middle, black around it.
+                $h = [int][Math]::Min($b.Height, [Math]::Floor($b.Width * 8 / 9))
+                $regions += , @($b.X, ($b.Y + [int][Math]::Floor(($b.Height - $h) / 2)), $b.Width, $h)
+                continue
+            }
             $top = 0
             for ($n = 1; $n -le $share; ++$n) {
                 $bottom = [int][Math]::Floor($b.Height * $n / $share)
@@ -210,6 +219,43 @@ function Show-Splash {
     } catch { }
 }
 function Hide-Splash { if ($script:splash) { $script:splash.Close = $true; $script:splash = $null } }
+
+# Black behind a view that does not fill its upright monitor, for as long as the game runs.
+$backdrop = $null
+function Show-Backdrop($Regions) {
+    if ($Layout -ne 'Monitors' -or $script:backdrop) { return }
+    $bare = @([System.Windows.Forms.Screen]::AllScreens | ForEach-Object { $_.Bounds } | Where-Object {
+        $b = $_
+        $b.Height -gt $b.Width -and @($Regions | Where-Object { $_[0] -eq $b.X -and $_[1] -gt $b.Y -and $_[1] -lt $b.Bottom }).Count -eq 1 -and
+            -not @($Regions | Where-Object { $_[0] -eq $b.X -and $_[1] -eq $b.Y }).Count })
+    if (-not $bare.Count) { return }
+    try {
+        $state = [hashtable]::Synchronized(@{ Close = $false; Bounds = $bare[0] })
+        $space = [runspacefactory]::CreateRunspace()
+        $space.ApartmentState = 'STA'; $space.ThreadOptions = 'ReuseThread'
+        $space.Open()
+        $space.SessionStateProxy.SetVariable('state', $state)
+        $shell = [powershell]::Create()
+        $shell.Runspace = $space
+        [void]$shell.AddScript({
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $form = New-Object System.Windows.Forms.Form
+            $form.FormBorderStyle = 'None'; $form.StartPosition = 'Manual'; $form.ShowInTaskbar = $false
+            $form.Text = 'Split-screen co-op background'
+            $form.Bounds = $state.Bounds
+            $form.BackColor = [System.Drawing.Color]::Black
+            $form.TopMost = $true   # over the taskbar; the game's windows keep themselves above it
+            $timer = New-Object System.Windows.Forms.Timer
+            $timer.Interval = 200
+            $timer.Add_Tick({ if ($state.Close) { $form.Close() } })
+            $timer.Start()
+            [System.Windows.Forms.Application]::Run($form)
+        })
+        [void]$shell.BeginInvoke()
+        $script:backdrop = $state
+    } catch { }
+}
+function Hide-Backdrop { if ($script:backdrop) { $script:backdrop.Close = $true; $script:backdrop = $null } }
 
 # A server left behind (the launcher window was closed or killed) keeps the port and the exe
 # busy with nothing on screen to close: end it, but only our own, and only without its launcher.
@@ -309,14 +355,17 @@ try {
         $pad = if ($player -le $padList.Count) { $padList[$player - 1] } else { -1 }
         $profile = Join-Path $dataRoot "Player$player"
         New-Item -ItemType Directory -Path $profile -Force | Out-Null
+        # The r in front of a rectangle: a monitor left of the main one starts at a negative x, and
+        # the game would take "-1440,..." for the next switch.
         # -root puts the player's log and settings in their own folder, as the server's.
         $launchArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', "Player$player.log",
-            '-split_player', "$player", '-split_rect', ('{0},{1},{2},{3}' -f $r[0], $r[1], $r[2], $r[3]))
+            '-split_player', "$player", '-split_rect', ('r{0},{1},{2},{3}' -f $r[0], $r[1], $r[2], $r[3]))
         if ($pad -ge 0) { $launchArgs += @('-split_pad', "$pad") }
         $launchArgs += @('-split_subtitles', "$Subtitles")
         if ($TeammateTags) { $launchArgs += @('-split_tags', '1') }
         # Cutscenes play once per monitor: the first player on each monitor's window covers it
-        # while the scene runs (the others stay behind it), then the split comes back.
+        # while the scene runs (the others stay behind it), then the split comes back. Not on an
+        # upright monitor: a view that high and narrow would show only the middle third of the scene.
         $center = New-Object System.Drawing.Point(([int]$r[0] + [int]($r[2] / 2)), ([int]$r[1] + [int]($r[3] / 2)))
         $cinemaBounds = [System.Windows.Forms.Screen]::FromPoint($center).Bounds
         $lead = $true
@@ -326,8 +375,8 @@ try {
             if ([System.Windows.Forms.Screen]::FromPoint($otherCenter).Bounds -eq $cinemaBounds) { $lead = $false }
         }
         foreach ($note in 'rejoin.txt', 'left.txt') { Remove-Item -LiteralPath (Join-Path $profile $note) -ErrorAction SilentlyContinue }
-        if ($lead -and ($cinemaBounds.Width -ne $r[2] -or $cinemaBounds.Height -ne $r[3])) {
-            $launchArgs += @('-split_cinema', ('{0},{1},{2},{3}' -f $cinemaBounds.X, $cinemaBounds.Y, $cinemaBounds.Width, $cinemaBounds.Height))
+        if ($lead -and $cinemaBounds.Height -le $cinemaBounds.Width -and ($cinemaBounds.Width -ne $r[2] -or $cinemaBounds.Height -ne $r[3])) {
+            $launchArgs += @('-split_cinema', ('r{0},{1},{2},{3}' -f $cinemaBounds.X, $cinemaBounds.Y, $cinemaBounds.Width, $cinemaBounds.Height))
         }
         if ($player -eq $KeyboardPlayer) { $launchArgs += @('-split_kbm', '1') }
         if ($SoundPlayer1Only -and $player -ne 1) { $launchArgs += @('-split_mute', '1') }
@@ -365,6 +414,7 @@ try {
     $born = @{}; $gone = @{}; $frozen = @{}
     Start-CoopServer
     Say 'Server ready, starting the players...' 'Cyan'
+    Show-Backdrop $regions
     # The keyboard player starts last so their window ends up in front.
     $order = @(1..$Players | Sort-Object { $_ -eq $KeyboardPlayer })
     $clients = @{}; $returns = @{}; $held = @{}
@@ -487,6 +537,7 @@ try {
     if ($clients) { foreach ($process in @($clients.Values)) { if ($process -and -not $process.HasExited) { try { $process.Kill() } catch { } } } }
     if ($server -and -not $server.HasExited) { $server.Kill(); $server.WaitForExit() }
     Hide-Splash
+    Hide-Backdrop
     # The campaign is over and the credits have rolled: back to the main menu (SPLITSCREEN CO-OP screen).
     if ($serverLog -and (Test-Path -LiteralPath $serverLog) -and (Select-String -LiteralPath $serverLog -Pattern 'COOP campaign complete' -Quiet)) {
         Say 'Campaign complete. Back to the menu.' 'Green'
