@@ -50,6 +50,8 @@ fed by its own pad.
   launcher splash + error box + back to menu (only when started from the menu, `-WaitForPid`), pad re-assignment in `JoinPad`.
 - Test helpers (test90): start with `-TestHelpers` (menu or direct launch); commands in `Code/SplitTest.h`, written to `Server\commands.txt`,
   answers "[SplitTest]" in CoopServer.log; menu state "[SplitTest] MENU" in Menu.log. Never active without the switch.
+- Pad in a running game: BACK released within 0.2 s = pause menu (CHUD::OnAction xi_hud_back; not during a skip vote or 2 s after), longer = objectives.
+- Exodus probe `HoldsUntilAllAboard` probably fails because of our 12 s team seating ("FLOW team force seat"), to be confirmed from the log.
 - Pieces from test87/88:
   `UpdateLeave` in SplitScreen.cpp (window without a game quits, writes PlayerN\rejoin.txt unless the player chose to leave),
   launcher loop (rejoin, BACK+START drop-in, server restart), `UpdateAutoRespawn` in CoopRules.cpp (test88),

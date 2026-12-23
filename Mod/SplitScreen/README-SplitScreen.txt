@@ -32,7 +32,8 @@ QUICK START WITHOUT THE MENU (add options after PlaySplitScreen.cmd)
   -SoundPlayer1Only          only player 1's window plays sound
 
 LEAVING AND JOINING AGAIN
-A player can leave while the others play on. To come back, hold BACK + START
+Tap BACK for the pause menu (leave game is there); hold BACK for the
+objectives. A player can leave while the others play on. To come back, hold BACK + START
 on that pad for 2 seconds. A window that crashes comes back by itself.
 Players who come back keep the weapons they had. When the last player leaves
 the game, the main menu opens again.
