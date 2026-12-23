@@ -2445,16 +2445,20 @@ public:
                 {
                     m_extraReset = true;
                     // The driver's own client simulates the tank: it is reset there too (as the VTOLs are).
-                    if (Rules()) Rules()->SendFlowEvent(CCoopRules::eFlow_VTOLReset, extra->GetEntity()->GetName());
+                    if (Rules()) Rules()->SendFlowEvent(CCoopRules::eFlow_VTOLReset, extra->GetEntity()->GetName(), "empty");
                     extra->Reset(true);
                     if (IVehicleMovement* movement = extra->GetMovement())
                     {
                         movement->EnableMovementProcessing(true);
                         movement->DisableEngine(false);
                     }
+                    m_extraResetAt = gEnv->pTimer->GetCurrTime();
                     CryLogAlways("[CrysisCoop] COOP vehicle reserve %s unhidden and reset", extra->GetEntity()->GetName());
                 }
             }
+            // The clients reset it when the message arrives. A player seated before that was thrown out again
+            // on their own client only (the gunner's view stayed at the start): let the message arrive first.
+            if (m_extraReset && gEnv->pTimer->GetCurrTime() - m_extraResetAt < 1.5f) return;
         }
         unsigned index = 0;
         for (const auto& player : players)
@@ -2477,6 +2481,7 @@ public:
 private:
     std::set<EntityId> m_entered;
     bool m_extraReset = false;
+    float m_extraResetAt = -100;
 };
 
 // AI:AIAnim with a one-shot signal. The original sets the graph's signal and

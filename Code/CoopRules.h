@@ -157,6 +157,7 @@ public:
         bool done = false;
         void SerializeWith(TSerialize ser) { ser.Value("start", start); ser.Value("players", players); ser.Value("self", self); ser.Value("done", done); }
     };
+    static constexpr int kSeatLost = -8;       // UseEntityParams.index: the server has this player in a vehicle, their own client does not
     static constexpr int kBoardVehicle = -7;   // UseEntityParams.index: any free seat of that vehicle
     struct UseEntityParams
     {
@@ -230,7 +231,7 @@ public:
         eFlow_Progress, eFlow_Material, eFlow_MusicLogic, eFlow_Fade, eFlow_Staging, eFlow_Collider, eFlow_Airstrike, eFlow_Transform,
         eFlow_SuitMode, eFlow_CameraShake, eFlow_ItemAnimation, eFlow_PlayerLink, eFlow_GameToken, eFlow_VTOLReset, eFlow_VTOLPlace, eFlow_MaterialParam,
         eFlow_Relay, eFlow_LineStop, eFlow_Rotate, eFlow_ActorBeam, eFlow_NanoMaterial, eFlow_Dialog, eFlow_VehicleTransition,
-        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun };
+        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck };
     // Safe seat transfers (Exit -> delay -> Enter) so CVehicle::NetSerialize on clients
     // never unlinks a passenger moved to a lower-indexed seat in the same frame.
     bool TransferPlayerSeat(EntityId playerId, IVehicle* vehicle, TVehicleSeatId targetSeat);
@@ -416,6 +417,9 @@ private:
     };
     std::map<EntityId, SeatReturn> m_seatReturns;
     void UpdateSeatReturns();
+    void SendSeatChecks();
+    void CheckOwnSeat(const string& name, const string& state);
+    int m_seatMismatches = 0;
     IVehicle* FreeTeamVehicle(CActor& actor, IVehicle* except) const;
     bool m_vehicleLockFilter = false;
     bool m_localVehicleLockFilter = false;

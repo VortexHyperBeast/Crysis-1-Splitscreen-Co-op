@@ -29,6 +29,12 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## test107
+Not tested yet.
+- **The gunner of the second tank in Onslaught (3-4 players) sits in the tank again.** On their own screen they were thrown out right after the start: the view stayed in the tunnel and aiming and firing did nothing, while everyone else saw them in the tank. The players now get in only after every window has prepared the tank.
+- If a window loses its player's seat in any vehicle, the player is put back in after about 6 s.
+- For tests: every 5 s the log of a seated player shows their own vehicle, seat, position and camera next to what the server has ("SEATCHECK").
+
 ## test106
 Not tested yet.
 - For tests: `split_test gun <player>` shows whether a vehicle seat's gun can turn and fire, and presses the pad by itself. Reported on test103: the tank gunners in Onslaught seemed unable to aim or fire. The cause is not known yet.

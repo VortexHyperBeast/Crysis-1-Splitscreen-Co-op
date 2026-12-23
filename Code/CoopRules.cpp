@@ -1749,6 +1749,58 @@ static bool TakesTeammates(IVehicle& vehicle)
     return friends && !enemies;
 }
 
+// Every 2 s, each seated player's own client hears where the server has them.
+void CCoopRules::SendSeatChecks()
+{
+    static float s_next = 0;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < s_next || !m_coop || SceneHolding()) return;
+    s_next = now + 2;
+    for (int channel : m_joinedChannels)
+    {
+        CActor* actor = GetActorByChannelId(channel);
+        IVehicle* vehicle = actor && actor->GetHealth() > 0 && !actor->GetSpectatorMode() ? actor->GetLinkedVehicle() : nullptr;
+        IVehicleSeat* seat = vehicle && !vehicle->IsDestroyed() ? vehicle->GetSeatForPassenger(actor->GetEntityId()) : nullptr;
+        if (!seat || IsPlayerTransferringToVehicle(actor->GetEntityId(), vehicle->GetEntityId())) continue;
+        const Vec3 pos = vehicle->GetEntity()->GetWorldPos();
+        string state;
+        state.Format("%d %.1f %.1f %.1f", int(seat->GetSeatId()), pos.x, pos.y, pos.z);
+        SendFlowEvent(eFlow_SeatCheck, vehicle->GetEntity()->GetName(), state, channel);
+    }
+}
+
+// Client: the server says that this player sits there. If this client does not agree three times in a row,
+// it asks to be seated again: otherwise the view stays behind and no press reaches the vehicle.
+void CCoopRules::CheckOwnSeat(const string& name, const string& state)
+{
+    CActor* local = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetClientActor());
+    if (!local || gEnv->bServer) return;
+    IVehicle* vehicle = local->GetLinkedVehicle();
+    IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(local->GetEntityId()) : nullptr;
+    const bool agrees = seat && name == vehicle->GetEntity()->GetName();
+    static float s_logged = 0;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (!agrees || (SplitTest::Enabled() && now - s_logged > 5))
+    {
+        s_logged = now;
+        const CCamera& camera = gEnv->pSystem->GetViewCamera();
+        const Vec3 eye = camera.GetPosition();
+        const Vec3 view = camera.GetViewdir();
+        const Vec3 at = vehicle ? vehicle->GetEntity()->GetWorldPos() : local->GetEntity()->GetWorldPos();
+        CryLogAlways("[CrysisCoop] SEATCHECK agrees=%d own: vehicle=%s seat=%d pos=%.1f,%.1f,%.1f camera=%.1f,%.1f,%.1f view=%.2f,%.2f,%.2f server: vehicle=%s seat pos=%s",
+            agrees ? 1 : 0, vehicle ? vehicle->GetEntity()->GetName() : "none", seat ? int(seat->GetSeatId()) : 0, at.x, at.y, at.z,
+            eye.x, eye.y, eye.z, view.x, view.y, view.z, name.c_str(), state.c_str());
+    }
+    if (agrees || local->GetHealth() <= 0) { m_seatMismatches = 0; return; }
+    if (++m_seatMismatches < 3) return;
+    m_seatMismatches = -5;
+    UseEntityParams params;
+    params.entity = local->GetEntityId();
+    params.index = kSeatLost;
+    GetGameObject()->InvokeRMI(SvUseEntity(), params, eRMI_ToServer);
+    CryLogAlways("[CrysisCoop] VEHICLE seat lost here: asked the server to seat this player again in %s", name.c_str());
+}
+
 // The nearest vehicle within 100 m that a teammate sits in and that has an unlocked passenger seat free.
 IVehicle* CCoopRules::FreeTeamVehicle(CActor& actor, IVehicle* except) const
 {
@@ -1978,6 +2030,11 @@ int CCoopRules::s_receivedFlowEvents = 0;
 
 IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
 {
+    if (params.kind == eFlow_SeatCheck)
+    {
+        CheckOwnSeat(params.text, params.arg);
+        return true;
+    }
     ++s_receivedFlowEvents;
     // Relays, progress and entity events can arrive every frame; a log line each stalls frames.
     if (!CoopMode::QuietLog())
@@ -1987,7 +2044,12 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         if (IEntity* entity = gEnv->pEntitySystem->FindEntityByName(params.text.c_str()))
             if (IVehicle* vehicle = g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(entity->GetId()))
             {
-                vehicle->Reset(true);
+                // A reset throws out whoever sits in it, on this client only.
+                bool occupied = false;
+                for (TVehicleSeatId id = 1; params.arg == "empty" && id <= TVehicleSeatId(vehicle->GetSeatCount()); ++id)
+                    if (IVehicleSeat* seat = vehicle->GetSeatById(id)) occupied = occupied || seat->GetPassenger() != 0;
+                if (occupied) CryLogAlways("[CrysisCoop] VEHICLE %s is taken already: not reset", params.text.c_str());
+                else vehicle->Reset(true);
                 if (IVehicleMovement* movement = vehicle->GetMovement())
                 {
                     movement->EnableMovementProcessing(true);
@@ -2519,6 +2581,20 @@ IMPLEMENT_RMI(CCoopRules, SvUseEntity)
     const int channel = g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel);
     CActor* actor = GetActorByChannelId(channel);
     IEntity* entity = gEnv->pEntitySystem->GetEntity(params.entity);
+    if (params.index == kSeatLost)
+    {
+        // Out and in again, so that the seat reaches every client once more.
+        IVehicle* vehicle = m_coop && actor && actor->GetHealth() > 0 ? actor->GetLinkedVehicle() : nullptr;
+        IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(actor->GetEntityId()) : nullptr;
+        if (!seat || SceneHolding() || m_seatReturns.count(actor->GetEntityId())) return true;
+        const float now = gEnv->pTimer->GetCurrTime();
+        const SeatReturn again = { vehicle->GetEntityId(), seat->GetSeatId(), now + 0.5f, now + 5 };
+        const bool out = seat->Exit(false, true);
+        if (out) m_seatReturns[actor->GetEntityId()] = again;
+        CryLogAlways("[CrysisCoop] VEHICLE seat lost on the client of %s: seated again in %s seat=%d (out=%d)", actor->GetEntity()->GetName(),
+            vehicle->GetEntity()->GetName(), int(again.seat), out ? 1 : 0);
+        return true;
+    }
     if (params.index == kBoardVehicle)
     {
         IVehicle* vehicle = m_coop && entity ? g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(params.entity) : nullptr;
@@ -5369,6 +5445,7 @@ void CCoopRules::PostUpdate(float frameTime)
             UpdateEscorts();
             UpdateSeatTransfers();
             UpdateSeatReturns();
+            SendSeatChecks();
         }
         // Lua equips the multiplayer loadout after RevivePlayer returns. Replace
         // it here, once per revive, with what the source's opening graph gives.
