@@ -1721,16 +1721,9 @@ void CCoopRules::UpdateSeatTransfers()
     }
 }
 
-// Server: a player on foot who aims at a vehicle with teammates in it and presses use gets any free
-// passenger seat. The game itself only offers the seat of the door in front of the player, and nothing
-// once that one is taken.
-bool CCoopRules::BoardVehicle(CActor& actor, IVehicle& vehicle)
+// A vehicle standing or rolling slowly, with a teammate or a friendly soldier in it and nobody hostile.
+static bool TakesTeammates(IVehicle& vehicle)
 {
-    if (actor.GetHealth() <= 0 || actor.GetSpectatorMode() || actor.GetLinkedVehicle() || CCoopRevive::Downed(actor.GetEntityId()) ||
-        vehicle.IsDestroyed() || vehicle.GetEntity()->IsHidden() || SceneHolding()) return false;
-    AABB bounds;
-    vehicle.GetEntity()->GetWorldBounds(bounds);
-    if (bounds.GetDistanceSqr(actor.GetEntity()->GetWorldPos()) > 4.0f * 4.0f) return false;
     pe_status_dynamics motion;
     IPhysicalEntity* physics = vehicle.GetEntity()->GetPhysics();
     if (physics && physics->GetStatus(&motion) && motion.v.GetLengthSquared() > 3.0f * 3.0f) return false;
@@ -1747,7 +1740,56 @@ bool CCoopRules::BoardVehicle(CActor& actor, IVehicle& vehicle)
         if (species != 0) return false;
         friends = true;
     }
-    return friends && TransferPlayerSeat(actor.GetEntityId(), &vehicle, InvalidVehicleSeatId);
+    return friends;
+}
+
+EntityId CCoopRules::GameUseTarget(IActor& actor)
+{
+    ScriptHandle offered;
+    IScriptTable* script = actor.GetEntity()->GetScriptTable();
+    return script && script->GetValue("OnUseEntityId", offered) && gEnv->pEntitySystem->GetEntity(EntityId(offered.n)) ? EntityId(offered.n) : 0;
+}
+
+// Client: the vehicle this player aims at from close by and can join, for the prompt and the use key.
+// Seat locks are known to the server only; it tells the clients about locked vehicles (CoopLocked).
+IVehicle* CCoopRules::BoardableVehicle(CActor& actor) const
+{
+    if (!m_coop || actor.GetHealth() <= 0 || actor.GetSpectatorMode() || actor.GetLinkedVehicle() || CCoopRevive::Downed(actor.GetEntityId()) || m_sceneFrozen) return nullptr;
+    const EntityId target = GameUseTarget(actor);
+    const CCamera& camera = gEnv->pSystem->GetViewCamera();
+    IVehicleIteratorPtr vehicles = g_pGame->GetIGameFramework()->GetIVehicleSystem()->CreateVehicleIterator();
+    while (IVehicle* vehicle = vehicles ? vehicles->Next() : nullptr)
+    {
+        IEntity* entity = vehicle->GetEntity();
+        if (entity->IsHidden() || vehicle->IsDestroyed() || (target && target != entity->GetId())) continue;
+        AABB bounds;
+        entity->GetWorldBounds(bounds);
+        if (bounds.GetDistanceSqr(actor.GetEntity()->GetWorldPos()) > 4.0f * 4.0f) continue;
+        bounds.min -= Vec3(0.3f, 0.3f, 0.3f);
+        bounds.max += Vec3(0.3f, 0.3f, 0.3f);
+        bool aimed = false;
+        for (float reach = 0; !aimed && reach < 4; reach += 0.1f) aimed = bounds.IsContainPoint(camera.GetPosition() + camera.GetViewdir() * reach);
+        if (!aimed || !TakesTeammates(*vehicle)) continue;
+        bool locked = false, free = false;
+        if (IScriptTable* script = entity->GetScriptTable()) script->GetValue("CoopLocked", locked);
+        for (TVehicleSeatId id = 1; id <= TVehicleSeatId(vehicle->GetSeatCount()); ++id)
+            if (IVehicleSeat* seat = vehicle->GetSeatById(id)) free = free || (!seat->IsDriver() && !seat->GetPassenger());
+        if (free && !locked) return vehicle;
+    }
+    return nullptr;
+}
+
+// Server: a player on foot who aims at a vehicle with teammates in it and presses use gets any free
+// passenger seat. The game itself only offers the seat of the door in front of the player, and nothing
+// once that one is taken.
+bool CCoopRules::BoardVehicle(CActor& actor, IVehicle& vehicle)
+{
+    if (actor.GetHealth() <= 0 || actor.GetSpectatorMode() || actor.GetLinkedVehicle() || CCoopRevive::Downed(actor.GetEntityId()) ||
+        vehicle.IsDestroyed() || vehicle.GetEntity()->IsHidden() || SceneHolding()) return false;
+    AABB bounds;
+    vehicle.GetEntity()->GetWorldBounds(bounds);
+    if (bounds.GetDistanceSqr(actor.GetEntity()->GetWorldPos()) > 4.0f * 4.0f) return false;
+    return TakesTeammates(vehicle) && TransferPlayerSeat(actor.GetEntityId(), &vehicle, InvalidVehicleSeatId);
 }
 
 // A use press inside a vehicle leaves a trace: whether it arrived, and what held the player in.
@@ -1781,17 +1823,10 @@ void CCoopRules::UpdateVehicleUse()
             const EntityId lookAt = local->GetGameObject()->GetWorldQuery() ? local->GetGameObject()->GetWorldQuery()->GetLookAtEntityId() : 0;
             CryLogAlways("[CrysisCoop] VEHICLE use on foot vehicle=%s distance=%.1f offered=%s lookat=%d", nearest->GetEntity()->GetName(), distance,
                 target ? target->GetName() : "nothing", lookAt == nearest->GetEntityId() ? 1 : 0);
-            // Aimed at it from close by, and nothing else is on offer.
-            AABB bounds;
-            nearest->GetEntity()->GetWorldBounds(bounds);
-            bounds.min -= Vec3(0.3f, 0.3f, 0.3f);
-            bounds.max += Vec3(0.3f, 0.3f, 0.3f);
-            const CCamera& camera = gEnv->pSystem->GetViewCamera();
-            bool aimed = lookAt == nearest->GetEntityId();
-            for (float reach = 0; !aimed && reach < 4; reach += 0.1f) aimed = bounds.IsContainPoint(camera.GetPosition() + camera.GetViewdir() * reach);
-            m_boardVehicle = aimed && (!target || target == nearest->GetEntity()) && !CCoopRevive::Downed(local->GetEntityId()) ? nearest->GetEntityId() : 0;
-            m_boardAt = gEnv->pTimer->GetCurrTime() + 0.4f;
         }
+        IVehicle* board = BoardableVehicle(*local);
+        m_boardVehicle = board ? board->GetEntityId() : 0;
+        m_boardAt = gEnv->pTimer->GetCurrTime() + 0.4f;
     }
     if (m_boardVehicle && (!local || vehicle || local->GetHealth() <= 0)) m_boardVehicle = 0;
     if (m_boardVehicle && gEnv->pTimer->GetCurrTime() >= m_boardAt)

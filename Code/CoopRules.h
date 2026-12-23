@@ -180,6 +180,8 @@ public:
     // Where a player without a teammate to join comes back.
     Vec3 RespawnPoint() const;
     // Server: a scene holds the team in place.
+    IVehicle* BoardableVehicle(CActor& actor) const;
+    static EntityId GameUseTarget(IActor& actor);   // what the game itself offers the use key
     bool SceneHolding() const { return m_sceneHoldCount > 0; }
     // A client's HUD started the level's airstrike on a target (FlowEventParams.text: its GUID).
     DECLARE_SERVER_RMI_NOATTACH(SvAirstrike, FlowEventParams, eNRT_ReliableOrdered);

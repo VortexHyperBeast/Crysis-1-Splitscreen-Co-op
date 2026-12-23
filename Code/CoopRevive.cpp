@@ -604,6 +604,16 @@ void CCoopRevive::UpdateClient(float frameTime, CCoopRules& rules, CHUD* hud)
         rules.SendReviveHold(params);
         m_sentTarget = wanted;
     }
+    // A teammate's vehicle with a free seat keeps its ENTER prompt when the nearest door's seat is taken.
+    const bool vehicle = text.empty() && bar.empty() && !target && SplitScreen::Enabled() && rules.BoardableVehicle(*local);
+    if (vehicle) text = "@use_vehicle";
+    else if (m_vehiclePrompt && text.empty() && CCoopRules::GameUseTarget(*local))
+    {
+        // The game has put its own prompt in its place: leave that one up.
+        m_promptShown = false;
+        m_promptText.clear();
+    }
+    m_vehiclePrompt = vehicle;
     ShowPrompt(hud, text);
 }
 

@@ -109,6 +109,7 @@ private:
     string m_promptText;
     bool m_promptShown = false;
     void ShowPrompt(CHUD* hud, const string& text);
+    bool m_vehiclePrompt = false;
     // The grenade detector marks the nearest downed teammate (while down, the nearest standing one);
     // the data download bar shows a revive in progress to both players.
     CGameFlashAnimation m_marker, m_progress, m_panel;
