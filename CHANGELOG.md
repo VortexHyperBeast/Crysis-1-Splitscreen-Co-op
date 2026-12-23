@@ -29,8 +29,9 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## Next build
-Not tested yet.
+## test103
+Not tested yet, except leaving and joining again, which passed on test102 (Onslaught, 4 players, weapons kept).
+- **A player who left while sitting in a vehicle and joins again gets that seat back**, also if the vehicle has driven on. If the seat is taken, any free passenger seat of the same vehicle. If there is none, they come in beside the team as before.
 - For tests: frame rate, entity count and script memory go to the log every 30 s, and the log says why a BACK tap opened nothing.
 
 ## test102

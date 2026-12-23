@@ -348,6 +348,9 @@ private:
         string current;
         // Who carried it: the channel survives a map change, the name a rejoin between levels.
         string name;
+        // The vehicle and seat they were in, for a player who leaves and joins the running level again.
+        EntityId vehicle = 0;
+        TVehicleSeatId seat = 0;
     };
     struct SavePoint
     {
@@ -403,6 +406,16 @@ private:
     };
     std::map<EntityId, SeatTransfer> m_seatTransfers;
     void UpdateSeatTransfers();
+    // Players who joined again and still have to get their old seat back.
+    struct SeatReturn
+    {
+        EntityId vehicle = 0;
+        TVehicleSeatId seat = 0;
+        float tryAt = 0;
+        float giveUpAt = 0;
+    };
+    std::map<EntityId, SeatReturn> m_seatReturns;
+    void UpdateSeatReturns();
     bool m_vehicleLockFilter = false;
     bool m_localVehicleLockFilter = false;
     bool m_appliedVehicleLockFilter = false;

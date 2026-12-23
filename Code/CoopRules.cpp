@@ -1721,13 +1721,10 @@ void CCoopRules::UpdateSeatTransfers()
     }
 }
 
-// A vehicle standing or rolling slowly, with a teammate or a friendly soldier in it and nobody hostile.
-static bool TakesTeammates(IVehicle& vehicle)
+// Who sits in a vehicle: anyone hostile, and any teammate or friendly soldier.
+static void Occupants(IVehicle& vehicle, bool& friends, bool& enemies)
 {
-    pe_status_dynamics motion;
-    IPhysicalEntity* physics = vehicle.GetEntity()->GetPhysics();
-    if (physics && physics->GetStatus(&motion) && motion.v.GetLengthSquared() > 3.0f * 3.0f) return false;
-    bool friends = false;
+    friends = enemies = false;
     for (TVehicleSeatId id = 1; id <= TVehicleSeatId(vehicle.GetSeatCount()); ++id)
     {
         IVehicleSeat* seat = vehicle.GetSeatById(id);
@@ -1737,10 +1734,73 @@ static bool TakesTeammates(IVehicle& vehicle)
         SmartScriptTable properties;
         IScriptTable* script = passenger->GetEntity()->GetScriptTable();
         if (!passenger->IsPlayer() && script && script->GetValue("Properties", properties)) properties->GetValue("species", species);
-        if (species != 0) return false;
-        friends = true;
+        (species != 0 ? enemies : friends) = true;
     }
-    return friends;
+}
+
+// A vehicle standing or rolling slowly, with a teammate or a friendly soldier in it and nobody hostile.
+static bool TakesTeammates(IVehicle& vehicle)
+{
+    pe_status_dynamics motion;
+    IPhysicalEntity* physics = vehicle.GetEntity()->GetPhysics();
+    if (physics && physics->GetStatus(&motion) && motion.v.GetLengthSquared() > 3.0f * 3.0f) return false;
+    bool friends = false, enemies = false;
+    Occupants(vehicle, friends, enemies);
+    return friends && !enemies;
+}
+
+void CCoopRules::UpdateSeatReturns()
+{
+    // Left the game in a vehicle and joined again: back into that seat, or another free one of the
+    // same vehicle, also while it drives. Otherwise they stay where they came in, beside the team.
+    const float now = gEnv->pTimer->GetCurrTime();
+    for (auto it = m_seatReturns.begin(); it != m_seatReturns.end(); )
+    {
+        const EntityId playerId = it->first;
+        const SeatReturn wanted = it->second;
+        if (now < wanted.tryAt) { ++it; continue; }
+        CActor* actor = GetActorByEntityId(playerId);
+        IVehicle* vehicle = g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(wanted.vehicle);
+        const char* why = nullptr;
+        bool wait = false;
+        if (!actor || actor->GetHealth() <= 0 || actor->GetSpectatorMode()) why = "player gone or dead";
+        else if (actor->GetLinkedVehicle()) why = "already in a vehicle";
+        else if (!vehicle || vehicle->IsDestroyed() || vehicle->GetEntity()->IsHidden()) why = "vehicle gone";
+        else if (SceneHolding() || CCoopRevive::Downed(playerId)) { why = "scene or down"; wait = true; }
+        else
+        {
+            bool friends = false, enemies = false;
+            Occupants(*vehicle, friends, enemies);
+            // An empty vehicle counts only while the team is still near it.
+            bool others = false, close = false;
+            for (int channel : m_joinedChannels)
+            {
+                CActor* mate = GetActorByChannelId(channel);
+                if (!mate || mate == actor || mate->GetHealth() <= 0 || mate->GetSpectatorMode()) continue;
+                others = true;
+                close = close || mate->GetEntity()->GetWorldPos().GetSquaredDistance(vehicle->GetEntity()->GetWorldPos()) < 50.0f * 50.0f;
+            }
+            if (enemies) why = "enemies in it";
+            else if (!friends && others && !close) why = "team moved on without it";
+            else
+            {
+                // Their own seat even if a scripted ride has locked it meanwhile.
+                IVehicleSeat* own = vehicle->GetSeatById(wanted.seat);
+                bool ok = own && !own->GetPassenger() && !IsSeatReservedByTransfer(wanted.vehicle, wanted.seat) && own->Enter(playerId, false);
+                if (!ok) ok = TransferPlayerSeat(playerId, vehicle, InvalidVehicleSeatId);
+                if (!ok) { why = "no free seat"; wait = true; }
+            }
+        }
+        if (wait && now < wanted.giveUpAt)
+        {
+            it->second.tryAt = now + 1;
+            ++it;
+            continue;
+        }
+        CryLogAlways("[SplitScreen] rejoin: player %u back in %s seat %d: %s", unsigned(playerId),
+            vehicle ? vehicle->GetEntity()->GetName() : "none", int(wanted.seat), why ? why : "ok");
+        it = m_seatReturns.erase(it);
+    }
 }
 
 EntityId CCoopRules::GameUseTarget(IActor& actor)
@@ -4082,6 +4142,8 @@ void CCoopRules::Equip(CActor* actor)
             m_savedPlayers[self] = left->second;
             CryLogAlways("[SplitScreen] rejoin: channel=%d gets the %u items of %s (channel %d)", self,
                 unsigned(left->second.items.size()), left->second.name.c_str(), left->first);
+            const float now = gEnv->pTimer->GetCurrTime();
+            if (left->second.vehicle) m_seatReturns[actor->GetEntityId()] = { left->second.vehicle, left->second.seat, now + 2, now + 20 };
             m_aliveInventory.erase(left);
         }
     }
@@ -4587,6 +4649,12 @@ void CCoopRules::UpdateAliveInventory()
             CCoopRevive::Downed(actor->GetEntityId())) continue;
         SavedPlayer& saved = m_aliveInventory[channel] = SaveInventory(actor);
         saved.name = actor->GetEntity()->GetName();
+        if (IVehicle* vehicle = actor->GetLinkedVehicle())
+            if (IVehicleSeat* seat = vehicle->GetSeatForPassenger(actor->GetEntityId()))
+            {
+                saved.vehicle = vehicle->GetEntityId();
+                saved.seat = seat->GetSeatId();
+            }
     }
 }
 
@@ -5261,6 +5329,7 @@ void CCoopRules::PostUpdate(float frameTime)
             UpdateTracked();
             UpdateEscorts();
             UpdateSeatTransfers();
+            UpdateSeatReturns();
         }
         // Lua equips the multiplayer loadout after RevivePlayer returns. Replace
         // it here, once per revive, with what the source's opening graph gives.
