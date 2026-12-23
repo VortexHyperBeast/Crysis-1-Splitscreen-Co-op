@@ -1749,10 +1749,34 @@ static bool TakesTeammates(IVehicle& vehicle)
     return friends && !enemies;
 }
 
+// The nearest vehicle within 100 m that a teammate sits in and that has an unlocked passenger seat free.
+IVehicle* CCoopRules::FreeTeamVehicle(CActor& actor, IVehicle* except) const
+{
+    IVehicle* best = nullptr;
+    float nearest = 100.0f * 100.0f;
+    for (int channel : m_joinedChannels)
+    {
+        CActor* mate = GetActorByChannelId(channel);
+        IVehicle* vehicle = mate && mate != &actor && mate->GetHealth() > 0 ? mate->GetLinkedVehicle() : nullptr;
+        if (!vehicle || vehicle == except || vehicle->IsDestroyed()) continue;
+        bool friends = false, enemies = false, seat = false;
+        Occupants(*vehicle, friends, enemies);
+        for (TVehicleSeatId id = 1; id <= TVehicleSeatId(vehicle->GetSeatCount()); ++id)
+            if (IVehicleSeat* place = vehicle->GetSeatById(id))
+                seat = seat || (!place->IsDriver() && !place->GetPassenger() && !place->IsLocked() && !IsSeatReservedByTransfer(vehicle->GetEntityId(), id));
+        const float distance = vehicle->GetEntity()->GetWorldPos().GetSquaredDistance(actor.GetEntity()->GetWorldPos());
+        if (enemies || !seat || distance >= nearest) continue;
+        nearest = distance;
+        best = vehicle;
+    }
+    return best;
+}
+
 void CCoopRules::UpdateSeatReturns()
 {
     // Left the game in a vehicle and joined again: back into that seat, or another free one of the
-    // same vehicle, also while it drives. Otherwise they stay where they came in, beside the team.
+    // same vehicle, also while it drives, or one in another vehicle of the team. Otherwise they stay
+    // where they came in, beside the team.
     const float now = gEnv->pTimer->GetCurrTime();
     for (auto it = m_seatReturns.begin(); it != m_seatReturns.end(); )
     {
@@ -1788,9 +1812,13 @@ void CCoopRules::UpdateSeatReturns()
                 IVehicleSeat* own = vehicle->GetSeatById(wanted.seat);
                 bool ok = own && !own->GetPassenger() && !IsSeatReservedByTransfer(wanted.vehicle, wanted.seat) && own->Enter(playerId, false);
                 if (!ok) ok = TransferPlayerSeat(playerId, vehicle, InvalidVehicleSeatId);
-                if (!ok) { why = "no free seat"; wait = true; }
+                if (!ok) why = "no free seat";
             }
         }
+        if (why && !wait && actor && actor->GetHealth() > 0 && !actor->GetSpectatorMode() && !actor->GetLinkedVehicle())
+            if (IVehicle* other = FreeTeamVehicle(*actor, vehicle))
+                CryLogAlways("[SplitScreen] rejoin: player %u gets a seat in %s instead: %s", unsigned(playerId),
+                    other->GetEntity()->GetName(), TransferPlayerSeat(playerId, other, InvalidVehicleSeatId) ? "ok" : "failed");
         if (wait && now < wanted.giveUpAt)
         {
             it->second.tryAt = now + 1;
@@ -2309,6 +2337,11 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         if (m_creditsStart <= 0) m_creditsStart = gEnv->pTimer->GetAsyncTime().GetSeconds();
         if (params.arg == "skip") { m_creditsSkipped = true; CryLogAlways("[CrysisCoop] CREDITS skipped by a player"); }
         else CryLogAlways("[CrysisCoop] CREDITS start");
+        return true;
+    }
+    else if (params.kind == eFlow_TestBack)
+    {
+        SplitTest::HoldBack(params.text, params.arg);
         return true;
     }
     else if (params.kind == eFlow_TestSpeed)

@@ -24,6 +24,7 @@ class CCoopRules;
 //   split_test speed <player>            once a second for 10 s, in the server log and the driver's own: vehicle, speed, engine,
 //                                        the input it was given (throttle, steer, brake) and what its physics use (pedal, handbrake, awake)
 //   split_test flat <player>             the same on flat open ground: the nearest empty car is put there and the player into its driver seat
+//   split_test back <player|all> <after> <hold>  holds BACK on that player's pad, <after> seconds from now, for <hold> seconds
 // In a player's log: "[SplitTest] PAUSE ..." = the pause menu's state, buttons and commands.
 namespace SplitTest
 {
@@ -35,6 +36,9 @@ void Update(CCoopRules& rules);
 // Server and clients: the vehicle that this player rides in goes to the log for 10 s.
 void Speed(const char* player);
 void UpdateSpeed();
+// Client: the pad of the named player (or "all") holds BACK. times: "<after> <hold>" in seconds.
+void HoldBack(const char* player, const char* times);
 // Server and clients, every 30 s: "[SplitTest] FRAMES" = frame rate, slowest frame, entity count, script memory.
+// The first time also "[SplitTest] SETTINGS" = what this window draws and plays, to compare the players' windows.
 void UpdateFrames();
 }

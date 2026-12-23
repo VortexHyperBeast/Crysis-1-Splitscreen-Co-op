@@ -50,6 +50,8 @@ bool KbmSkip();
 void SetCinema(bool scene);
 bool CinemaOn();
 void UpdateBackHold();
+// Test helper: BACK counts as held on this window's pad, from after seconds on, for hold seconds.
+void TestHoldBack(float after, float hold);
 // The in-game SPLITSCREEN CO-OP screen is open (the Flash menu ignores the mouse).
 bool MenuOpen();
 void SetMenuOpen(bool open);

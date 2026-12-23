@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "SplitTest.h"
+#include "SplitScreen.h"
 #include "Actor.h"
 #include "CoopCombat.h"
 #include "CoopRules.h"
@@ -1123,6 +1124,20 @@ void Command(IConsoleCmdArgs* args)
             Rules()->SendFlowEvent(CCoopRules::eFlow_TestSpeed, actor->GetEntity()->GetName());
         }
     }
+    else if (!stricmp(verb, "back") && *arg(2) && atof(arg(4)) > 0)
+    {
+        string name = "all";
+        if (stricmp(arg(2), "all"))
+        {
+            CActor* actor = PlayerArg(arg(2));
+            if (!actor) return;
+            name = actor->GetEntity()->GetName();
+        }
+        string times;
+        times.Format("%.2f %.2f", max(0.0f, float(atof(arg(3)))), float(atof(arg(4))));
+        Rules()->SendFlowEvent(CCoopRules::eFlow_TestBack, name, times);
+        CryLogAlways("[SplitTest] back %s: %s", name.c_str(), times.c_str());
+    }
     else CryLogAlways("[SplitTest] unknown: %s (see SplitTest.h)", args->GetCommandLine());
 }
 }
@@ -1189,6 +1204,16 @@ void SplitTest::Speed(const char* player)
     g_speedUntil = gEnv->pTimer->GetCurrTime() + 10;
 }
 
+void SplitTest::HoldBack(const char* player, const char* times)
+{
+    IActor* local = g_pGame->GetIGameFramework()->GetClientActor();
+    if (!Enabled() || !local || (stricmp(player, "all") && stricmp(player, local->GetEntity()->GetName()))) return;
+    float after = 0, hold = 0;
+    if (sscanf(times, "%f %f", &after, &hold) != 2) return;
+    SplitScreen::TestHoldBack(after, hold);
+    CryLogAlways("[SplitTest] BACK will be held in %.1f s for %.1f s", after, hold);
+}
+
 void SplitTest::UpdateFrames()
 {
     if (!Enabled()) return;
@@ -1202,6 +1227,22 @@ void SplitTest::UpdateFrames()
     s_slowest = max(s_slowest, took);
     if (took > 0.05f) ++s_slow;
     if (now - s_since < 30) return;
+    static bool s_settings = false;
+    if (!s_settings && gEnv->bClient && !gEnv->bServer)
+    {
+        s_settings = true;
+        string all;
+        for (const char* name : { "r_Width", "r_Height", "r_Fullscreen", "r_VSync", "r_FSAA", "r_Driver", "sys_spec", "sys_spec_GameEffects", "sys_spec_MotionBlur",
+            "sys_spec_ObjectDetail", "sys_spec_Particles", "sys_spec_Physics", "sys_spec_PostProcessing", "sys_spec_Shading", "sys_spec_Shadows", "sys_spec_Sound",
+            "sys_spec_Texture", "sys_spec_VolumetricEffects", "sys_spec_Water", "sys_MaxFPS", "s_SoundEnable", "s_NumChannels" })
+            if (ICVar* var = gEnv->pConsole->GetCVar(name))
+            {
+                string one;
+                one.Format(" %s=%s", name, var->GetString());
+                all += one;
+            }
+        CryLogAlways("[SplitTest] SETTINGS%s", all.c_str());
+    }
     CryLogAlways("[SplitTest] FRAMES fps=%.1f slowest=%.0fms over50ms=%d entities=%u lua=%.1fMB", s_frames / (now - s_since), s_slowest * 1000, s_slow,
         unsigned(gEnv->pEntitySystem->GetNumEntities()), gEnv->pScriptSystem->GetScriptAllocSize() / 1048576.0f);
     s_since = now;

@@ -167,6 +167,8 @@ bool g_padPaused = false;
 WORD g_padWaits = 0;                       // buttons still down since the menu closed
 bool g_leftWaits = false, g_rightWaits = false;   // the same for the triggers
 DWORD g_backSeen = 0;   // BACK was last down on the player's own pad
+DWORD g_testBackAt = 0, g_testBackFor = 0;   // SplitScreen::TestHoldBack
+bool TestBackDown() { return g_testBackFor && int(GetTickCount() - g_testBackAt) >= 0 && GetTickCount() - g_testBackAt < g_testBackFor; }
 
 DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
 {
@@ -181,7 +183,21 @@ DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
     {
         // X (use) leaves a trace: whether a press reached this window at all.
         static DWORD s_loggedAt = 0;
-        const PadState& read = *static_cast<PadState*>(state);
+        PadState& read = *static_cast<PadState*>(state);
+        if (TestBackDown())
+        {
+            read.buttons |= 0x0020;
+            read.packet = GetTickCount();
+        }
+        // The same for BACK, with how long it was held: the vote, the map and the pause menu share it.
+        static DWORD s_backAt = 0;
+        if (read.buttons & ~s_last.buttons & 0x0020)
+        {
+            s_backAt = GetTickCount();
+            CryLogAlways("[SplitScreen] Pad %d: BACK pressed", g_pad);
+        }
+        else if (s_last.buttons & ~read.buttons & 0x0020)
+            CryLogAlways("[SplitScreen] Pad %d: BACK released after %.1f s", g_pad, (GetTickCount() - s_backAt) / 1000.0f);
         if ((read.buttons & ~s_last.buttons & 0x4000) && GetTickCount() - s_loggedAt > 1000)
         {
             s_loggedAt = GetTickCount();
@@ -766,7 +782,7 @@ void SplitScreen::UpdateBackHold()
 {
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
     struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
-    const bool held = g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && (state.buttons & 0x0020);
+    const bool held = g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && ((state.buttons & 0x0020) || TestBackDown());
     // The full-screen view stays a few seconds longer than the vote: the scene is not over for the players.
     if (CinemaOn()) NoteSkipVote();
     if (held && now - g_skipVoteSeen < 0.5f) g_backHeldSinceVote = true;
@@ -852,6 +868,11 @@ void SplitScreen::SetCinema(bool scene)
     CryLogAlways("[SplitScreen] Cutscene view %s (%s)", scene ? "on" : "off", g_hasCinema ? "covers the monitor" : "behind");
 }
 bool SplitScreen::CinemaOn() { return g_cinemaOn; }
+void SplitScreen::TestHoldBack(float after, float hold)
+{
+    g_testBackAt = GetTickCount() + DWORD(after * 1000);
+    g_testBackFor = DWORD(hold * 1000);
+}
 bool SplitScreen::BackReserved()
 {
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;

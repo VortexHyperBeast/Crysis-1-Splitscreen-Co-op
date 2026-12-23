@@ -29,8 +29,13 @@ For Vortex, as of test102 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## test104
+Not tested yet.
+- A player who joins again and whose old vehicle is full, gone or left behind gets a free passenger seat in another vehicle that a teammate sits in, up to 100 m away.
+- The log shows when BACK goes down and up on each pad. For tests: `split_test back <player|all> <after> <hold>` holds BACK at an exact moment, and "[SplitTest] SETTINGS" lists each window's graphics and sound settings, to find why player 1's window is slower.
+
 ## test103
-Not tested yet, except leaving and joining again, which passed on test102 (Onslaught, 4 players, weapons kept).
+On the Ally (Onslaught, 4 players): a player who left the tank's gunner seat got it back after the tanks had driven on, and could get out; one who left on foot came in beside the team. Aiming and firing from the seat after joining again is not confirmed yet. BACK held as a scene ends: the map still opened, but no log line shows that the press reached the game during the scene, so it is not decided yet. Frame rate in a 6-minute fight in Harbor with 4 players: 38 to 41 on average, player 1's window 35.
 - **A player who left while sitting in a vehicle and joins again gets that seat back**, also if the vehicle has driven on. If the seat is taken, any free passenger seat of the same vehicle. If there is none, they come in beside the team as before.
 - For tests: frame rate, entity count and script memory go to the log every 30 s, and the log says why a BACK tap opened nothing.
 
