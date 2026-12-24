@@ -2,7 +2,7 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## In short: what you asked for on 24 December (test114 to test125)
+## In short: what you asked for on 24 December (test114 to test131)
 For Vortex. Tested by script on the ROG Ally with virtual controllers, not by people playing.
 
 **New and working in the game**
@@ -16,6 +16,11 @@ For Vortex. Tested by script on the ROG Ally with virtual controllers, not by pe
 - A rare crash in Ascension's opening. The engine's own particle thread caused it, and it is now off. This costs about 1 fps.
 - The Esc menu opened on MULTIPLAYER. Now it opens on its first page.
 - Subtitles ran through the pause menu.
+- Cutscenes that flickered between the split views and full screen: not seen since test130. We could not make it happen on the older build either, so the original cause is not proven.
+
+**Better than before**
+- Cutscenes with four players run at 28 to 30 fps, before 20 to 24 (Reckoning's opening on the Ally).
+- Larger menu text, and a line that says what moving a controller will do.
 
 **Not proven**
 - Real controllers in hand, and a full playthrough by people with real fights.
