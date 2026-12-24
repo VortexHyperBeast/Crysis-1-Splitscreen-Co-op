@@ -41,6 +41,11 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## test115
+Built, not tested in the game yet.
+- Players 2 and 4 stood there empty-handed after a team wipe, and whenever a player holding the pistol came back. The start pistol they had drawn was replaced by their own, and the game kept believing the old one was in their hands. Now their own pistol comes up straight away.
+- The keyboard keeps working for player 1 when somebody joins during the game: the new window no longer keeps the focus.
+
 ## test114
 Built, not tested in the game yet. The launcher's part (join, leave, pad moves, layout, crash, server restart) was run with stand-in windows.
 - **Drop in:** press START on a controller nobody plays with, at any time in a running game, and the next player joins. The views rearrange once the new window is there. In the setup screen START joins too.

@@ -869,6 +869,8 @@ void SplitScreen::OnClosing()
     NoteExit("left.txt", g_disconnectCause, true, false);
 }
 
+static bool SameGameProcess(DWORD pid);
+
 void SplitScreen::Update()
 {
     UpdateProgress();
@@ -923,6 +925,21 @@ void SplitScreen::Update()
                 SetForegroundWindow(g_window);
                 BringWindowToTop(g_window);
                 SetFocus(g_window);
+            }
+        }
+        // A window opened later (somebody drops in, or comes back after a crash) takes the focus with it,
+        // and the keyboard would go dead for its player: take it back from our own game's windows only.
+        // Not in a scene, where another player's window may have to stay on top.
+        else if (g_kbm && g_window && g_foregroundDone && !g_cinemaOn)
+        {
+            HWND front = GetForegroundWindow();
+            DWORD pid = 0;
+            if (front && front != g_window) GetWindowThreadProcessId(front, &pid);
+            if (pid && pid != GetCurrentProcessId() && SameGameProcess(pid))
+            {
+                CryLogAlways("[SplitScreen] Keyboard focus taken back from another player's window");
+                g_foregroundDone = false;
+                g_focusTries = 0;
             }
         }
     }

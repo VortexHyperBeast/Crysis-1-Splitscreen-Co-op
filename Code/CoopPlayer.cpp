@@ -162,6 +162,46 @@ void CCoopPlayer::ApplyNetItem()
     }
 }
 
+// The server takes away the pistol of the multiplayer start and has us select the pack's own by its class
+// name. While both are here that picks the old one, and when it goes the inventory keeps pointing at an item
+// that is gone: nothing in the hands, yet "something is selected" to every check (respawn with a SOCOM).
+void CCoopPlayer::UpdateLostItem(IInventory& inventory, bool canSelect, float frameTime)
+{
+    if (CItem* item = static_cast<CItem*>(GetCurrentItem()))
+    {
+        m_handsClass = item->GetEntity()->GetClass();
+        m_lostItemAge = 0;
+        return;
+    }
+    if (inventory.GetCurrentItem())
+    {
+        inventory.SetCurrentItem(0);
+        m_lostItemAge = 0.001f;
+    }
+    if (m_lostItemAge <= 0) return;
+    if (!canSelect || GetLinkedVehicle() || CCoopRevive::Downed(GetEntityId()))
+    {
+        // Died, or something else has the hands: the usual paths give the weapon back.
+        m_lostItemAge = 0;
+        return;
+    }
+    if (g_pGame->GetIGameFramework()->GetIViewSystem()->IsPlayingCutScene()) return;
+    m_lostItemAge += frameTime;
+    // The same kind of weapon first; its replacement can arrive a moment later.
+    if (const EntityId same = m_handsClass ? inventory.GetItemByClass(m_handsClass) : 0) SelectItem(same, false);
+    if (!GetCurrentItem() && m_lostItemAge > 1.0f)
+    {
+        SelectNextItem(1, false, "primary");
+        if (!GetCurrentItem()) SelectNextItem(1, false, nullptr);
+    }
+    if (GetCurrentItem() || m_lostItemAge > 5.0f)
+    {
+        CryLogAlways("[SplitScreen] item in the hands was removed: took %s after %.2f s",
+            GetCurrentItem() ? GetCurrentItem()->GetEntity()->GetClass()->GetName() : "nothing", m_lostItemAge);
+        m_lostItemAge = 0;
+    }
+}
+
 void CCoopPlayer::UpdateItemSync(float frameTime)
 {
     if (!gEnv->bMultiplayer)
@@ -213,6 +253,7 @@ void CCoopPlayer::UpdateItemSync(float frameTime)
             COffHand* offHand = static_cast<COffHand*>(GetItemByClass(CItem::sOffHandClass));
             const SPlayerStats* stats = static_cast<const SPlayerStats*>(GetActorStats());
             const bool busy = (offHand && offHand->GetOffHandState() != eOHS_INIT_STATE) || (stats && (stats->isOnLadder || stats->inFreefall.Value() > 0));
+            UpdateLostItem(*inventory, alive && !busy, frameTime);
             if (alive && m_spawnAge > 2.0f && m_spawnAge < 15.0f && !inventory->GetCurrentItem() && !busy &&
                 (m_died || !GetHolsteredItem()) &&
                 !GetLinkedVehicle() && inventory->GetCount() > 0 && !CCoopRevive::Downed(GetEntityId()) &&

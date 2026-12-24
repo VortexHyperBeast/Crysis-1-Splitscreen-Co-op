@@ -46,6 +46,7 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2026-12-24)
+- test115 (untested in the game): empty hands after a respawn with a SOCOM. Cause (from the test113 logs): client draws InstantAction's SOCOM, `ClSelectItemByName("SOCOM")` picks that same one, `Equip` then removes it, and the client inventory's current id points at an item that is gone, so `!GetCurrentItem()` checks never fire. `CCoopPlayer::UpdateLostItem` clears the id and selects the same class; log "item in the hands was removed: took SOCOM after ..". Also "Keyboard focus taken back".
 - test114 (untested in the game): drop-in/out, pads page, main menu button.
   `session.cfg` in the data folder is the truth about the running team: the launcher writes it (`Write-Session`, at any change of players, pads, layout or pads switched on), windows and server read it 5x/s (`UpdateTeam` in SplitScreen.cpp; `-split_session <launcher pid>` must match). Windows ask through `PlayerN\request.txt` ("pads 0 2 1 x end", "layout Vertical end"; checked in `Read-Request`).
   Launcher: `SplitPads` (C# thread) catches START taps; `Join-Pad` = takes over a player whose pad is off, else own old place, else a new player. New window first, then the others' views (`$joining`). The dark start screen stays behind the views.
@@ -54,7 +55,7 @@ fed by its own pad.
   Main menu button is shown while Flash `_root.StartMenu_Minimized` and `_root.QuitOpened` are 0; clicks come through `CFlashMenuObject::OnHardwareMouseEvent` -> `ButtonMouse`. D-pad right moves the cursor onto it.
 - Latest build test113, all test108-113 checks passed; per build see CHANGELOG.md ("In short" on top = since test86). No open fixes.
 - Weapons: `team.cfg` beside progress.cfg = weapons per player at the chapter start (`KeepTeamInventory`/`LoadTeamInventory`, log "team weapons of the last session: ... fits=1"). No gun brought = the chapter's pack (`HasGun`, log "brought no gun"; not in Reckoning). Awakening's cine_3_enterCavern runs Coop:RemoveAllItems and gives back only Fists/OffHand/Binoculars; 9 guns lie near its exit.
-- Empty hands after bleeding out (test111, Exodus): not seen again on test112, cause unknown; safety check in `CCoopPlayer::UpdateItemSync`, log "empty hands after spawn".
+- Empty hands after bleeding out (test111, Exodus): same cause as above, most likely; older safety check in `CCoopPlayer::UpdateItemSync`, log "empty hands after spawn".
 - Launcher: `Get-MenuGraphics` gives every window the menu's graphics levels; `Keep-Log` keeps the last 5 logs each in "Old logs".
 - Rejoin returns the vehicle seat (`UpdateSeatReturns`), else a free one in another team vehicle (`FreeTeamVehicle`).
 - Logs with -TestHelpers: "[SplitTest] SETTINGS scene= drawn=WxH", FRAMES every 30 s, HANDS at every change; also "Map opened/closed", "Pad N: BACK pressed/released", "BACK belongs to the skip vote".

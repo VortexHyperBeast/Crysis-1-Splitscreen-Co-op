@@ -52,6 +52,9 @@ private:
     float m_seatLost = 0;
     bool m_lived = false, m_died = false;   // in this level, on the owner's machine
     float m_spawnAge = 0;
+    void UpdateLostItem(IInventory& inventory, bool canSelect, float frameTime);
+    IEntityClass* m_handsClass = nullptr;   // the last thing really in the hands
+    float m_lostItemAge = 0;                // above 0: it was removed from under the player
     float m_sceneFxTimer = 0;
     bool m_wasVehicleWeaponSeat = false;
     IAIActor* m_loggedAI = nullptr;
