@@ -231,7 +231,7 @@ public:
         eFlow_Progress, eFlow_Material, eFlow_MusicLogic, eFlow_Fade, eFlow_Staging, eFlow_Collider, eFlow_Airstrike, eFlow_Transform,
         eFlow_SuitMode, eFlow_CameraShake, eFlow_ItemAnimation, eFlow_PlayerLink, eFlow_GameToken, eFlow_VTOLReset, eFlow_VTOLPlace, eFlow_MaterialParam,
         eFlow_Relay, eFlow_LineStop, eFlow_Rotate, eFlow_ActorBeam, eFlow_NanoMaterial, eFlow_Dialog, eFlow_VehicleTransition,
-        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys };
+        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle };
     // Safe seat transfers (Exit -> delay -> Enter) so CVehicle::NetSerialize on clients
     // never unlinks a passenger moved to a lower-indexed seat in the same frame.
     bool TransferPlayerSeat(EntityId playerId, IVehicle* vehicle, TVehicleSeatId targetSeat);

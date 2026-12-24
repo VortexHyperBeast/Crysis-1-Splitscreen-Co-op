@@ -108,6 +108,7 @@ private:
     bool m_teamOnly = false;     // opened by itself (button or F2): closing it goes back to the game
     bool m_teamAsked = false;    // open it once the game's own menu is gone
     bool m_mouseShown = false;
+    int m_pausePadIndex = -1;    // which pad m_pausePad is
     int m_teamPad = -1;          // this window's pad when the page opened
     int m_teamSeq = 0;           // the team when something was asked for
     float m_teamAskedAt = -1;    // since when the launcher's answer is awaited

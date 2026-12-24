@@ -690,7 +690,10 @@ bool SplitScreen::RequestPads(const int (&pads)[4])
         sprintf_s(value, pad < 0 ? " x" : " %d", pad);
         text += value;
     }
-    return WriteRequest(text);
+    // What this window knew when it asked: the launcher refuses it if the pads have changed since.
+    string seq;
+    seq.Format(" seq %d", g_team.seq);
+    return WriteRequest(text + seq);
 }
 bool SplitScreen::RequestLayout(int layout) { return WriteRequest(layout == 1 ? "layout Vertical" : "layout Horizontal"); }
 float SplitScreen::Notice(string& text)

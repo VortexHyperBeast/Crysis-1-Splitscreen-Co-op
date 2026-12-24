@@ -24,7 +24,10 @@ class CCoopRules;
 //   split_test speed <player>            once a second for 10 s, in the server log and the driver's own: vehicle, speed, engine,
 //                                        the input it was given (throttle, steer, brake) and what its physics use (pedal, handbrake, awake)
 //   split_test flat <player>             the same on flat open ground: the nearest empty car is put there and the player into its driver seat
-//   split_test front <player> <teammate> both on flat open ground, the teammate 6 m in front of the player and in view
+//   split_test input <entity> <node> <port>  activates one input port of a node; Reckoning's item swap: input FG_StartStuff 595 Trigger
+//   split_test subtitle on|off           every window shows a test subtitle until it is switched off
+//   split_test front <player> <teammate> [degrees]  both on flat open ground, the teammate 6 m in front of the player and in view,
+//                                        [degrees] to the right of the middle (28 = beside the pause menu's panel)
 //   split_test gun <player>              for a player in a vehicle, 10 s, in the server log and the player's own ("[SplitTest] GUN"): the seat's
 //                                        weapons with their aim angles, shots and ammo. Presses by itself: 1-4 s right stick + RT on the pad,
 //                                        5-8 s the same given straight to the vehicle. Only the second moves the gun = the pad bindings are at fault

@@ -545,6 +545,25 @@ void Fire(const char* entityName, const char* nodeName, const char* portName)
     CryLogAlways("[SplitTest] fire: no graph %s with node %s", entityName, nodeName);
 }
 
+// One input of a node, as if something in the level had led to it. Nothing else runs along.
+void Input(const char* entityName, const char* nodeName, const char* portName)
+{
+    for (const SGraph& entry : Graphs())
+    {
+        if (stricmp(entry.owner->GetName(), entityName)) continue;
+        for (TFlowNodeId node : NodesOf(entry.graph))
+        {
+            if (stricmp(entry.graph->GetNodeName(node), nodeName)) continue;
+            const int port = InputIndex(entry.graph, node, portName);
+            if (port < 0) { CryLogAlways("[SplitTest] input: no input %s on %s", portName, Describe(entry.graph, node).c_str()); return; }
+            CryLogAlways("[SplitTest] input %s port=%s", Describe(entry.graph, node).c_str(), portName);
+            entry.graph->ActivatePort(SFlowAddress(node, TFlowPortId(port), false), true);
+            return;
+        }
+    }
+    CryLogAlways("[SplitTest] input: no graph %s with node %s", entityName, nodeName);
+}
+
 // Where the way out starts with something no objective or trigger near the end leads to.
 struct SStoryStep { const char* level; const char* graph; const char* node; const char* output; const char* enter; };
 const SStoryStep Story[] =
@@ -1009,8 +1028,8 @@ void Flat(CActor* player)
     SeatIn(player, best);
 }
 
-// Two players on flat open ground, the second 6 m in front of the first and looked at by them.
-void Front(CActor* player, CActor* mate)
+// Two players on flat open ground, the second 6 m in front of the first, <degrees> to the right of where they look.
+void Front(CActor* player, CActor* mate, float degrees)
 {
     if (player == mate || player->GetLinkedVehicle() || mate->GetLinkedVehicle()) { CryLogAlways("[SplitTest] front: needs two players on foot"); return; }
     Vec3 start, along;
@@ -1018,9 +1037,10 @@ void Front(CActor* player, CActor* mate)
     Vec3 there = start + along * 6.0f;
     there.z = gEnv->p3DEngine->GetTerrainElevation(there.x, there.y) + 0.3f;
     start.z += 0.3f;
-    Rules()->MovePlayer(player, start, Ang3(Quat::CreateRotationVDir(along)));
+    const Vec3 look = Quat::CreateRotationZ(DEG2RAD(degrees)) * along;
+    Rules()->MovePlayer(player, start, Ang3(Quat::CreateRotationVDir(look)));
     Rules()->MovePlayer(mate, there, Ang3(Quat::CreateRotationVDir(-along)));
-    CryLogAlways("[SplitTest] front: %s at %.1f,%.1f,%.1f, %s 6 m in front", player->GetEntity()->GetName(), start.x, start.y, start.z, mate->GetEntity()->GetName());
+    CryLogAlways("[SplitTest] front: %s at %.1f,%.1f,%.1f, %s 6 m in front, %.0f degrees to the right", player->GetEntity()->GetName(), start.x, start.y, start.z, mate->GetEntity()->GetName(), degrees);
 }
 
 void Ride(CActor* player)
@@ -1142,7 +1162,7 @@ void Command(IConsoleCmdArgs* args)
     {
         CActor* player = PlayerArg(arg(2));
         CActor* mate = PlayerArg(arg(3));
-        if (player && mate) Front(player, mate);
+        if (player && mate) Front(player, mate, float(atof(arg(4))));
     }
     else if (!stricmp(verb, "flat") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) Flat(actor); }
     else if (!stricmp(verb, "speed") && *arg(2))
@@ -1160,6 +1180,12 @@ void Command(IConsoleCmdArgs* args)
             SplitTest::Gun(actor->GetEntity()->GetName());
             Rules()->SendFlowEvent(CCoopRules::eFlow_TestGun, actor->GetEntity()->GetName());
         }
+    }
+    else if (!stricmp(verb, "input") && args->GetArgCount() > 4) Input(arg(2), arg(3), arg(4));
+    else if (!stricmp(verb, "subtitle") && (!stricmp(arg(2), "on") || !stricmp(arg(2), "off")))
+    {
+        Rules()->SendFlowEvent(CCoopRules::eFlow_TestSubtitle, "", stricmp(arg(2), "on") ? "off" : "on");
+        CryLogAlways("[SplitTest] subtitle %s: see the players' logs", arg(2));
     }
     else if (!stricmp(verb, "keys"))
     {

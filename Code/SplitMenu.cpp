@@ -1073,6 +1073,7 @@ void CSplitMenu::OpenPause()
     m_leaveAsked = false;
     m_pauseRow = Pause_Resume;
     m_pausePad = SPad();
+    m_pausePadIndex = SplitScreen::Pad();
     // What is held now (BACK) is not a press in the menu.
     m_pausePad.connected = SplitScreen::ReadPad(m_pausePad.buttons, m_pausePad.lx, m_pausePad.ly);
     m_pausePad.heldDirection = m_pausePad.buttons & (Pad_Up | Pad_Down | Pad_Left | Pad_Right);
@@ -1181,6 +1182,17 @@ void CSplitMenu::UpdatePause()
     SPad& pad = m_pausePad;
     pad.previous = pad.buttons;
     pad.connected = SplitScreen::ReadPad(pad.buttons, pad.lx, pad.ly);
+    if (SplitScreen::Pad() != m_pausePadIndex)
+    {
+        // Another pad now: the A that swapped it on somebody's page is not an A on this menu.
+        m_pausePadIndex = SplitScreen::Pad();
+        pad.previous = pad.buttons;
+        pad.heldDirection = pad.buttons & (Pad_Up | Pad_Down | Pad_Left | Pad_Right);
+        m_pauseStickHeld = true;
+        m_pauseStick = 0;
+        m_pauseStickRest = -1;
+        m_leaveAsked = false;
+    }
     // One push of the stick is one direction until it has been back in the middle for a moment.
     // A stick held since before the menu opened counts only after that.
     const float now = Now();

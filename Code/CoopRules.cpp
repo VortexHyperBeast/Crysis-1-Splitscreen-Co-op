@@ -2411,6 +2411,14 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         SplitTest::Keys();
         return true;
     }
+    else if (params.kind == eFlow_TestSubtitle)
+    {
+        const bool show = params.arg == "on";
+        if (m_hud) m_hud->ShowSubtitle("split_test", show);
+        ICVar* subtitles = gEnv->pConsole->GetCVar("hud_subtitles");
+        CryLogAlways("[SplitTest] SUBTITLE %s (hud=%d hud_subtitles=%d)", show ? "on" : "off", m_hud ? 1 : 0, subtitles ? subtitles->GetIVal() : -1);
+        return true;
+    }
     else if (params.kind == eFlow_TestBack)
     {
         SplitTest::HoldBack(params.text, params.arg);

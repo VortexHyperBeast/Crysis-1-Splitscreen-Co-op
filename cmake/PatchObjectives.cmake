@@ -107,6 +107,10 @@ foreach(unit HUD/HUD HUD/HUDRadar HUD/HUDMissionObjectiveSystem HUD/HUDTextEvent
             "\t\t\tm_animSubtitles.GetFlashPlayer()->Render();"
             "\t\t\tif (!SplitScreen::PadPaused()) m_animSubtitles.GetFlashPlayer()->Render();")
         coop_objective_replace(source "#include \"CoopCombat.h\"" "#include \"CoopCombat.h\"\nnamespace SplitScreen { bool PadPaused(); }")
+        # "split_test subtitle": a line that no sound and no text file belongs to.
+        coop_objective_replace(source
+            "\t\t\tconst bool bFound = pLocMgr->GetSubtitle(subtitleLabel, localizedString);"
+            "\t\t\tbool bFound = pLocMgr->GetSubtitle(subtitleLabel, localizedString);\n\t\t\tif (!bFound && !strcmp(subtitleLabel, \"split_test\"))\n\t\t\t{\n\t\t\t\tlocalizedString = L\"TEST SUBTITLE: this line stays until it is switched off and is long enough for a second row of text.\";\n\t\t\t\tbFound = true;\n\t\t\t}")
         # The campaign has no kill log; multiplayer lists every NPC and player death.
         # The host's "Show kills" option keeps it, naming NPCs by their kind.
         coop_objective_replace(source

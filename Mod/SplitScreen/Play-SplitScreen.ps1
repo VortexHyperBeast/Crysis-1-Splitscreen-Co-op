@@ -455,8 +455,10 @@ try {
     # (UpdateTeam in Code/SplitScreen.cpp reads it five times a second).
     $sessionFile = Join-Path $dataRoot 'session.cfg'
     $sequence = 0
+    $lastPads = ''; $padsSince = 0   # the pads as last written, and since which sequence number
     function Write-Session([hashtable]$views, [int]$joining) {
         ++$script:sequence
+        if (($padList -join ',') -ne $script:lastPads) { $script:lastPads = $padList -join ','; $script:padsSince = $script:sequence }
         $connected = 0
         if ($padWatch) { foreach ($pad in 0..3) { if ([SplitPads]::IsOn($pad)) { $connected = $connected -bor (1 -shl $pad) } } }
         $sound = if ($SoundPlayer1Only -and $views.Count) { [int]($views.Keys | Sort-Object | Select-Object -First 1) } else { 0 }
@@ -475,6 +477,7 @@ try {
         Say 'session.cfg could not be written.' 'Yellow'
     }
     # What a window asked for on its SPLITSCREEN CO-OP page: other pads, or the other two-player layout.
+    # A refused one is followed by a new session file, so that the page shows how things are now.
     function Read-Request([int]$player, [int[]]$team) {
         $file = Join-Path (Join-Path $dataRoot "Player$player") 'request.txt'
         if (-not (Test-Path -LiteralPath $file)) { return }
@@ -485,12 +488,21 @@ try {
             if ($Layout -ne 'Monitors') { $script:Layout = $Matches[1]; Say "Player $player changed the screen to $Layout." }
             return
         }
-        if ($text -notmatch '^pads ([0-3x]) ([0-3x]) ([0-3x]) ([0-3x]) end$') { Say "Player ${player}: request not understood: $text" 'Yellow'; return }
+        if ($text -notmatch '^pads ([0-3x]) ([0-3x]) ([0-3x]) ([0-3x]) seq (\d+) end$') { Say "Player ${player}: request not understood: $text" 'Yellow'; return }
+        # Made on a page that did not know the latest change yet (somebody joined, took over a pad or swapped
+        # at the same moment): it would undo that change.
+        $stale = [int]$Matches[5] -lt $script:padsSince -or ($padList -join ',') -ne $script:lastPads
         $wanted = @(1..4 | ForEach-Object { if ($Matches[$_] -eq 'x') { -1 } else { [int]$Matches[$_] } })
         $given = @($team | ForEach-Object { $wanted[$_ - 1] } | Where-Object { $_ -ge 0 })
         # Everyone who plays keeps something to play with, and no pad plays two views.
         $bare = @($team | Where-Object { $wanted[$_ - 1] -lt 0 -and $_ -ne $KeyboardPlayer -and $padList[$_ - 1] -ge 0 })
-        if ($bare.Count -or @($given | Select-Object -Unique).Count -ne $given.Count) { Say "Player ${player}: request refused: $text" 'Yellow'; return }
+        # The pad of a player whose window is just opening is not free, although nobody shows it yet.
+        $coming = @($joining.Keys | Where-Object { $given -contains $padList[$_ - 1] })
+        if ($stale -or $bare.Count -or $coming.Count -or @($given | Select-Object -Unique).Count -ne $given.Count) {
+            Say "Player ${player}: request refused$(if ($stale) { ' (the pads had just changed)' }): $text" 'Yellow'
+            $script:lastSignature = ''
+            return
+        }
         foreach ($other in 1..4) {
             if ($team -contains $other) { $padList[$other - 1] = $wanted[$other - 1] }
             elseif ($given -contains $padList[$other - 1]) { $padList[$other - 1] = -1 }
@@ -650,8 +662,14 @@ try {
             $recoveredAt = [DateTime]::UtcNow
             Show-Splash
             Say "The server stopped (code $($server.ExitCode)). Starting it again..." 'Yellow'
+            # Who chose to leave in the same moment stays out.
+            foreach ($player in @($clients.Keys)) {
+                if ($clients[$player].HasExited -and (Test-Path -LiteralPath (Join-Path $dataRoot "Player$player\left.txt"))) { $clients.Remove($player) }
+            }
+            if ($clients.Count -eq 0) { Say 'The server closed.' 'Yellow'; break }
             $playing = @(1..4 | Where-Object { $clients.ContainsKey($_) } | Sort-Object { $_ -eq $KeyboardPlayer })
-            foreach ($player in $playing) { if (-not $clients[$player].HasExited) { $clients[$player].Kill(); $clients[$player].WaitForExit() } }
+            # A window may close by itself between the question and the kill: no reason to give up.
+            foreach ($player in $playing) { try { if (-not $clients[$player].HasExited) { $clients[$player].Kill(); $clients[$player].WaitForExit() } } catch { } }
             $progress = Join-Path $dataRoot 'progress.cfg'
             if ((Test-Path -LiteralPath $progress) -and ([IO.File]::ReadAllText($progress) -match '(?m)^chapter (\d+)') -and [int]$Matches[1] -lt $chapters.Count) {
                 $lobby = [int]$Matches[1]
@@ -704,7 +722,11 @@ try {
                     if ($returns[$player] -lt 3) {
                         # The server keeps a crashed player's place for 30 seconds; a second copy would not fit in.
                         $wait = if ($lost) { 5 } else { 30 }
-                        if (($now - $gone[$player]).TotalSeconds -ge $wait) { ++$returns[$player]; $clients[$player] = Start-Player $player }
+                        if (($now - $gone[$player]).TotalSeconds -ge $wait) {
+                            ++$returns[$player]
+                            # As in Add-Player: the others play on. Tried again after another wait.
+                            try { $clients[$player] = Start-Player $player } catch { $gone[$player] = $now; Say "Player $player could not come back: $($_.Exception.Message)" 'Yellow' }
+                        }
                         continue
                     }
                     $clients.Remove($player)
@@ -721,8 +743,12 @@ try {
         if ($clients.Count -eq 0) { break }
         # Drop in while the others play on: START on a free pad, F2 for a keyboard player who left.
         if ($padWatch) {
-            foreach ($pad in 0..3) { if ([SplitPads]::TakeStart($pad)) { Join-Pad $pad } }
-            if ([SplitPads]::TakeKey() -and $KeyboardPlayer -and -not $clients.ContainsKey($KeyboardPlayer)) {
+            # Not once the campaign is over: START skips the credits, and the windows then close one after another.
+            $wantIn = @(0..3 | Where-Object { [SplitPads]::TakeStart($_) } | Where-Object { $pad = $_; -not @($clients.Keys | Where-Object { $padList[$_ - 1] -eq $pad }).Count })
+            $keyIn = [SplitPads]::TakeKey() -and $KeyboardPlayer -and -not $clients.ContainsKey($KeyboardPlayer)
+            if (($wantIn.Count -or $keyIn) -and (Test-CampaignComplete)) { $wantIn = @(); $keyIn = $false }
+            foreach ($pad in $wantIn) { Join-Pad $pad }
+            if ($keyIn -and -not $clients.ContainsKey($KeyboardPlayer)) {
                 Say "F2: player $KeyboardPlayer joins again." 'Green'
                 Add-Player $KeyboardPlayer
             }
@@ -762,7 +788,7 @@ try {
 } finally {
     # No window may stay behind without its server (it would block the next start).
     if ($clients) { foreach ($process in @($clients.Values)) { if ($process -and -not $process.HasExited) { try { $process.Kill() } catch { } } } }
-    if ($server -and -not $server.HasExited) { $server.Kill(); $server.WaitForExit() }
+    if ($server -and -not $server.HasExited) { try { $server.Kill(); $server.WaitForExit() } catch { } }
     Hide-Splash
     Hide-Backdrop
     # The campaign is over and the credits have rolled: back to the main menu (SPLITSCREEN CO-OP screen).

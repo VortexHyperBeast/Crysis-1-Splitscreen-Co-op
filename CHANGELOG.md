@@ -41,8 +41,18 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## test121
+Built, not tested in the game yet. Found by reading the code for two things in the same moment; the launcher part was run through with stand-in windows.
+- Two players who swap controllers at the same moment no longer undo each other's change: the later one is refused and their page shows how things are now.
+- The controller of a player who is just joining can't be given away on the Splitscreen page.
+- START to skip the credits no longer opens a new window after the campaign has ended.
+- A player who leaves just as the server restarts stays out.
+- A window that closes at an awkward moment, or can't be opened again, no longer ends the game for the others.
+- The pause menu ignores buttons still held on a controller that has just been moved to it.
+- Test helpers: `split_test subtitle on|off`, `split_test input <entity> <node> <port>`, `split_test front 1 2 28`.
+
 ## test120
-Built, not tested in the game yet.
+On the Ally: no crash, about 1 fps slower with explosions, LEAVE GAME passed. The items in Reckoning are not tested yet.
 - A window could crash during a scene: the engine's own particle thread used an effect that was already gone (seen once, Player 2 in Ascension's opening scene). That thread is now off in split-screen.
 - Reckoning and Awakening take or swap everybody's items in the middle of the chapter. Whoever was away or dead then, or joins afterwards, now gets what a teammate has. Before, they could come back with the old items or with nothing.
 - LEAVE GAME waits until a level has finished loading.
