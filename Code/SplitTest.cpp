@@ -1009,6 +1009,20 @@ void Flat(CActor* player)
     SeatIn(player, best);
 }
 
+// Two players on flat open ground, the second 6 m in front of the first and looked at by them.
+void Front(CActor* player, CActor* mate)
+{
+    if (player == mate || player->GetLinkedVehicle() || mate->GetLinkedVehicle()) { CryLogAlways("[SplitTest] front: needs two players on foot"); return; }
+    Vec3 start, along;
+    if (!FindFlat(player->GetEntity()->GetWorldPos(), start, along)) { CryLogAlways("[SplitTest] front: no flat open ground nearby"); return; }
+    Vec3 there = start + along * 6.0f;
+    there.z = gEnv->p3DEngine->GetTerrainElevation(there.x, there.y) + 0.3f;
+    start.z += 0.3f;
+    Rules()->MovePlayer(player, start, Ang3(Quat::CreateRotationVDir(along)));
+    Rules()->MovePlayer(mate, there, Ang3(Quat::CreateRotationVDir(-along)));
+    CryLogAlways("[SplitTest] front: %s at %.1f,%.1f,%.1f, %s 6 m in front", player->GetEntity()->GetName(), start.x, start.y, start.z, mate->GetEntity()->GetName());
+}
+
 void Ride(CActor* player)
 {
     const Vec3 respawn = Rules()->RespawnPoint();
@@ -1124,6 +1138,12 @@ void Command(IConsoleCmdArgs* args)
         if (CActor* actor = PlayerArg(arg(2))) Shoot(actor, atof(arg(3)) > 0 ? float(atof(arg(3))) : 30.0f, arg(4));
     }
     else if (!stricmp(verb, "ride") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) Ride(actor); }
+    else if (!stricmp(verb, "front") && *arg(2) && *arg(3))
+    {
+        CActor* player = PlayerArg(arg(2));
+        CActor* mate = PlayerArg(arg(3));
+        if (player && mate) Front(player, mate);
+    }
     else if (!stricmp(verb, "flat") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) Flat(actor); }
     else if (!stricmp(verb, "speed") && *arg(2))
     {

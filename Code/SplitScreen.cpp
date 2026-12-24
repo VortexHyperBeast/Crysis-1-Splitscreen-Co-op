@@ -995,6 +995,7 @@ void SplitScreen::SetPadPaused(bool paused)
 {
     g_padPaused = paused;
 }
+bool SplitScreen::PadPaused() { return g_padPaused; }
 bool SplitScreen::ReadPad(unsigned short& buttons, float& lx, float& ly)
 {
     PadState state = {};

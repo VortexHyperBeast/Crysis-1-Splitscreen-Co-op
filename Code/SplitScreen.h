@@ -96,6 +96,7 @@ bool PadPlayer();
 void KeepSettings();
 // While the pause menu is open the game sees the pad at rest, and after it until its buttons are up.
 void SetPadPaused(bool paused);
+bool PadPaused();
 // The pad as it really is.
 bool ReadPad(unsigned short& buttons, float& lx, float& ly);
 // This player leaves the running game by choice.

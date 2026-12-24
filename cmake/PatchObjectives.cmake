@@ -102,6 +102,11 @@ foreach(unit HUD/HUD HUD/HUDRadar HUD/HUDMissionObjectiveSystem HUD/HUDTextEvent
         coop_objective_replace(source
             "NSKeyTranslation::ExpandToWChar(label, finalLocalizedString);"
             "wchar_t decoded[512];\n\t\tif (CoopObjectives::Active() && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, label, -1, decoded, 512) > 0)\n\t\t\tfinalLocalizedString.assign(decoded);\n\t\telse\n\t\t\tNSKeyTranslation::ExpandToWChar(label, finalLocalizedString);")
+        # Our pause menu covers the view: subtitles would run through its text. They go on once it closes.
+        coop_objective_replace(source
+            "\t\t\tm_animSubtitles.GetFlashPlayer()->Render();"
+            "\t\t\tif (!SplitScreen::PadPaused()) m_animSubtitles.GetFlashPlayer()->Render();")
+        coop_objective_replace(source "#include \"CoopCombat.h\"" "#include \"CoopCombat.h\"\nnamespace SplitScreen { bool PadPaused(); }")
         # The campaign has no kill log; multiplayer lists every NPC and player death.
         # The host's "Show kills" option keeps it, naming NPCs by their kind.
         coop_objective_replace(source

@@ -45,6 +45,14 @@ foreach(cause Timeout ResolveFailed ICMPError CantConnect)
     endif()
     set(coop_hub_source "${coop_patched_hub}")
 endforeach()
+# In multiplayer the Esc menu always opens on MULTIPLAYER (server browser), of no use in a split-screen
+# game: start on its first page, where the SPLITSCREEN CO-OP button is.
+coop_replace_menu_fragment(coop_hub_source
+    "#include \"CoopMenu.h\"\n"
+    "#include \"CoopMenu.h\"\nnamespace SplitScreen { bool Enabled(); }\n")
+coop_replace_menu_fragment(coop_hub_source
+    "  m_currentScreen->SetVariable(\"MainWindow\",2);\n"
+    "  if(SplitScreen::Enabled())\n  {\n    m_currentScreen->SetVariable(\"MainWindow\",-1);\n    return;\n  }\n  m_currentScreen->SetVariable(\"MainWindow\",2);\n")
 coop_write_menu(MPHub.cpp "${coop_hub_source}" COOP_MPHUB)
 
 file(READ "${crysis_sdk_SOURCE_DIR}/Code/Mod/Menus/MultiplayerMenu.cpp" coop_mpmenu_source)

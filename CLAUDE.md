@@ -46,7 +46,8 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2026-12-24)
-- test117 (untested): pads page takes mouse and pad together in the keyboard window (`SetMouse` whenever it is open there; `m_view.mouse` = last one used); `mouse.txt` also "key f2".
+- test118 (untested): Esc menu starts on its first page (`CMPHub::OnShowIngameMenu` set MainWindow=2 = MULTIPLAYER in every multiplayer game; patched to -1 for split-screen), no subtitles while our pause menu is open (`PadPaused`), `split_test front 1 2`.
+- test117 (passed): pads page takes mouse and pad together in the keyboard window (`SetMouse` whenever it is open there; `m_view.mouse` = last one used); `mouse.txt` also "key f2".
 - test116 (menu button, setup screen, Y layout, sizes passed): panels drawn with GS_NODEPTHTEST (`DrawRect`), else near geometry cuts them; plus the "After test115" items below. Pads page: Y (pad) / L (keyboard) switches the 2P layout. No pause panel during scenes, on purpose (BACK = skip vote).
 - test115 (passed): empty hands after a respawn with a SOCOM. Cause (from the test113 logs): client draws InstantAction's SOCOM, `ClSelectItemByName("SOCOM")` picks that same one, `Equip` then removes it, and the client inventory's current id points at an item that is gone, so `!GetCurrentItem()` checks never fire. `CCoopPlayer::UpdateLostItem` clears the id and selects the same class; log "item in the hands was removed: took SOCOM after ..". Also "Keyboard focus taken back".
 - test114 (joins, leaves, takeover, pad moves by pad passed on test115; mouse unproven): drop-in/out, pads page, main menu button.

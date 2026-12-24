@@ -41,8 +41,14 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## test117
+## test118
 Built, not tested in the game yet.
+- Esc in a running game opens the menu on its first page with the SPLITSCREEN CO-OP button. Before, it always opened on MULTIPLAYER.
+- Subtitles no longer run through the text of the pause menu. They are back when it closes.
+- Test helper: `split_test front 1 2` puts a teammate in view.
+
+## test117
+Passed on the Ally: dragging on a page opened with the controller, F2 and Esc, a free controller dragged onto a player, L for the layout, the main menu by keyboard, panels close to rock and leaves.
 - Pads page in a running game: the keyboard player can use the mouse and their controller, however the page was opened. Before, the mouse did nothing (and clicked into the game) when the page was opened with the controller.
 - Test helper: keys as well as mouse clicks in the menus.
 
