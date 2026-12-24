@@ -36,7 +36,10 @@ bool g_hasRect = false;
 // -split_cinema: this window covers the monitor while a cutscene plays (the first player on it).
 RECT g_cinema = {};
 bool g_hasCinema = false;
-bool g_cinemaOn = false;
+bool g_cinemaOn = false;   // this player has a scene
+bool g_covering = false;   // this window covers the monitor now
+HWND g_behind = nullptr;   // the window that covers it, if it is another player's
+float g_settleUntil = -1;  // the renderer may move the window once more after a new size
 int g_autoStart = 0;       // server side
 
 HWND g_window = nullptr;
@@ -404,33 +407,41 @@ void ApplyDevices()
     CryLogAlways("[SplitScreen] Devices: keyboard+mouse=%d pad=%d mute=%d", g_kbm ? 1 : 0, g_pad, g_mute ? 1 : 0);
 }
 
-// Another player's game window that covers the whole monitor this window is on.
-struct CoverSearch { RECT monitor; char name[128]; HWND found; };
+// Every window tells the others on the PC how it stands with scenes, as a property of the window: a scene
+// covers the monitor only when all players on it have one, and nobody rises above it before it is over.
+enum { Scene_Unknown = 1, Scene_Playing = 2, Scene_On = 3, Scene_StateMask = 3, Scene_Covers = 4 };   // the player number above that
+const char* const kSceneProp = "CrysisSplitScene";
+const char* const kSceneTimeProp = "CrysisSplitSceneTime";
 
-BOOL CALLBACK FindCover(HWND window, LPARAM param)
+struct SceneSearch
 {
-    CoverSearch& search = *reinterpret_cast<CoverSearch*>(param);
-    DWORD process = 0;
-    GetWindowThreadProcessId(window, &process);
-    if (process == GetCurrentProcessId() || !IsWindowVisible(window)) return TRUE;
+    HMONITOR monitor;
+    char name[128];
+    HWND cover = nullptr;   // the window that covers the monitor
+    int playing = 0;        // a player there who is not in a scene
+};
+
+BOOL CALLBACK FindScenes(HWND window, LPARAM param)
+{
+    SceneSearch& search = *reinterpret_cast<SceneSearch*>(param);
     char name[128] = {};
-    RECT rect = {};
-    if (!GetClassNameA(window, name, sizeof(name)) || strcmp(name, search.name) != 0 ||
-        !GetWindowRect(window, &rect) || !EqualRect(&rect, &search.monitor)) return TRUE;
-    search.found = window;
-    return FALSE;
+    if (window == g_window || !IsWindowVisible(window) || !GetClassNameA(window, name, sizeof(name)) || strcmp(name, search.name) != 0 ||
+        MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != search.monitor) return TRUE;
+    const unsigned value = unsigned(reinterpret_cast<UINT_PTR>(GetPropA(window, kSceneProp)));
+    if (!value) return TRUE;
+    // A window that stopped answering (loading, or hanging) has no say.
+    const DWORD age = GetTickCount() - DWORD(reinterpret_cast<UINT_PTR>(GetPropA(window, kSceneTimeProp)));
+    if ((value & Scene_Covers) && age < 8000) search.cover = window;
+    if ((value & Scene_StateMask) == Scene_Playing && age < 3000) search.playing = int(value >> 4);
+    return TRUE;
 }
 
-HWND CoveringWindow()
+SceneSearch LookForScenes()
 {
-    MONITORINFO info = {};
-    info.cbSize = sizeof(info);
-    if (!GetMonitorInfoA(MonitorFromRect(&g_rect, MONITOR_DEFAULTTONEAREST), &info)) return nullptr;
-    CoverSearch search = {};
-    search.monitor = info.rcMonitor;
-    if (!GetClassNameA(g_window, search.name, sizeof(search.name))) return nullptr;
-    EnumWindows(&FindCover, reinterpret_cast<LPARAM>(&search));
-    return search.found;
+    SceneSearch search;
+    search.monitor = MonitorFromRect(&g_rect, MONITOR_DEFAULTTONEAREST);
+    if (GetClassNameA(g_window, search.name, sizeof(search.name))) EnumWindows(&FindScenes, reinterpret_cast<LPARAM>(&search));
+    return search;
 }
 
 string PlayerFile(const char* file)
@@ -486,20 +497,18 @@ void ApplyWindow()
     LONG_PTR exStyle = GetWindowLongPtr(g_window, GWL_EXSTYLE);
     LONG_PTR wantedEx = exStyle & ~(WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_DLGMODALFRAME);
     if (!g_kbm) wantedEx |= WS_EX_NOACTIVATE;
-    const RECT& rect = g_cinemaOn && g_hasCinema ? g_cinema : g_rect;
+    const RECT& rect = g_covering ? g_cinema : g_rect;
     RECT current = {};
     GetWindowRect(g_window, &current);
     const bool moved = current.left != rect.left || current.top != rect.top || current.right != rect.right || current.bottom != rect.bottom;
     // During a cutscene the other windows on the monitor wait right behind the one that
     // covers it. They stay topmost: a window without the keyboard focus cannot get that
-    // back afterwards. Until that window is found (or alone on a monitor) leave them as they are.
-    if (g_cinemaOn && !g_hasCinema)
+    // back afterwards. That holds for everyone there, also whose own scene is over a moment
+    // earlier or who is just joining: two windows that both want to be on top flicker.
+    if (g_behind && !moved)
     {
-        if (HWND cover = CoveringWindow())
-        {
-            SetWindowPos(g_window, cover, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-            return;
-        }
+        SetWindowPos(g_window, g_behind, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        return;
     }
     // Above the taskbar, like a fullscreen game.
     const bool topmost = (exStyle & WS_EX_TOPMOST) != 0;
@@ -512,7 +521,7 @@ void ApplyWindow()
     }
     SetWindowLongPtr(g_window, GWL_STYLE, wanted);
     SetWindowLongPtr(g_window, GWL_EXSTYLE, wantedEx);
-    SetWindowPos(g_window, HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
+    SetWindowPos(g_window, g_behind ? g_behind : HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
         SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     CryLogAlways("[SplitScreen] Window placed at %ld,%ld %ldx%ld", rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
 }
@@ -580,11 +589,55 @@ bool ReadTeamFile(SplitScreen::Team& team, RECT (&cinema)[4])
 // The size the game draws at: this player's part of the screen, or the whole monitor in a scene.
 void SetViewSize()
 {
-    const RECT& rect = g_cinemaOn && g_hasCinema ? g_cinema : g_rect;
+    const RECT& rect = g_covering ? g_cinema : g_rect;
     if (ICVar* width = gEnv->pConsole->GetCVar("r_Width"))
         if (width->GetIVal() != int(rect.right - rect.left)) width->Set(int(rect.right - rect.left));
     if (ICVar* height = gEnv->pConsole->GetCVar("r_Height"))
         if (height->GetIVal() != int(rect.bottom - rect.top)) height->Set(int(rect.bottom - rect.top));
+}
+
+// Ten times a second: does this window cover the monitor, or wait behind one that does?
+void UpdateCover(float now)
+{
+    static float s_next = 0;
+    if (!g_hasRect || !g_window || !g_pGame) return;
+    if (now < g_settleUntil) ApplyWindow();
+    if (now < s_next) return;
+    s_next = now + 0.1f;
+    IGameFramework* framework = g_pGame->GetIGameFramework();
+    IActor* local = framework->GetClientActor();
+    const bool loading = framework->IsInLevelLoad() || SplitScreen::LobbyWaiting() || !local;
+    const SceneSearch others = LookForScenes();
+    // Somebody whose scene ends first waits up to 1.5 s for the others. A player who really plays on
+    // gets the view back, and it stays that way for a while instead of going to and fro.
+    static float s_playing = -1, s_notBefore = 0;
+    if (!others.playing) s_playing = -1;
+    else if (s_playing < 0) s_playing = now;
+    const bool blocked = others.playing && (!g_covering || now - s_playing > 1.5f);
+    if (blocked && g_covering) s_notBefore = now + 5;
+    // No new size while the level loads: the renderer could take it badly.
+    const bool cover = framework->IsInLevelLoad() ? g_covering : g_hasCinema && g_cinemaOn && !blocked && !others.cover && now >= s_notBefore;
+    HWND behind = cover ? nullptr : others.cover;
+    // The covering window may be loading the next chapter and silent, like this one.
+    if (!behind && loading && g_behind && !cover && IsWindow(g_behind) &&
+        (reinterpret_cast<UINT_PTR>(GetPropA(g_behind, kSceneProp)) & Scene_Covers)) behind = g_behind;
+    const unsigned state = g_cinemaOn ? Scene_On : loading || local->GetHealth() <= 0 ? Scene_Unknown : Scene_Playing;
+    const bool changed = cover != g_covering, moved = behind != g_behind;
+    g_covering = cover;
+    g_behind = behind;
+    SetPropA(g_window, kSceneProp, reinterpret_cast<HANDLE>(UINT_PTR(state | (cover ? Scene_Covers : 0) | unsigned(g_player) << 4)));
+    SetPropA(g_window, kSceneTimeProp, reinterpret_cast<HANDLE>(UINT_PTR(GetTickCount())));
+    if (changed)
+    {
+        SetViewSize();
+        g_settleUntil = now + 1;
+        CryLogAlways("[SplitScreen] Scene %s the monitor", cover ? "covers" : "no longer covers");
+    }
+    if (changed || moved) ApplyWindow();
+    static int s_waits = 0;
+    const int waits = g_hasCinema && g_cinemaOn && !cover ? others.playing : 0;
+    if (waits && waits != s_waits) CryLogAlways("[SplitScreen] Scene stays in this view: player %d is not in one", waits);
+    s_waits = waits;
 }
 
 void SwitchPad(int pad)
@@ -633,6 +686,7 @@ void UpdateTeam()
             g_hasRect = true;
             g_cinema = scene;
             g_hasCinema = scene.right > scene.left;
+            if (!g_hasCinema) g_covering = false;
             SetViewSize();
             ApplyWindow();
             CryLogAlways("[SplitScreen] View now %ld,%ld %dx%d, scenes %s", rect.left, rect.top, own.w, own.h, g_hasCinema ? "cover the monitor" : "in it or behind");
@@ -891,6 +945,7 @@ void SplitScreen::Update()
     ApplyDevices();
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
     UpdateSettings(now);
+    UpdateCover(now);
     if (now >= g_nextWindowCheck)
     {
         g_nextWindowCheck = now + 0.5f;
@@ -1130,8 +1185,7 @@ void SplitScreen::SetCinema(bool scene)
     if (now - s_since < (scene ? 0.3f : 1.0f)) return;
     s_since = -1;
     g_cinemaOn = scene;
-    if (g_hasCinema) SetViewSize();
-    ApplyWindow();
+    // The window follows in UpdateCover, once everybody on this monitor has the scene.
     CryLogAlways("[SplitScreen] Cutscene view %s (%s)", scene ? "on" : "off", g_hasCinema ? "covers the monitor" : "behind");
 }
 bool SplitScreen::CinemaOn() { return g_cinemaOn; }
