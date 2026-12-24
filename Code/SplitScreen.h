@@ -27,8 +27,29 @@ void SetTeammateTags(bool on);
 int Player();
 // The pad this window reads, or -1 for keyboard and mouse only.
 int Pad();
-// Server: players the lobby waits for before it starts by itself, or 0.
+// Server: players the lobby waits for before it starts by itself, or 0. Follows the team once
+// players drop in and out.
 int AutoStartPlayers();
+// Who plays which part of the screen with which pad, right now. The launcher keeps it in
+// session.cfg (Write-Session in Play-SplitScreen.ps1) and changes it when somebody drops in or
+// out, or when a window asks for it; every window and the server follow it while they run.
+struct TeamPlayer { bool in = false; int pad = -1; int x = 0, y = 0, w = 0, h = 0; };
+struct Team
+{
+    int seq = 0;               // 0 = no file yet
+    int keyboard = 0;          // the keyboard player, 1-based
+    int layout = 0;            // 0 top/bottom, 1 side by side, 2 monitors
+    int joining = 0;           // a player whose window is being opened, 1-based
+    int sound = 0;             // the only player with sound, 1-based; 0 = all of them
+    unsigned connected = 0;    // pads that are on, one bit each
+    TeamPlayer players[4];
+};
+const Team& CurrentTeam();
+// Asks the launcher for other pads (index per player, -1 = none) or another two-player layout.
+bool RequestPads(const int (&pads)[4]);
+bool RequestLayout(int layout);
+// What just changed in the team, for a few seconds. Returns how visible it is, 0..1.
+float Notice(string& text);
 // Pad turning speed: split-screen views count as 16:9 whatever their shape.
 void AspectViewport(int& width, int& height);
 // A cutscene skip vote is on screen (called every frame while it is).

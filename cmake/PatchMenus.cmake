@@ -129,7 +129,7 @@ coop_replace_menu_fragment(coop_flash_menu_source
 # Flash menu behind it must not take mouse clicks.
 coop_replace_menu_fragment(coop_flash_menu_source
     "void CFlashMenuObject::OnHardwareMouseEvent(int iX,int iY,EHARDWAREMOUSEEVENT eHardwareMouseEvent)\n{\n"
-    "void CFlashMenuObject::OnHardwareMouseEvent(int iX,int iY,EHARDWAREMOUSEEVENT eHardwareMouseEvent)\n{\n\tif (SplitScreen::MenuOpen()) return;\n\tif (SplitScreen::PadPlayer()) return;\n")
+    "void CFlashMenuObject::OnHardwareMouseEvent(int iX,int iY,EHARDWAREMOUSEEVENT eHardwareMouseEvent)\n{\n\tif (SplitScreen::MenuOpen()) return;\n\tif (SplitScreen::PadPlayer()) return;\n\tif (static_cast<CCoopGame*>(g_pGame)->SplitMenu().ButtonMouse(iX, iY, eHardwareMouseEvent)) return;\n")
 coop_replace_menu_fragment(coop_flash_menu_source
     "void CFlashMenuObject::OnPostUpdate(float fDeltaTime)\n{\n"
     "void CFlashMenuObject::OnPostUpdate(float fDeltaTime)\n{\n\tSplitScreen::SetMenuVideo(m_stateEntryMovies != eEMS_Done);\n")

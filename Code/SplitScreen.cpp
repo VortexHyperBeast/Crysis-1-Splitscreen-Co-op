@@ -28,6 +28,9 @@ bool g_tagsSetup = false;   // as the setup screen has it
 int g_keptLook = -1, g_keptInvert = -1;   // the player's own from pausemenu.cfg, -1 = the profile's
 float g_keepAt = -1;        // the original menu changed one of them: keep it then
 int g_subtitles = -1;     // hud_subtitles for every window, -1 = profile's
+bool g_padSwitched = false;     // another pad since the last read: start clean with it
+DWORD g_padGoneAt = 0;          // this player's pad was given away and there is none now
+int g_session = 0;              // -split_session: the launcher whose session.cfg counts
 RECT g_rect = {};
 bool g_hasRect = false;
 // -split_cinema: this window covers the monitor while a cutscene plays (the first player on it).
@@ -173,7 +176,16 @@ bool TestBackDown() { return g_testBackFor && int(GetTickCount() - g_testBackAt)
 
 DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
 {
-    if (user != 0 || g_pad < 0 || !g_getState) return ERROR_DEVICE_NOT_CONNECTED;
+    if (user != 0 || !g_getState) return ERROR_DEVICE_NOT_CONNECTED;
+    if (g_pad < 0)
+    {
+        // Moved to another player: whatever was held on it is let go first, as below.
+        if (!g_padGoneAt || GetTickCount() - g_padGoneAt > 500) return ERROR_DEVICE_NOT_CONNECTED;
+        PadState rest = {};
+        rest.packet = GetTickCount();
+        *static_cast<PadState*>(state) = rest;
+        return ERROR_SUCCESS;
+    }
     // The engine keeps the last stick and buttons of a pad that goes away (flat battery, pulled
     // cable), so the player would run on. Hand it a pad at rest for a moment first.
     static PadState s_last = {};
@@ -185,6 +197,15 @@ DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
         // X (use) leaves a trace: whether a press reached this window at all.
         static DWORD s_loggedAt = 0;
         PadState& read = *static_cast<PadState*>(state);
+        if (g_padSwitched)
+        {
+            // A pad that came from another view: its buttons count here once they were let go.
+            g_padSwitched = false;
+            s_last = read;
+            g_padWaits = read.buttons;
+            g_leftWaits = read.lt >= 30;
+            g_rightWaits = read.rt >= 30;
+        }
         if (TestBackDown())
         {
             read.buttons |= 0x0020;
@@ -497,8 +518,192 @@ void ApplyWindow()
 }
 }
 
+// ---------------------------------------------------------------------------
+// The team as the launcher has it (session.cfg): players drop in and out, pads change hands and
+// the views move, all while the game runs.
+namespace
+{
+SplitScreen::Team g_team;
+string g_notice;
+float g_noticeAt = -100;
+
+string DataFile(const char* file)
+{
+    char documents[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return string();
+    return string(documents) + "\\My Games\\Crysis SplitScreen\\" + file;
+}
+
+void ShowNotice(const string& text)
+{
+    g_notice = text;
+    g_noticeAt = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    CryLogAlways("[SplitScreen] Notice: %s", text.c_str());
+}
+
+// Half a file (the launcher is writing it) or one of another session is not read: false.
+bool ReadTeamFile(SplitScreen::Team& team, RECT (&cinema)[4])
+{
+    static string s_path;
+    if (s_path.empty()) s_path = DataFile("session.cfg");
+    FILE* file = s_path.empty() ? nullptr : fopen(s_path.c_str(), "r");
+    if (!file) return false;
+    char line[256];
+    int session = 0, end = -1;
+    while (fgets(line, sizeof(line), file))
+    {
+        char key[32] = {};
+        int v[10] = {};
+        const int count = sscanf(line, "%31s %d %d %d %d %d %d %d %d %d %d", key, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9]) - 1;
+        if (count < 1) continue;
+        if (!strcmp(key, "session")) session = v[0];
+        else if (!strcmp(key, "seq")) team.seq = v[0];
+        else if (!strcmp(key, "keyboard")) team.keyboard = v[0];
+        else if (!strcmp(key, "layout")) team.layout = v[0];
+        else if (!strcmp(key, "joining")) team.joining = v[0];
+        else if (!strcmp(key, "sound")) team.sound = v[0];
+        else if (!strcmp(key, "connected")) team.connected = unsigned(v[0]);
+        else if (!strcmp(key, "end")) end = v[0];
+        else if (key[0] == 'p' && key[1] >= '1' && key[1] <= '4' && !key[2] && count == 10)
+        {
+            SplitScreen::TeamPlayer& player = team.players[key[1] - '1'];
+            player.in = v[0] != 0;
+            player.pad = v[1] >= 0 && v[1] < 4 ? v[1] : -1;
+            player.x = v[2]; player.y = v[3]; player.w = v[4]; player.h = v[5];
+            cinema[key[1] - '1'] = {v[6], v[7], v[6] + v[8], v[7] + v[9]};
+        }
+    }
+    fclose(file);
+    return session == g_session && team.seq > 0 && end == team.seq;
+}
+
+// The size the game draws at: this player's part of the screen, or the whole monitor in a scene.
+void SetViewSize()
+{
+    const RECT& rect = g_cinemaOn && g_hasCinema ? g_cinema : g_rect;
+    if (ICVar* width = gEnv->pConsole->GetCVar("r_Width"))
+        if (width->GetIVal() != int(rect.right - rect.left)) width->Set(int(rect.right - rect.left));
+    if (ICVar* height = gEnv->pConsole->GetCVar("r_Height"))
+        if (height->GetIVal() != int(rect.bottom - rect.top)) height->Set(int(rect.bottom - rect.top));
+}
+
+void SwitchPad(int pad)
+{
+    CryLogAlways("[SplitScreen] Player %d: pad %d -> %d", g_player, g_pad, pad);
+    // It must not go on rumbling for the player it leaves.
+    WORD still[2] = {};
+    if (g_setState && g_pad >= 0) g_setState(DWORD(g_pad), still);
+    g_pad = pad;
+    g_padSwitched = pad >= 0;
+    g_padGoneAt = pad < 0 ? GetTickCount() | 1 : 0;
+    g_backSeen = 0;
+    if (pad >= 0 && gEnv->pInput) gEnv->pInput->EnableDevice(eDI_XI, true);
+}
+
+void UpdateTeam()
+{
+    static float s_next = 0;
+    if (!g_session || !gEnv->pTimer || !gEnv->pConsole) return;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < s_next) return;
+    s_next = now + 0.2f;
+    // A new size while the level loads could hit the renderer at a bad moment: afterwards.
+    if (g_player && g_pGame && g_pGame->GetIGameFramework()->IsInLevelLoad()) return;
+    SplitScreen::Team team;
+    RECT cinema[4] = {};
+    if (!ReadTeamFile(team, cinema) || team.seq == g_team.seq) return;
+    const SplitScreen::Team before = g_team;
+    g_team = team;
+    int players = 0;
+    for (const SplitScreen::TeamPlayer& player : team.players) players += player.in ? 1 : 0;
+    if (g_autoStart > 0 && players > 0 && players != g_autoStart)
+    {
+        CryLogAlways("[SplitScreen] Team: %d players now (%d before)", players, g_autoStart);
+        g_autoStart = players;
+    }
+    if (!g_player || g_player > 4) return;
+    const SplitScreen::TeamPlayer& own = team.players[g_player - 1];
+    if (own.in)
+    {
+        const RECT rect = {own.x, own.y, own.x + own.w, own.y + own.h};
+        const RECT& scene = cinema[g_player - 1];
+        if (own.w > 0 && own.h > 0 && (!EqualRect(&rect, &g_rect) || !EqualRect(&scene, &g_cinema)))
+        {
+            g_rect = rect;
+            g_hasRect = true;
+            g_cinema = scene;
+            g_hasCinema = scene.right > scene.left;
+            SetViewSize();
+            ApplyWindow();
+            CryLogAlways("[SplitScreen] View now %ld,%ld %dx%d, scenes %s", rect.left, rect.top, own.w, own.h, g_hasCinema ? "cover the monitor" : "in it or behind");
+        }
+        if (own.pad != g_pad) SwitchPad(own.pad);
+        if (gEnv->pSoundSystem && team.sound != before.sound)
+        {
+            const bool mute = team.sound > 0 && team.sound != g_player;
+            if (mute != g_mute) gEnv->pSoundSystem->Mute(mute);
+            g_mute = mute;
+        }
+    }
+    if (!before.seq) return;   // the start of this window is no news
+    string text;
+    for (int p = 0; p < 4; ++p)
+    {
+        const SplitScreen::TeamPlayer& is = team.players[p];
+        const SplitScreen::TeamPlayer& was = before.players[p];
+        if (!is.in && was.in) text.Format("PLAYER %d LEFT", p + 1);
+        else if (is.in && !was.in && !before.joining) text.Format("PLAYER %d JOINED", p + 1);
+        else if (is.in && was.in && is.pad != was.pad && is.pad >= 0 && (text.empty() || p == g_player - 1))
+            text.Format("PAD %d NOW PLAYS PLAYER %d", is.pad + 1, p + 1);
+    }
+    if (team.joining && team.joining != before.joining) text.Format("PLAYER %d IS JOINING", team.joining);
+    if (text.empty())
+        for (int pad = 0; pad < 4 && players < 4; ++pad)
+        {
+            bool taken = false;
+            for (const SplitScreen::TeamPlayer& player : team.players) taken = taken || (player.in && player.pad == pad);
+            if (!taken && (team.connected & ~before.connected & (1u << pad))) text.Format("PAD %d CONNECTED: PRESS START TO JOIN", pad + 1);
+        }
+    if (!text.empty()) ShowNotice(text);
+}
+
+// One line for the launcher, in this player's own folder.
+bool WriteRequest(const string& text)
+{
+    const string path = PlayerFile("request.txt");
+    FILE* file = path.empty() || !g_session ? nullptr : fopen(path.c_str(), "w");
+    if (!file) return false;
+    fprintf(file, "%s end\n", text.c_str());
+    fclose(file);
+    CryLogAlways("[SplitScreen] Asked the launcher: %s", text.c_str());
+    return true;
+}
+}
+
+const SplitScreen::Team& SplitScreen::CurrentTeam() { return g_team; }
+bool SplitScreen::RequestPads(const int (&pads)[4])
+{
+    string text = "pads";
+    for (int pad : pads)
+    {
+        char value[8];
+        sprintf_s(value, pad < 0 ? " x" : " %d", pad);
+        text += value;
+    }
+    return WriteRequest(text);
+}
+bool SplitScreen::RequestLayout(int layout) { return WriteRequest(layout == 1 ? "layout Vertical" : "layout Horizontal"); }
+float SplitScreen::Notice(string& text)
+{
+    const float age = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() - g_noticeAt : 100;
+    if (age < 0 || age > 5 || g_notice.empty()) return 0;
+    text = g_notice;
+    return age > 4.5f ? (5 - age) * 2 : 1.0f;
+}
+
 void SplitScreen::Init()
 {
+    if (const char* session = Arg("split_session")) g_session = atoi(session);
     if (const char* players = Arg("split_players")) g_autoStart = atoi(players);
     if (g_autoStart > 0) HookUdp();
     if (gEnv->pSystem->IsDedicated()) return;
@@ -668,6 +873,7 @@ void SplitScreen::Update()
 {
     UpdateProgress();
     UpdateServerCommands();
+    UpdateTeam();
     if (!g_player) return;
     UpdateLeave();
     UpdateBackHold();
@@ -893,12 +1099,7 @@ void SplitScreen::SetCinema(bool scene)
     if (now - s_since < (scene ? 0.3f : 1.0f)) return;
     s_since = -1;
     g_cinemaOn = scene;
-    if (g_hasCinema)
-    {
-        const RECT& rect = scene ? g_cinema : g_rect;
-        if (ICVar* width = gEnv->pConsole->GetCVar("r_Width")) width->Set(int(rect.right - rect.left));
-        if (ICVar* height = gEnv->pConsole->GetCVar("r_Height")) height->Set(int(rect.bottom - rect.top));
-    }
+    if (g_hasCinema) SetViewSize();
     ApplyWindow();
     CryLogAlways("[SplitScreen] Cutscene view %s (%s)", scene ? "on" : "off", g_hasCinema ? "covers the monitor" : "behind");
 }

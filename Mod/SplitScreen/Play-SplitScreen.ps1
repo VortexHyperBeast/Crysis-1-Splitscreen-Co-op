@@ -112,7 +112,8 @@ function Set-HighDpiAware([string]$Exe) {
     Set-ItemProperty -Path $key -Name $Exe -Value '~ HIGHDPIAWARE'
 }
 
-function Get-Regions {
+# One view for each of the players who are in, in order.
+function Get-Regions([int]$Players = $script:Players) {
     Add-Type -AssemblyName System.Windows.Forms
     $screens = [System.Windows.Forms.Screen]::AllScreens
     $regions = @()
@@ -189,7 +190,7 @@ function Get-MenuGraphics {
     return $found
 }
 
-# The main menu, full screen, in player 1's profile; F2 or BACK + START opens SPLITSCREEN CO-OP.
+# The main menu, full screen, in player 1's profile; its button, F2 or BACK + START opens SPLITSCREEN CO-OP.
 function Start-MenuWindow([string]$Extra) {
     Add-Type -AssemblyName System.Windows.Forms
     $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -298,6 +299,81 @@ function Stop-OrphanServer {
     }
 }
 
+# The pads, read 60 times a second by a thread of its own: a tap on START is shorter than one round
+# of the main loop. Every START press waits in Started until the loop takes it.
+function Start-PadWatch {
+    if ($null -ne ('SplitPads' -as [type])) { return }
+    try {
+        Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+public static class SplitPads
+{
+    [DllImport("xinput1_4.dll", EntryPoint = "XInputGetState")] static extern int Get14(int user, byte[] state);
+    [DllImport("xinput1_3.dll", EntryPoint = "XInputGetState")] static extern int Get13(int user, byte[] state);
+    [DllImport("xinput9_1_0.dll", EntryPoint = "XInputGetState")] static extern int Get91(int user, byte[] state);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    static int version = -1;
+    static readonly int[] started = new int[4];
+    static readonly long[] lastSeen = new long[4];
+    static readonly bool[] on = new bool[4];
+    static int joinKey;
+    static int Read(int user, byte[] state)
+    {
+        switch (version) { case 0: return Get14(user, state); case 1: return Get13(user, state); default: return Get91(user, state); }
+    }
+    public static bool Start()
+    {
+        byte[] state = new byte[16];
+        for (version = 0; version < 3; ++version) { try { Read(0, state); break; } catch (Exception) { } }
+        if (version == 3) return false;
+        Thread thread = new Thread(Watch);
+        thread.IsBackground = true;
+        thread.Start();
+        return true;
+    }
+    static void Watch()
+    {
+        byte[] state = new byte[16];
+        bool[] down = { true, true, true, true };   // held since before does not count
+        int[] wait = new int[4];
+        bool keyDown = true;
+        while (true)
+        {
+            for (int i = 0; i < 4; ++i)
+            {
+                // Asking for a pad that is not there takes long: twice a second is enough.
+                if (!on[i] && wait[i]-- > 0) continue;
+                if (Read(i, state) != 0) { on[i] = false; down[i] = true; wait[i] = 30; continue; }
+                on[i] = true;
+                Interlocked.Exchange(ref lastSeen[i], DateTime.UtcNow.Ticks);
+                bool start = (state[4] & 0x10) != 0;
+                if (start && !down[i]) Interlocked.Exchange(ref started[i], 1);
+                down[i] = start;
+            }
+            bool key = (GetAsyncKeyState(0x71) & 0x8000) != 0;   // F2
+            if (key && !keyDown) Interlocked.Exchange(ref joinKey, 1);
+            keyDown = key;
+            Thread.Sleep(15);
+        }
+    }
+    public static bool TakeStart(int pad) { return Interlocked.Exchange(ref started[pad], 0) != 0; }
+    public static bool TakeKey() { return Interlocked.Exchange(ref joinKey, 0) != 0; }
+    public static bool IsOn(int pad) { return on[pad]; }
+    public static double SecondsOff(int pad)
+    {
+        if (on[pad]) return 0;
+        long seen = Interlocked.Read(ref lastSeen[pad]);
+        return seen == 0 ? 1e6 : (DateTime.UtcNow.Ticks - seen) / 1e7;
+    }
+}
+'@
+        $script:padWatch = [SplitPads]::Start()
+    } catch { $script:padWatch = $false; Say "Pads cannot be watched: $($_.Exception.Message)" 'Yellow' }
+}
+$padWatch = $false
+
 # BACK + START held on a pad (XInput index), read while its player has no window.
 $xinput = $null
 function Test-JoinButtons([int]$Pad) {
@@ -330,7 +406,7 @@ try {
         Say 'Checking the co-op levels (the first start builds them from your game files and can take a few minutes)...'
         Invoke-LevelBuilder
         Start-MenuWindow $ExtraArgs
-        Say 'Game started. In the main menu press F2 or BACK + START for SPLITSCREEN CO-OP.' 'Green'
+        Say 'Game started. SPLITSCREEN CO-OP is the big button on the right of the main menu (or F2, or BACK + START).' 'Green'
         exit 0
     }
     Say "Crysis split-screen co-op: $Players players, layout $Layout, chapter $Chapter" 'Cyan'
@@ -342,10 +418,84 @@ try {
     if (-not $start) { throw "Unknown chapter '$Chapter'. Use 1-11 or a name like Contact." }
     $lobby = [array]::IndexOf($chapters, $start)
     $padList = if ($Pads) { @($Pads -split '[,; ]+' | Where-Object { $_ -ne '' } | ForEach-Object { $n = 0; if ([int]::TryParse($_, [ref]$n) -and $n -ge 0 -and $n -le 3) { $n } else { -1 } }) } else { @(0..($Players - 1)) }
-    $regions = @(Get-Regions)
+    # Alone on a PC with one monitor: whoever drops in later shares that one.
+    if ($Layout -eq 'Monitors' -and $Players -eq 1) {
+        Add-Type -AssemblyName System.Windows.Forms
+        if ([System.Windows.Forms.Screen]::AllScreens.Count -lt 2) { $Layout = 'Horizontal' }
+    }
+    # One entry for each of the four possible players, -1 = no pad.
+    $padList = [int[]]@(0..3 | ForEach-Object { if ($_ -lt $padList.Count) { $padList[$_] } else { -1 } })
+    for ($i = $Players; $i -lt 4; ++$i) { $padList[$i] = -1 }
+    $placed = @{}
     foreach ($entry in @($TestRects -split ';' | Where-Object { $_.Trim() })) {
-        if ($entry -notmatch '^\s*([1-4])=(-?\d+),(-?\d+),(\d+),(\d+)\s*$' -or [int]$Matches[1] -gt $Players) { throw "TestRects: '$entry' is not player=x,y,width,height." }
-        $regions[[int]$Matches[1] - 1] = @([int]$Matches[2], [int]$Matches[3], [int]$Matches[4], [int]$Matches[5])
+        if ($entry -notmatch '^\s*([1-4])=(-?\d+),(-?\d+),(\d+),(\d+)\s*$') { throw "TestRects: '$entry' is not player=x,y,width,height." }
+        $placed[[int]$Matches[1]] = @([int]$Matches[2], [int]$Matches[3], [int]$Matches[4], [int]$Matches[5])
+    }
+    # The part of the screen of each of these players (numbers), the lowest number first.
+    function Get-Views([int[]]$Team) {
+        $regions = @(Get-Regions $Team.Count)
+        $views = @{}
+        $i = 0
+        foreach ($player in @($Team | Sort-Object)) { $views[$player] = if ($placed.ContainsKey($player)) { $placed[$player] } else { $regions[$i] }; ++$i }
+        return $views
+    }
+    # Cutscenes play once per monitor: the first player on each monitor's window covers it
+    # while the scene runs (the others stay behind it), then the split comes back. Not on an
+    # upright monitor: a view that high and narrow would show only the middle third of the scene.
+    # Nothing for a player who does not cover one.
+    function Get-Cinema([int]$player, [hashtable]$views) {
+        $monitorOf = { param($r) [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point(([int]$r[0] + [int]($r[2] / 2)), ([int]$r[1] + [int]($r[3] / 2))))).Bounds }
+        $r = $views[$player]
+        $bounds = & $monitorOf $r
+        foreach ($other in $views.Keys) { if ($other -lt $player -and (& $monitorOf $views[$other]) -eq $bounds) { return $null } }
+        if ($bounds.Height -gt $bounds.Width -or ($bounds.Width -eq $r[2] -and $bounds.Height -eq $r[3])) { return $null }
+        return , @($bounds.X, $bounds.Y, $bounds.Width, $bounds.Height)
+    }
+    # session.cfg tells the running windows and the server who plays where with which pad
+    # (UpdateTeam in Code/SplitScreen.cpp reads it five times a second).
+    $sessionFile = Join-Path $dataRoot 'session.cfg'
+    $sequence = 0
+    function Write-Session([hashtable]$views, [int]$joining) {
+        ++$script:sequence
+        $connected = 0
+        if ($padWatch) { foreach ($pad in 0..3) { if ([SplitPads]::IsOn($pad)) { $connected = $connected -bor (1 -shl $pad) } } }
+        $sound = if ($SoundPlayer1Only -and $views.Count) { [int]($views.Keys | Sort-Object | Select-Object -First 1) } else { 0 }
+        $lines = @("session $PID", "seq $sequence", "keyboard $KeyboardPlayer", "layout $([array]::IndexOf(@('Horizontal', 'Vertical', 'Monitors'), $Layout))",
+            "joining $joining", "sound $sound", "connected $connected")
+        foreach ($player in 1..4) {
+            if (-not $views.ContainsKey($player)) { $lines += "p$player 0 -1 0 0 0 0 0 0 0 0"; continue }
+            $cinema = Get-Cinema $player $views
+            if (-not $cinema) { $cinema = @(0, 0, 0, 0) }
+            $lines += "p$player 1 $($padList[$player - 1]) $($views[$player] -join ' ') $($cinema -join ' ')"
+        }
+        $lines += "end $sequence"
+        for ($try = 0; $try -lt 20; ++$try) {
+            try { [IO.File]::WriteAllText($sessionFile, ($lines -join "`n") + "`n"); return } catch { Start-Sleep -Milliseconds 25 }
+        }
+        Say 'session.cfg could not be written.' 'Yellow'
+    }
+    # What a window asked for on its SPLITSCREEN CO-OP page: other pads, or the other two-player layout.
+    function Read-Request([int]$player, [int[]]$team) {
+        $file = Join-Path (Join-Path $dataRoot "Player$player") 'request.txt'
+        if (-not (Test-Path -LiteralPath $file)) { return }
+        try { $text = [IO.File]::ReadAllText($file).Trim() } catch { return }
+        if ($text -notmatch ' end$') { return }   # still being written
+        Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+        if ($text -match '^layout (Horizontal|Vertical) end$') {
+            if ($Layout -ne 'Monitors') { $script:Layout = $Matches[1]; Say "Player $player changed the screen to $Layout." }
+            return
+        }
+        if ($text -notmatch '^pads ([0-3x]) ([0-3x]) ([0-3x]) ([0-3x]) end$') { Say "Player ${player}: request not understood: $text" 'Yellow'; return }
+        $wanted = @(1..4 | ForEach-Object { if ($Matches[$_] -eq 'x') { -1 } else { [int]$Matches[$_] } })
+        $given = @($team | ForEach-Object { $wanted[$_ - 1] } | Where-Object { $_ -ge 0 })
+        # Everyone who plays keeps something to play with, and no pad plays two views.
+        $bare = @($team | Where-Object { $wanted[$_ - 1] -lt 0 -and $_ -ne $KeyboardPlayer -and $padList[$_ - 1] -ge 0 })
+        if ($bare.Count -or @($given | Select-Object -Unique).Count -ne $given.Count) { Say "Player ${player}: request refused: $text" 'Yellow'; return }
+        foreach ($other in 1..4) {
+            if ($team -contains $other) { $padList[$other - 1] = $wanted[$other - 1] }
+            elseif ($given -contains $padList[$other - 1]) { $padList[$other - 1] = -1 }
+        }
+        Say "Player $player moved the pads: $($padList -join ',')"
     }
 
     Install-C1Launcher
@@ -360,7 +510,7 @@ try {
     Keep-Log $serverLog
     Remove-Item -LiteralPath $serverLog -ErrorAction SilentlyContinue
     $serverArgs = @('-root', ('"' + $serverRoot + '"'), '-mod', 'CrysisCoop', '-coop_ai', '-coop_quietlog') + ($start[2] -split ' ') +
-        @('-coop_lobby', "$lobby", '-coop_difficulty', "$Difficulty", '-split_players', "$Players", '-userpath', ('"' + $serverRoot + '"'), '-logfile', 'CoopServer.log',
+        @('-coop_lobby', "$lobby", '-coop_difficulty', "$Difficulty", '-split_players', "$Players", '-split_session', "$PID", '-userpath', ('"' + $serverRoot + '"'), '-logfile', 'CoopServer.log',
         '+con_restricted', '0', '+g_startFirstTime', '0', '+sv_port', "$Port", '+sv_bind', '127.0.0.1', '+sv_lanonly', '1', '+sv_cheatprotection', '0',
         '+sv_gamerules', 'InstantAction', '+sv_maxplayers', '4', '+g_timelimit', '0', '+coop_upnp', '0', '+coop_nat', '0',
         '+map', ('"' + $start[1] + ' x"'))
@@ -383,8 +533,10 @@ try {
 
     # Opens one player's window; its process.
     function Start-Player([int]$player) {
-        $r = $regions[$player - 1]
-        $pad = if ($player -le $padList.Count) { $padList[$player - 1] } else { -1 }
+        $team = @(@($clients.Keys) + $starting + $player | Select-Object -Unique)
+        $views = Get-Views $team
+        $r = $views[$player]
+        $pad = $padList[$player - 1]
         $profile = Join-Path $dataRoot "Player$player"
         New-Item -ItemType Directory -Path $profile -Force | Out-Null
         Keep-Log (Join-Path $profile "Player$player.log")
@@ -392,31 +544,19 @@ try {
         # the game would take "-1440,..." for the next switch.
         # -root puts the player's log and settings in their own folder, as the server's.
         $launchArgs = @('-root', ('"' + $profile + '"'), '-mod', 'CrysisCoop', '-dx10', '-userpath', ('"' + $profile + '"'), '-logfile', "Player$player.log",
-            '-split_player', "$player", '-split_rect', ('r{0},{1},{2},{3}' -f $r[0], $r[1], $r[2], $r[3]))
+            '-split_player', "$player", '-split_session', "$PID", '-split_rect', ('r{0},{1},{2},{3}' -f $r[0], $r[1], $r[2], $r[3]))
         if ($pad -ge 0) { $launchArgs += @('-split_pad', "$pad") }
         $launchArgs += @('-split_subtitles', "$Subtitles")
         if ($TeammateTags) { $launchArgs += @('-split_tags', '1') }
-        # Cutscenes play once per monitor: the first player on each monitor's window covers it
-        # while the scene runs (the others stay behind it), then the split comes back. Not on an
-        # upright monitor: a view that high and narrow would show only the middle third of the scene.
-        $center = New-Object System.Drawing.Point(([int]$r[0] + [int]($r[2] / 2)), ([int]$r[1] + [int]($r[3] / 2)))
-        $cinemaBounds = [System.Windows.Forms.Screen]::FromPoint($center).Bounds
-        $lead = $true
-        for ($other = 1; $other -lt $player; ++$other) {
-            $o = $regions[$other - 1]
-            $otherCenter = New-Object System.Drawing.Point(([int]$o[0] + [int]($o[2] / 2)), ([int]$o[1] + [int]($o[3] / 2)))
-            if ([System.Windows.Forms.Screen]::FromPoint($otherCenter).Bounds -eq $cinemaBounds) { $lead = $false }
-        }
-        foreach ($note in 'rejoin.txt', 'left.txt') { Remove-Item -LiteralPath (Join-Path $profile $note) -ErrorAction SilentlyContinue }
-        if ($lead -and $cinemaBounds.Height -le $cinemaBounds.Width -and ($cinemaBounds.Width -ne $r[2] -or $cinemaBounds.Height -ne $r[3])) {
-            $launchArgs += @('-split_cinema', ('r{0},{1},{2},{3}' -f $cinemaBounds.X, $cinemaBounds.Y, $cinemaBounds.Width, $cinemaBounds.Height))
-        }
+        foreach ($note in 'rejoin.txt', 'left.txt', 'request.txt') { Remove-Item -LiteralPath (Join-Path $profile $note) -ErrorAction SilentlyContinue }
+        $cinema = Get-Cinema $player $views
+        if ($cinema) { $launchArgs += @('-split_cinema', ('r{0},{1},{2},{3}' -f $cinema[0], $cinema[1], $cinema[2], $cinema[3])) }
         if ($player -eq $KeyboardPlayer) { $launchArgs += @('-split_kbm', '1') }
-        if ($SoundPlayer1Only -and $player -ne 1) { $launchArgs += @('-split_mute', '1') }
+        if ($SoundPlayer1Only -and $player -ne ($team | Sort-Object | Select-Object -First 1)) { $launchArgs += @('-split_mute', '1') }
         $launchArgs += @('+r_Fullscreen', '0', '+r_Width', "$($r[2])", '+r_Height', "$($r[3])", '+g_startFirstTime', '0')
         if ($player -ne 1) { $launchArgs += @(Get-MenuGraphics) }
         # Four copies of the game fill 12 GB: medium textures (each view is a quarter of the screen) save memory.
-        if ($Players -ge 4) { $launchArgs += @('+sys_spec_Texture', '2') }
+        if ($team.Count -ge 4) { $launchArgs += @('+sys_spec_Texture', '2') }
         # A server in dev mode does not answer clients that are not.
         if ($TestHelpers) { $launchArgs += '-split_test' }
         if ($TestHelpers -or (@($ServerExtraArgs -split ' ') -contains '-devmode')) { $launchArgs += '-devmode' }
@@ -446,12 +586,49 @@ try {
 
     # When each player's window started, was seen closed, and stopped answering.
     $born = @{}; $gone = @{}; $frozen = @{}
+    # Players whose window is being opened in a running game, and until when to wait for it.
+    $joining = @{}
+    $starting = @()   # everyone, while the first windows are being opened
+    $clients = @{}; $returns = @{}; $held = @{}
+    # Opens a window for one more player. The others make room once it is there (end of the main loop).
+    function Add-Player([int]$player) {
+        $returns[$player] = 0; $held[$player] = 0
+        # A window that cannot be opened must not end the game for the others.
+        try { $clients[$player] = Start-Player $player } catch { Say "Player $player could not join: $($_.Exception.Message)" 'Yellow'; return }
+        $joining[$player] = [DateTime]::UtcNow.AddSeconds(30)
+    }
+    # START on a pad that nobody plays with: a player whose own pad is gone gets it, else a new player joins.
+    function Join-Pad([int]$pad) {
+        foreach ($player in @($clients.Keys)) { if ($padList[$player - 1] -eq $pad) { return } }
+        foreach ($player in @($clients.Keys | Sort-Object)) {
+            $own = $padList[$player - 1]
+            if ($player -ne $KeyboardPlayer -and -not $joining.ContainsKey($player) -and ($own -lt 0 -or [SplitPads]::SecondsOff($own) -gt 2)) {
+                foreach ($other in 1..4) { if ($padList[$other - 1] -eq $pad) { $padList[$other - 1] = -1 } }
+                $padList[$player - 1] = $pad
+                Say "Pad $($pad + 1) takes over player $player, whose own pad is off." 'Green'
+                return
+            }
+        }
+        # Their old place first, then one that nobody had yet, then the lowest one; the keyboard player's last.
+        $free = @(1..4 | Where-Object { -not $clients.ContainsKey($_) } |
+            Sort-Object { $padList[$_ - 1] -ne $pad }, { $_ -eq $KeyboardPlayer }, { $returns.ContainsKey($_) }, { $_ })
+        if (-not $free.Count) { return }
+        $player = [int]$free[0]
+        foreach ($other in 1..4) { if ($padList[$other - 1] -eq $pad) { $padList[$other - 1] = -1 } }
+        $padList[$player - 1] = $pad
+        Say "Pad $($pad + 1) pressed START: player $player joins." 'Green'
+        Add-Player $player
+    }
+    Start-PadWatch
+    # The dark screen from the start stays behind the views, so that the desktop never shows while they move.
+    $team = [int[]]@(1..$Players)
+    Write-Session (Get-Views $team) 0
     Start-CoopServer
     Say 'Server ready, starting the players...' 'Cyan'
-    Show-Backdrop $regions
+    Show-Backdrop @((Get-Views $team).Values)
     # The keyboard player starts last so their window ends up in front.
-    $order = @(1..$Players | Sort-Object { $_ -eq $KeyboardPlayer })
-    $clients = @{}; $returns = @{}; $held = @{}
+    $order = @($team | Sort-Object { $_ -eq $KeyboardPlayer })
+    $starting = $order
     foreach ($player in $order) {
         $clients[$player] = Start-Player $player
         $returns[$player] = 0; $held[$player] = 0
@@ -461,11 +638,9 @@ try {
     Say 'Keep this window open: closing every game window stops the server.'
     $recoveries = 0
     $recoveredAt = [DateTime]::UtcNow
-    $windowsBy = [DateTime]::UtcNow.AddSeconds(45)
+    $starting = @()
+    $lastSignature = ''
     while ($true) {
-        # Every player's window is there: the dark screen behind them can go.
-        if ($script:splash -and ([DateTime]::UtcNow -gt $windowsBy -or
-            -not @($clients.Values | Where-Object { -not $_.HasExited -and $_.MainWindowHandle -eq [IntPtr]::Zero }).Count)) { Hide-Splash }
         if ($server.HasExited) {
             # The server stopped under the players: start it again at the chapter they had reached.
             # A long session may lose the server now and then; twice within 10 minutes of a start is a real fault.
@@ -474,9 +649,8 @@ try {
             ++$recoveries
             $recoveredAt = [DateTime]::UtcNow
             Show-Splash
-            $windowsBy = [DateTime]::UtcNow.AddSeconds(300)
             Say "The server stopped (code $($server.ExitCode)). Starting it again..." 'Yellow'
-            $playing = @($order | Where-Object { $clients.ContainsKey($_) })
+            $playing = @(1..4 | Where-Object { $clients.ContainsKey($_) } | Sort-Object { $_ -eq $KeyboardPlayer })
             foreach ($player in $playing) { if (-not $clients[$player].HasExited) { $clients[$player].Kill(); $clients[$player].WaitForExit() } }
             $progress = Join-Path $dataRoot 'progress.cfg'
             if ((Test-Path -LiteralPath $progress) -and ([IO.File]::ReadAllText($progress) -match '(?m)^chapter (\d+)') -and [int]$Matches[1] -lt $chapters.Count) {
@@ -485,11 +659,13 @@ try {
             }
             # The lobby waits for the players who are still in, not for one who left.
             $Players = $playing.Count
+            $joining.Clear()
+            Write-Session (Get-Views ([int[]]$playing)) 0
             Start-CoopServer
             foreach ($player in $playing) { $returns[$player] = 0; $clients[$player] = Start-Player $player; Start-Sleep -Seconds 3 }
             continue
         }
-        foreach ($player in $order) {
+        foreach ($player in 1..4) {
             if ($clients.ContainsKey($player)) {
                 $process = $clients[$player]
                 $now = [DateTime]::UtcNow
@@ -497,10 +673,10 @@ try {
                     # Frozen: closed after 5 minutes, or after 30 seconds if the player holds BACK + START.
                     if (-not (Test-Frozen $process)) { $frozen.Remove($player); continue }
                     if (-not $frozen.ContainsKey($player)) { $frozen[$player] = $now; $held[$player] = 0 }
-                    $pad = if ($player -le $padList.Count) { $padList[$player - 1] } else { -1 }
+                    $pad = $padList[$player - 1]
                     if (Test-JoinButtons $pad) { ++$held[$player] } else { $held[$player] = 0 }
                     $stuck = ($now - $frozen[$player]).TotalSeconds
-                    if ($stuck -ge 300 -or ($stuck -ge 30 -and $held[$player] -ge 4)) {
+                    if ($stuck -ge 300 -or ($stuck -ge 30 -and $held[$player] -ge 8)) {
                         Say "Player $player's window has not answered for $([int]$stuck) seconds: closing it." 'Yellow'
                         $held[$player] = 0
                         try { $process.Kill(); $process.WaitForExit() } catch { }
@@ -532,27 +708,41 @@ try {
                         continue
                     }
                     $clients.Remove($player)
-                    Say "Player $player dropped out too often. Hold BACK + START on their pad for 2 seconds to try again." 'Yellow'
+                    Say "Player $player dropped out too often. START on their pad tries again." 'Yellow'
                 } else {
                     $clients.Remove($player)
                     # The last one took "leave game": back to the main menu. Closing the window or quitting ends it all.
                     $note = Join-Path $profile 'left.txt'
                     $toMenu = [bool]$WaitForPid -and $clients.Count -eq 0 -and (Test-Path -LiteralPath $note) -and ([IO.File]::ReadAllText($note) -match 'menu 1')
-                    Say "Player $player left. Hold BACK + START on their pad for 2 seconds to join again." 'Yellow'
-                }
-            } elseif ($clients.Count) {
-                # Drop in again while the others play on.
-                $pad = if ($player -le $padList.Count) { $padList[$player - 1] } else { -1 }
-                if (Test-JoinButtons $pad) { ++$held[$player] } else { $held[$player] = 0 }
-                if ($held[$player] -ge 4) {
-                    $held[$player] = 0; $returns[$player] = 0
-                    Say "Player $player joins again." 'Green'
-                    $clients[$player] = Start-Player $player
+                    Say "Player $player left. $(if ($padList[$player - 1] -ge 0) { 'START on their pad' } else { 'F2' }) joins again." 'Yellow'
                 }
             }
         }
         if ($clients.Count -eq 0) { break }
-        Start-Sleep -Milliseconds 500
+        # Drop in while the others play on: START on a free pad, F2 for a keyboard player who left.
+        if ($padWatch) {
+            foreach ($pad in 0..3) { if ([SplitPads]::TakeStart($pad)) { Join-Pad $pad } }
+            if ([SplitPads]::TakeKey() -and $KeyboardPlayer -and -not $clients.ContainsKey($KeyboardPlayer)) {
+                Say "F2: player $KeyboardPlayer joins again." 'Green'
+                Add-Player $KeyboardPlayer
+            }
+        }
+        # A new window counts once it is on the screen; until then the others keep their views.
+        foreach ($player in @($joining.Keys)) {
+            $process = $clients[$player]
+            if ($process) { $process.Refresh() }
+            if (-not $process -or $process.HasExited -or $process.MainWindowHandle -ne [IntPtr]::Zero -or [DateTime]::UtcNow -gt $joining[$player]) { $joining.Remove($player) }
+        }
+        $team = [int[]]@($clients.Keys | Where-Object { -not $joining.ContainsKey($_) } | Sort-Object)
+        foreach ($player in $team) { Read-Request $player $team }
+        # Anything new for the windows: players, pads, layout, a pad switched on or off.
+        $coming = [int](@($joining.Keys | Sort-Object) + 0)[0]
+        $signature = "$team|$coming|$($padList -join ',')|$Layout|" + $(if ($padWatch) { @(0..3 | ForEach-Object { [SplitPads]::IsOn($_) }) -join ',' })
+        if ($team.Count -and $signature -ne $lastSignature) {
+            $lastSignature = $signature
+            Write-Session (Get-Views $team) $coming
+        }
+        Start-Sleep -Milliseconds 250
     }
 } catch {
     Say "ERROR: $($_.Exception.Message)" 'Red'

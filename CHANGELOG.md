@@ -41,6 +41,18 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## test114
+Built, not tested in the game yet. The launcher's part (join, leave, pad moves, layout, crash, server restart) was run with stand-in windows.
+- **Drop in:** press START on a controller nobody plays with, at any time in a running game, and the next player joins. The views rearrange once the new window is there. In the setup screen START joins too.
+- **Drop out:** when somebody leaves, the others' views grow to fill the screen. START brings them back with their weapons (F2 for a player with only the keyboard).
+- **Pause menu > SPLITSCREEN CO-OP:** the monitor with everyone's view and a picture of each controller. Move a controller to another view (A picks up and drops; the keyboard player drags with the mouse) and it plays that player. With two players the layout can be switched as well.
+- **Main menu button:** a big SPLITSCREEN CO-OP button on the right. F2 and BACK + START still work. The keyboard player has the same button in the Esc menu.
+- The setup screen shows the controller pictures, and they can be dragged with the mouse.
+- A player whose controller died can go on with another one: press START on it.
+- Short notices tell everyone who joins, leaves or changes controllers.
+- Enemy strength follows the number of players who are in.
+- Fixed: a new player joining after somebody left could have been given that player's weapons and vehicle seat.
+
 ## test113
 Passed on the Ally with 4 players: all four came from Awakening without guns and got Core's weapons; a player with a SCAR kept it while the others got the pack; CONTINUE from an empty save gave everyone the pack; from Core to Reckoning nobody started without a gun, and Reckoning starts unarmed as it should. 9 guns lie near Awakening's exit, enough for 4.
 - Awakening's capture takes everyone's weapons, as in the original game, and only what they pick up afterwards goes on to Core. A player who brings no gun into a chapter now gets that chapter's standard weapons. Before, they could stay unarmed to the end of the campaign. CONTINUE from an already empty save recovers the same way.

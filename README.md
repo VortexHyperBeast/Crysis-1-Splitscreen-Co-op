@@ -41,7 +41,9 @@
   revive them.
 - **Vehicles together**: driver and gunner in tanks, the whole team in one
   truck, and a VTOL for each player in Ascension.
-- **In-game setup**: press F2, or BACK + START on a pad, in the main menu.
+- **In-game setup**: the big SPLITSCREEN CO-OP button in the main menu (or F2, or BACK + START on a pad).
+- **Drop in, drop out**: press START on a free controller to join a running game; leave from the pause menu.
+- **Swap controllers while playing**: pause menu, SPLITSCREEN CO-OP, move a controller to another view.
   Each player presses A to join, and you pick the layout, keyboard & mouse,
   chapter and difficulty on one screen.
 - **Split-screen layouts**: top/bottom, side by side, 3-way, quarters, or one
@@ -65,7 +67,7 @@
 1. Download the newest zip from [Releases](../../releases).
 2. Extract it into your Crysis folder (the folder that contains `Bin64`).
 3. Run **`PlaySplitScreen.cmd`**. The game starts in its main menu.
-4. Press **F2**, or **BACK + START** on a pad, to open **SPLITSCREEN CO-OP**.
+4. Click the big **SPLITSCREEN CO-OP** button on the right (or press **F2**, or **BACK + START** on a pad).
    Every player presses **A** to join (X leaves), then pick the screen layout,
    who gets keyboard & mouse, the chapter and difficulty, and press **START**.
    The game reopens with one window per player.

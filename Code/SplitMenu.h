@@ -2,10 +2,12 @@
 
 #include <IGameFramework.h>
 #include <IInput.h>
+#include <IHardwareMouse.h>
+#include "SplitArt.h"
 
 // In-game split-screen setup ("SPLITSCREEN CO-OP" screen), like the Far Cry
-// and Area 51 co-op mods: opens from the main menu with F2 or BACK + START on
-// any pad. Pads join by pressing A (X leaves), a monitor preview shows the
+// and Area 51 co-op mods: opens from the main menu with its button on the right, F2 or
+// BACK + START on any pad. Pads join by pressing A or START (X leaves), a monitor preview shows the
 // split, and START opens one window per player through the split-screen
 // launcher. Everything is drawn with the renderer and the game font, so no
 // Flash menu (Crytek file) has to be shipped.
@@ -22,6 +24,8 @@ public:
     void OpenPause();
     void ClosePause();
     bool IsPaused() const { return m_paused; }
+    // The SPLITSCREEN CO-OP button drawn over the game's own menus: true = the mouse is on it, not for them.
+    bool ButtonMouse(int x, int y, EHARDWAREMOUSEEVENT event);
     // The end credits, full screen. Returns true once they have rolled through.
     bool DrawCredits(float since) const;
     bool IsOpen() const { return m_open; }
@@ -45,6 +49,20 @@ private:
     void UpdatePause();
     void ChangePause(int direction, bool wrap);
     void DrawPause() const;
+    // The page SPLITSCREEN CO-OP of the pause menu: pads are moved between the views.
+    void OpenTeam(bool mouse);
+    void CloseTeam();
+    void UpdateTeam();
+    void TeamKey(const SInputEvent& event);
+    void DropPad(int slot);
+    void SwitchLayout();
+    void TeamMessage(const char* text, bool problem, float seconds = 4);
+    void FillTeamView();
+    void SetMouse(bool on);
+    void UpdateInGame();
+    bool ButtonShown() const;
+    bool DraggedPad(float& x, float& y) const;
+    int SetupPadAt(float x, float y) const;
     void HoldVehicle(bool hold);   // the vehicle this player drives stands still while the pause menu is open
     struct SPad
     {
@@ -73,7 +91,7 @@ private:
     void Save() const;
     void Draw();
     float m_deadSince = 0;
-    enum EPauseRow { Pause_Resume, Pause_LookSpeed, Pause_Invert, Pause_Tags, Pause_Leave, Pause_Count };
+    enum EPauseRow { Pause_Resume, Pause_Team, Pause_LookSpeed, Pause_Invert, Pause_Tags, Pause_Leave, Pause_Count };
     bool m_paused = false;
     bool m_leaveAsked = false;   // LEAVE GAME was chosen: asks once more
     int m_pauseRow = Pause_Resume;
@@ -83,8 +101,27 @@ private:
     float m_pauseStickRest = -1;     // since when the stick is in the middle
     SPad m_pausePad;
     EntityId m_heldVehicle = 0;
+    bool m_inGame = false;       // this is the keyboard player's window of a running game, not the main menu
+    bool m_team = false;         // the page is open
+    bool m_teamOnly = false;     // opened by itself (button or F2): closing it goes back to the game
+    bool m_teamAsked = false;    // open it once the game's own menu is gone
+    bool m_mouseShown = false;
+    int m_teamPad = -1;          // this window's pad when the page opened
+    int m_teamSeq = 0;           // the team when something was asked for
+    float m_teamAskedAt = -1;    // since when the launcher's answer is awaited
+    string m_teamText;
+    bool m_teamProblem = false;
+    float m_teamTextUntil = 0;
+    SplitArt::TeamView m_view;
+    bool m_buttonShown = false;
+    bool m_buttonPressed = false;
+    int m_buttonPad = -1;        // the pad that pressed it
+    float m_buttonHover = 0;
+    int m_dragPad = -1;          // setup screen: the pad the mouse is moving
     void DrawRect(float x, float y, float w, float h, float r, float g, float b, float a) const;
     void DrawLabel(float x, float y, const char* text, float size, float r, float g, float b, float a, bool center = false) const;
+    void DrawLabelWide(float x, float y, const char* text, float size, float sx, float r, float g, float b, float a, bool center) const;
+    friend struct SMenuCanvas;
     void RowRect(int row, float& x, float& y, float& w, float& h) const;
     void PlayerRect(int player, float& x, float& y, float& w, float& h) const;
     int RowAt(float x, float y) const;

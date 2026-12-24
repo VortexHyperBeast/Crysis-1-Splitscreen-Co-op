@@ -9,7 +9,7 @@ one headless server + one windowed client per player, each client placed in a bo
 fed by its own pad.
 
 ## Branches and releases
-- `claude/project-thread-8453nc` = all code + test pre-releases. Work here. (`claude/project-thread-0bwplt` = the old work branch up to test86, no longer updated.)
+- `claude/project-thread-epvhrs` = all code + test pre-releases since test114. Work here. (`claude/project-thread-8453nc` = up to test113, `claude/project-thread-0bwplt` = up to test86; no longer updated.)
 - `main` = front page only (README, docs/images banner/screenshots, licences) + official releases. Never merge code into main.
 - Push = build. `.github/workflows/splitscreen.yml` runs on every push (windows-latest, pinned c1-mod-sdk, x64 Release)
   and publishes pre-release `CrysisSplitScreen-0.1.0-testN` (N = run number) with `CrysisCoop.pdb` in the zip.
@@ -20,6 +20,7 @@ fed by its own pad.
 - `Code/SplitScreen.cpp/.h`: window region/topmost, XInput remap via IAT, focus spoof, PlayerN rename, UDP connreset off,
   WM_CLOSE disconnect, commands.txt hook, progress.cfg, cutscene fullscreen (`-split_cinema`).
 - `Code/SplitMenu.cpp/.h`: in-game SPLITSCREEN CO-OP screen (F2 or BACK+START), overlays drawn from `CCoopRules::Update`.
+- `Code/SplitArt.h`: drawing and geometry of the pad icons, main menu button and pads page; no engine types, so it compiles and renders outside the game.
 - `cmake/Patch*.cmake` + `cmake/snippets/SplitPad*.inc`: source patches applied to SDK game code at build
   (PatchSplitScreen = PlayerInput aspect/sticks, HUD bars, pad layout; PatchMenus; PatchObjectives).
 - `Mod/SplitScreen/`: `PlaySplitScreen.cmd`, `Play-SplitScreen.ps1` (launcher), README-SplitScreen.txt.
@@ -44,7 +45,13 @@ fed by its own pad.
 - Split-screen must be set up from the in-game menu, not only launcher args.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
-## Current state (2026-12-23)
+## Current state (2026-12-24)
+- test114 (untested in the game): drop-in/out, pads page, main menu button.
+  `session.cfg` in the data folder is the truth about the running team: the launcher writes it (`Write-Session`, at any change of players, pads, layout or pads switched on), windows and server read it 5x/s (`UpdateTeam` in SplitScreen.cpp; `-split_session <launcher pid>` must match). Windows ask through `PlayerN\request.txt` ("pads 0 2 1 x end", "layout Vertical end"; checked in `Read-Request`).
+  Launcher: `SplitPads` (C# thread) catches START taps; `Join-Pad` = takes over a player whose pad is off, else own old place, else a new player. New window first, then the others' views (`$joining`). The dark start screen stays behind the views.
+  Player number = person (profile, name, weapons); the view = rank among those who are in. A pad move changes the pad only, never the window.
+  Logs: "Team: N players now", "View now", "Player N: pad a -> b", "Notice:", "Asked the launcher:", "join: channel=.. is Player3, not Player2 who left"; with -TestHelpers "[SplitTest] TEAM ...", "[SplitTest] BUTTON shown=". Pause rows are now 0 resume, 1 splitscreen co-op, 2 look speed, 3 invert, 4 tags, 5 leave.
+  Main menu button is shown while Flash `_root.StartMenu_Minimized` and `_root.QuitOpened` are 0; clicks come through `CFlashMenuObject::OnHardwareMouseEvent` -> `ButtonMouse`. D-pad right moves the cursor onto it.
 - Latest build test113, all test108-113 checks passed; per build see CHANGELOG.md ("In short" on top = since test86). No open fixes.
 - Weapons: `team.cfg` beside progress.cfg = weapons per player at the chapter start (`KeepTeamInventory`/`LoadTeamInventory`, log "team weapons of the last session: ... fits=1"). No gun brought = the chapter's pack (`HasGun`, log "brought no gun"; not in Reckoning). Awakening's cine_3_enterCavern runs Coop:RemoveAllItems and gives back only Fists/OffHand/Binoculars; 9 guns lie near its exit.
 - Empty hands after bleeding out (test111, Exodus): not seen again on test112, cause unknown; safety check in `CCoopPlayer::UpdateItemSync`, log "empty hands after spawn".
@@ -68,7 +75,7 @@ fed by its own pad.
 - Pad in a running game: BACK released within 0.2 s = pause menu (CHUD::OnAction xi_hud_back; not during a skip vote or 2 s after), longer = objectives.
   Pad windows have no cursor and the Flash pause menu lists hidden buttons, so pad players get our own panel (test95): `CSplitMenu::OpenPause/UpdatePause/DrawPause`,
   hooked in `ShowInGameMenu` (PatchMenus). While it is open the XInput hook hands the game a pad at rest (`SetPadPaused`). Log with -TestHelpers: "[SplitTest] PAUSE open= row= leaveAsked=" in PlayerN.log
-  (rows 0 resume, 1 look speed, 2 invert, 3 tags, 4 leave). Never run `disconnect` from CCoopRules::Update or anything it draws (deletes the rules: heap corruption, test95). Since test97 also for the KB+M player's own pad (`PauseByPad`: BACK down in the last 0.5 s); settings per player in `PlayerN\pausemenu.cfg` (`KeepSettings`/`UpdateSettings`; log "Settings kept/applied"). Esc keeps the Flash menu; `SplitScreen::MenuCommand` refuses saves/mods/other servers there.
+  (rows: see test114). Never run `disconnect` from CCoopRules::Update or anything it draws (deletes the rules: heap corruption, test95). Since test97 also for the KB+M player's own pad (`PauseByPad`: BACK down in the last 0.5 s); settings per player in `PlayerN\pausemenu.cfg` (`KeepSettings`/`UpdateSettings`; log "Settings kept/applied"). Esc keeps the Flash menu; `SplitScreen::MenuCommand` refuses saves/mods/other servers there.
 - test94: 4P chain Recovery to "Campaign complete" passed with `split_test finish` (Harbor by hand). Harbor ending: helicopters down -> VTOLs land -> walk to Strickland (2405,3103,102) -> 46 s scene -> tank opens the gate if the tunnel is empty.
 - Exodus boarding: starts by walking into AB1_Meet_Keegan (3354.3,2804.8,258; enabled ~20 s after the opening) -> 3 waves -> "OBJECTIVE server id=Sphere.Objective_05 status=3" = LTV (3338.3,2826.0) unlocked. Killing all aliens with OnHit skips straight there in ~8 s. Barnes takes the wheel ~27 s later. All four must press X within 12 s of the first, else we seat them ("force seat"). Seat log lines before test97 can hide the unlock (shared 10 s limit).
 - test99: X beside a vehicle with teammates in it: client waits 0.4 s for the game's own boarding, then `kBoardVehicle` via SvUseEntity -> `BoardVehicle` (any free unlocked passenger seat, never the driver's). `BoardableVehicle` (client) also keeps the ENTER prompt up. Logs "VEHICLE use on foot ... offered= lookat=" (client), "VEHICLE board request ... seated=" (server). `CSplitMenu::HoldVehicle` stops the driver's vehicle while paused. Launcher `-TestRects '1=-200,0,960,540;2=...'`.

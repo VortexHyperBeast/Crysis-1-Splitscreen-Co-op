@@ -10,8 +10,9 @@ Needs: Crysis 1.2.1 64-bit (Steam/GOG/EA), DirectX 10, Windows 10/11.
 INSTALL
 1. Extract this zip into the Crysis folder (the folder that contains Bin64).
 2. Run PlaySplitScreen.cmd. The game starts in its main menu.
-3. Press F2 (or BACK + START on any pad) for the SPLITSCREEN CO-OP screen.
-   Every player presses A on their pad to join (X leaves). Pick the screen
+3. Click the big SPLITSCREEN CO-OP button on the right (or press F2, or
+   BACK + START on any pad). Every player presses START on their pad to join
+   (X leaves); the mouse can drag pads to other players. Pick the screen
    layout, who gets keyboard & mouse, chapter and difficulty, then START.
    The game reopens with one window per player.
    The first start downloads c1-launcher v8 by ccomrade from GitHub and
@@ -33,17 +34,29 @@ QUICK START WITHOUT THE MENU (add options after PlaySplitScreen.cmd)
 
 PLAYING WITH A PAD
   Tap BACK                   pause menu, only in your part of the screen:
-                             look speed, invert look, teammate tags, leave
-                             game. The others play on. Kept for each player.
+                             SPLITSCREEN CO-OP (who plays which view), look
+                             speed, invert look, teammate tags, leave game.
+                             The others play on. Kept for each player.
   Hold BACK                  map and objectives; votes to skip a cutscene
   X at a vehicle             get in. With teammates in it: any free seat
   X at a downed teammate     hold it to revive them
 Dead players come back after 15 seconds, or sooner with RT.
 
-LEAVING AND JOINING AGAIN
-A player can leave from the pause menu while the others play on. To come
-back, hold BACK + START on that pad for 2 seconds. A window that crashes
-comes back by itself after about 30 seconds.
+DROPPING IN AND OUT
+Press START on a controller nobody plays with, at any time in a running
+game: the next player joins and the screen rearranges (up to 4 players).
+PlayStation pads need a tool that makes them Xbox pads, such as Steam Input
+or DS4Windows; there START is OPTIONS.
+A player can leave from the pause menu while the others play on; START on
+that pad brings them back. If your controller dies, press START on another
+one to go on with it. A window that crashes comes back by itself after about
+30 seconds.
+
+CHANGING PADS WHILE PLAYING
+Pause menu > SPLITSCREEN CO-OP shows the monitor with everyone's view. Pick
+up a controller with A, move it to a view, drop it with A: it plays that view
+from now on, and the two players swap. With keyboard and mouse: Esc, then the
+SPLITSCREEN CO-OP button (or just F2), and drag.
 Players who come back keep the weapons they had. When the last player leaves
 the game, the main menu opens again.
 

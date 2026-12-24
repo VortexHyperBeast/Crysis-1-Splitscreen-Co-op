@@ -4334,7 +4334,14 @@ void CCoopRules::Equip(CActor* actor)
             if (it->second.name == actor->GetEntity()->GetName()) { left = it; named = true; }
             else if (!named) left = it;
         }
-        // The name may not have arrived yet; then only one missing player leaves no doubt.
+        // The name may not have arrived yet; then only one missing player leaves no doubt. A name that has
+        // arrived and is another one is a new player, who must not get what the missing one comes back for.
+        int own = 0, theirs = 0;
+        if (!named && gone && sscanf(actor->GetEntity()->GetName(), "Player%d", &own) == 1 && sscanf(left->second.name.c_str(), "Player%d", &theirs) == 1 && own != theirs)
+        {
+            CryLogAlways("[SplitScreen] join: channel=%d is %s, not %s who left", self, actor->GetEntity()->GetName(), left->second.name.c_str());
+            gone = 0;
+        }
         if (gone && (named || gone == 1))
         {
             m_savedPlayers[self] = left->second;
