@@ -63,9 +63,9 @@ As of test113 (2026-12-23). Tested by script on the ROG Ally with virtual pads, 
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## test129
+## test130
 Built, not tested in the game yet.
-- Cutscenes: the picture could jump between the full-screen scene and the split views twice a second. A player's window that had no scene itself (just joining, dead, or a scene that ends a moment earlier) kept putting itself on top. Now the windows agree: the scene covers the monitor when all players there have it, and nobody comes to the front before it is over. If one player really plays on, everyone keeps their own view.
+- Cutscenes: the picture could jump between the full-screen scene and the split views. The windows put themselves in order twice a second, each on its own. Now they agree: the scene covers the monitor when all players there have it, the other windows show nothing until it is over, and the order is left alone while it is right. If one player really plays on, everyone keeps their own view.
 - Larger text on the pads page, in the pause panel and in the boxes for a lost controller, being down and the respawn: it was tiny in a quarter of the screen. Text now always fits its box in tall narrow windows (two players side by side).
 - While you hold a pad, the pads page says what dropping it does ("PLAYER 4 GETS PAD 2, PLAYER 2 GETS PAD 4").
 - LEAVE GAME says so when nobody else is playing and the game would end.

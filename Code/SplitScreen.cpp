@@ -489,6 +489,37 @@ void UpdateSettings(float now)
     if (g_keepAt >= 0 && now >= g_keepAt) { g_keepAt = -1; SplitScreen::KeepSettings(); }
 }
 
+// Is a visible window above this one that lies over it? Our own order must not be set again and again without
+// need: every change makes Windows put the whole picture together anew.
+bool Overlapped()
+{
+    RECT own = {};
+    GetWindowRect(g_window, &own);
+    for (HWND above = GetWindow(g_window, GW_HWNDPREV); above; above = GetWindow(above, GW_HWNDPREV))
+    {
+        RECT rect = {}, both;
+        if (IsWindowVisible(above) && GetWindowRect(above, &rect) && IntersectRect(&both, &rect, &own)) return true;
+    }
+    return false;
+}
+
+bool IsBelow(HWND other)
+{
+    for (HWND above = GetWindow(g_window, GW_HWNDPREV); above; above = GetWindow(above, GW_HWNDPREV))
+        if (above == other) return true;
+    return false;
+}
+
+// Behind a scene a window shows nothing at all, so that it cannot shine through whatever happens to the order.
+void ShowNothing(bool nothing)
+{
+    static bool s_nothing = false;
+    if (nothing == s_nothing) return;
+    s_nothing = nothing;
+    // Windows owns the region from here on.
+    SetWindowRgn(g_window, nothing ? CreateRectRgn(0, 0, 0, 0) : nullptr, TRUE);
+}
+
 void ApplyWindow()
 {
     if (!g_hasRect || !g_window) return;
@@ -507,7 +538,7 @@ void ApplyWindow()
     // earlier or who is just joining: two windows that both want to be on top flicker.
     if (g_behind && !moved)
     {
-        SetWindowPos(g_window, g_behind, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        if (!IsBelow(g_behind)) SetWindowPos(g_window, g_behind, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
         return;
     }
     // Above the taskbar, like a fullscreen game.
@@ -516,7 +547,7 @@ void ApplyWindow()
     {
         // The taskbar is topmost too and comes back above us when another
         // window is activated; stay at the top of the topmost band.
-        SetWindowPos(g_window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        if (Overlapped()) SetWindowPos(g_window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
         return;
     }
     SetWindowLongPtr(g_window, GWL_STYLE, wanted);
@@ -634,6 +665,26 @@ void UpdateCover(float now)
         CryLogAlways("[SplitScreen] Scene %s the monitor", cover ? "covers" : "no longer covers");
     }
     if (changed || moved) ApplyWindow();
+    ShowNothing(g_behind != nullptr);
+    // Whatever lies over a scene goes to the log, with its place on the monitor.
+    static int s_logged = 0;
+    static HWND s_over = nullptr;
+    for (int i = 0; cover && !changed && i < 4 && s_logged < 40; ++i)
+    {
+        const LONG w = g_cinema.right - g_cinema.left, h = g_cinema.bottom - g_cinema.top;
+        const POINT at = {g_cinema.left + w * (i % 2 ? 3 : 1) / 4, g_cinema.top + h * (i / 2 ? 3 : 1) / 4};
+        HWND over = WindowFromPoint(at);
+        if (over == g_window) { if (i == 3) s_over = nullptr; continue; }
+        if (over == s_over) break;
+        s_over = over;
+        ++s_logged;
+        char name[128] = {};
+        RECT rect = {};
+        if (over) { GetClassNameA(over, name, sizeof(name)); GetWindowRect(over, &rect); }
+        CryLogAlways("[SplitScreen] Over the scene at %ld,%ld: %s player=%d rect=%ld,%ld,%ld,%ld", at.x, at.y, name,
+            int(reinterpret_cast<UINT_PTR>(GetPropA(over, kSceneProp)) >> 4), rect.left, rect.top, rect.right, rect.bottom);
+        break;
+    }
     static int s_waits = 0;
     const int waits = g_hasCinema && g_cinemaOn && !cover ? others.playing : 0;
     if (waits && waits != s_waits) CryLogAlways("[SplitScreen] Scene stays in this view: player %d is not in one", waits);
