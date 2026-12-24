@@ -41,7 +41,10 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## Next build
+## test116
+Built, not tested in the game yet. From the test115 round on the Ally: joining 1 to 4 players, also during a scene, a level change, while others are down and while one sits in a vehicle; leaving and returning with weapons; taking over a lost controller; moving controllers on the pads page with a pad; own pistol in hand after a team wipe.
+- Panels over the running game (pause menu, pads page, notices) are always whole. Before, a wall or the weapon close to the camera cut pieces out of them.
+- Pads page: with two players the hint now says "Y  SWITCH TO SIDE BY SIDE" (L on the keyboard).
 - Main menu: D-pad right (or the right arrow key) chooses the SPLITSCREEN CO-OP button, and A or Enter opens it. Before, the menu took the cursor straight back to SINGLE PLAYER.
 - Setup screen: START on a controller only joins and never starts the game. The button is now called START GAME and is pressed with A, Enter or the mouse.
 - Test helper: clicks and drags with the real mouse in the menus.

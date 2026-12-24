@@ -4226,6 +4226,7 @@ void CCoopRules::DrawFade(float frameTime)
         m_fade.active = false;
         return;
     }
+    gEnv->pRenderer->SetState(GS_BLSRC_SRCALPHA | GS_BLDST_ONEMINUSSRCALPHA | GS_NODEPTHTEST);
     gEnv->pRenderer->Draw2dImage(0, 0, 800, 600, 0, 0, 1, 1, 0, 0, color.r, color.g, color.b, color.a);
 }
 

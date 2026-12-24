@@ -658,6 +658,8 @@ void CSplitMenu::PlayerRect(int player, float& x, float& y, float& w, float& h) 
 
 void CSplitMenu::DrawRect(float x, float y, float w, float h, float r, float g, float b, float a) const
 {
+    // Without this the last state of the scene stays on, and walls or the weapon close to the camera cut pieces out.
+    gEnv->pRenderer->SetState(GS_BLSRC_SRCALPHA | GS_BLDST_ONEMINUSSRCALPHA | GS_NODEPTHTEST);
     gEnv->pRenderer->Draw2dImage(x, y, w, h, 0, 0, 0, 0, 0, 0, r, g, b, a);
 }
 
@@ -1352,7 +1354,7 @@ void CSplitMenu::FillTeamView()
     m_view.keyboard = team.keyboard;
     m_view.self = SplitScreen::Player();
     m_view.connected = team.connected;
-    m_view.layout = m_view.Count() == 2 && team.layout != 2 ? (team.layout == 1 ? "TOP / BOTTOM      " : "SIDE BY SIDE      ") : nullptr;
+    m_view.layout = m_view.Count() == 2 && team.layout != 2 ? (team.layout == 1 ? "SWITCH TO TOP / BOTTOM      " : "SWITCH TO SIDE BY SIDE      ") : nullptr;
     m_view.message = Now() < m_teamTextUntil ? m_teamText.c_str() : nullptr;
     m_view.problem = m_teamProblem;
     m_view.time = Now();
