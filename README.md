@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Play the whole Crysis (2007) campaign together on one PC.</b><br>
-  2–4 players · one monitor or several · Xbox pads (+ optional keyboard & mouse)
+  2–4 players · one screen · Xbox pads (+ optional keyboard & mouse)
 </p>
 
 <p align="center">
@@ -47,8 +47,7 @@
   Each player presses A to join, and you pick the layout, keyboard & mouse,
   chapter, difficulty and subtitles on one screen. It remembers the chapter
   your team reached, so you can continue from there.
-- **Split-screen layouts**: top/bottom, side by side, 3-way, quarters, or one
-  player per monitor.
+- **Split-screen layouts**: top/bottom, side by side, 3-way, or quarters.
 - **One pad per player**: each player's view only listens to their own pad,
   with rumble on the right pad. One player can also use keyboard and mouse.
 - **Your saves are safe**: every player gets their own profile; your
@@ -87,7 +86,6 @@ example `PlaySplitScreen.cmd -Players 3 -Chapter Relic`:
 | `-Players 2`–`4` | Number of players (default 2) |
 | `-Layout Horizontal` | Top/bottom (default) |
 | `-Layout Vertical` | Side by side |
-| `-Layout Monitors` | One player per monitor |
 | `-Chapter 1`–`11` or a name | Contact, Recovery, Relic, Assault, Onslaught, Awakening, Core, Paradise, Exodus, Ascension, Reckoning |
 | `-Difficulty 1`–`4` | Easy, Normal, Hard, Delta (default 2) |
 | `-KeyboardPlayer 0`–`4` | Who also gets keyboard and mouse (default 1, 0 = nobody) |
