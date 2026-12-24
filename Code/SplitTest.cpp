@@ -1187,6 +1187,13 @@ void Command(IConsoleCmdArgs* args)
         Rules()->SendFlowEvent(CCoopRules::eFlow_TestSubtitle, "", stricmp(arg(2), "on") ? "off" : "on");
         CryLogAlways("[SplitTest] subtitle %s: see the players' logs", arg(2));
     }
+    else if (!stricmp(verb, "swap") && atoi(arg(2)) > 0 && atoi(arg(3)) > 0)
+    {
+        string pair;
+        pair.Format("%d %d", atoi(arg(2)), atoi(arg(3)));
+        Rules()->SendFlowEvent(CCoopRules::eFlow_TestSwap, pair);
+        CryLogAlways("[SplitTest] swap %s: see Launcher.log", pair.c_str());
+    }
     else if (!stricmp(verb, "keys"))
     {
         Rules()->SendFlowEvent(CCoopRules::eFlow_TestKeys, "");

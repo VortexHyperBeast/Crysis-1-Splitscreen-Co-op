@@ -123,6 +123,61 @@ bool CCoopPlayer::NetSerialize(TSerialize ser, EEntityAspects aspect, uint8 prof
     return true;
 }
 
+// Items the server gave a player here while an old one of the same kind was still in the inventory.
+namespace
+{
+struct NotTakenItem { EntityId actor, item; float age; };
+std::vector<NotTakenItem> g_notTaken;
+}
+namespace CoopItems
+{
+void NotTaken(EntityId actor, EntityId item)
+{
+    for (const NotTakenItem& known : g_notTaken) if (known.actor == actor && known.item == item) return;
+    g_notTaken.push_back({ actor, item, 0 });
+}
+}
+
+void CCoopPlayer::UpdateNotTaken(IInventory& inventory, float frameTime)
+{
+    for (size_t i = 0; i < g_notTaken.size(); )
+    {
+        NotTakenItem& wanted = g_notTaken[i];
+        IItem* item = nullptr;
+        if (wanted.actor == GetEntityId())
+        {
+            wanted.age += frameTime;
+            item = GetItem(wanted.item);
+            // Gone, taken by now, or somebody else's: nothing to do.
+            const bool over = !item || static_cast<CItem*>(item)->GetOwnerId() != GetEntityId() || inventory.FindItem(wanted.item) >= 0 || wanted.age > 10.0f;
+            const EntityId same = over ? 0 : inventory.GetItemByClass(item->GetEntity()->GetClass());
+            if (over || !same || !gEnv->pEntitySystem->GetEntity(same))
+            {
+                if (!over)
+                {
+                    if (same) inventory.RemoveItem(same);
+                    inventory.AddItem(wanted.item);
+                    CryLogAlways("[SplitScreen] items: %s takes %s after all, %.2f s after it came", GetEntity()->GetName(), item->GetEntity()->GetClass()->GetName(), wanted.age);
+                }
+                g_notTaken.erase(g_notTaken.begin() + i);
+                continue;
+            }
+        }
+        // Left over from a player or a level that is gone.
+        else if (!gEnv->pEntitySystem->GetEntity(wanted.actor)) { g_notTaken.erase(g_notTaken.begin() + i); continue; }
+        ++i;
+    }
+}
+
+// Something into empty hands: a gun, else whatever there is, bare fists at the least.
+void CCoopPlayer::TakeAnyItem()
+{
+    if (!GetCurrentItem()) SelectNextItem(1, false, "primary");
+    if (!GetCurrentItem()) SelectNextItem(1, false, nullptr);
+    if (!GetCurrentItem())
+        if (CItem* fists = GetItemByClass(CItem::sFistsClass)) SelectItem(fists->GetEntityId(), false);
+}
+
 void CCoopPlayer::ApplyNetItem()
 {
     IInventory* inventory = GetInventory();
@@ -189,11 +244,7 @@ void CCoopPlayer::UpdateLostItem(IInventory& inventory, bool canSelect, float fr
     m_lostItemAge += frameTime;
     // The same kind of weapon first; its replacement can arrive a moment later.
     if (const EntityId same = m_handsClass ? inventory.GetItemByClass(m_handsClass) : 0) SelectItem(same, false);
-    if (!GetCurrentItem() && m_lostItemAge > 1.0f)
-    {
-        SelectNextItem(1, false, "primary");
-        if (!GetCurrentItem()) SelectNextItem(1, false, nullptr);
-    }
+    if (m_lostItemAge > 1.0f) TakeAnyItem();
     if (GetCurrentItem() || m_lostItemAge > 5.0f)
     {
         CryLogAlways("[SplitScreen] item in the hands was removed: took %s after %.2f s",
@@ -209,6 +260,7 @@ void CCoopPlayer::UpdateItemSync(float frameTime)
     IInventory* inventory = GetInventory();
     if (!inventory)
         return;
+    if (!gEnv->bServer) UpdateNotTaken(*inventory, frameTime);
     const bool seated = VehicleWeaponSeat(*this);
     if (seated) HolsterVehicleItems(*this, *inventory, m_vehicleItem);
     else
@@ -263,8 +315,7 @@ void CCoopPlayer::UpdateItemSync(float frameTime)
                 IItem* away = GetHolsteredItem();
                 const bool holstered = away != nullptr;
                 if (away) HolsterItem(false);
-                if (!inventory->GetCurrentItem()) SelectNextItem(1, false, "primary");
-                if (!inventory->GetCurrentItem()) SelectNextItem(1, false, nullptr);
+                TakeAnyItem();
                 CryLogAlways("[SplitScreen] empty hands after spawn: took %s (put away before: %d)", GetCurrentItem() ? GetCurrentItem()->GetEntity()->GetClass()->GetName() : "nothing", holstered ? 1 : 0);
             }
         }

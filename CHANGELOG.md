@@ -41,8 +41,14 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## test122
+Built, not tested in the game yet.
+- Somebody who returned to Reckoning after the item swap stood there with nothing in hand, not even fists. The game drops a new item while the old one of its kind is still there, and the old one went a moment later. Such items are now taken after all; this also covers what the others see in a teammate's hands.
+- Both safety checks for empty hands fall back to bare fists.
+- Test helper: `split_test swap 2 3`.
+
 ## test121
-Built, not tested in the game yet. Found by reading the code for two things in the same moment; the launcher part was run through with stand-in windows.
+Passed on the Ally: a new player joining after the item swap, subtitles and the pause menu, the end of the campaign with START on two controllers, Ascension for 7 minutes with 4 players. Found by reading the code for two things in the same moment; the launcher part was run through with stand-in windows.
 - Two players who swap controllers at the same moment no longer undo each other's change: the later one is refused and their page shows how things are now.
 - The controller of a player who is just joining can't be given away on the Splitscreen page.
 - START to skip the credits no longer opens a new window after the campaign has ended.

@@ -25,6 +25,8 @@ class CCoopRules;
 //                                        the input it was given (throttle, steer, brake) and what its physics use (pedal, handbrake, awake)
 //   split_test flat <player>             the same on flat open ground: the nearest empty car is put there and the player into its driver seat
 //   split_test input <entity> <node> <port>  activates one input port of a node; Reckoning's item swap: input FG_StartStuff 595 Trigger
+//   split_test swap <n> <n>              these two players' windows ask for the same swap of their pads in the same moment; Launcher.log then
+//                                        shows one "moved the pads" and one "request refused (the pads had just changed)"
 //   split_test subtitle on|off           every window shows a test subtitle until it is switched off
 //   split_test front <player> <teammate> [degrees]  both on flat open ground, the teammate 6 m in front of the player and in view,
 //                                        [degrees] to the right of the middle (28 = beside the pause menu's panel)

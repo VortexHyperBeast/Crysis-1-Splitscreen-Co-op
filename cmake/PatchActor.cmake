@@ -29,11 +29,27 @@ if(found LESS 0)
     message(FATAL_ERROR "The pinned Actor inventory clear patch no longer matches its source.")
 endif()
 string(REPLACE "${coop_actor_old}" "${coop_actor_new}" coop_actor_source "${coop_actor_source}")
+# A unique item (fists, hands, cloak) that comes while the old one of its kind is still here is not taken into
+# the inventory. When the server has replaced it, the old one goes a moment later and the player has none.
+set(coop_actor_old [=[		pItem->PickUp(GetEntityId(), params.sound, params.select);
+
+		const char *displayName=pItem->GetDisplayName();]=])
+set(coop_actor_new [=[		pItem->PickUp(GetEntityId(), params.sound, params.select);
+		if (!gEnv->bServer && GetInventory() && GetInventory()->FindItem(params.itemId) < 0)
+			CoopItems::NotTaken(GetEntityId(), params.itemId);
+
+		const char *displayName=pItem->GetDisplayName();]=])
+string(FIND "${coop_actor_source}" "${coop_actor_old}" found)
+if(found LESS 0)
+    message(FATAL_ERROR "The pinned Actor pick-up patch no longer matches its source.")
+endif()
+string(REPLACE "${coop_actor_old}" "${coop_actor_new}" coop_actor_source "${coop_actor_source}")
 # The campaign has no "you died"/"you killed" battle log lines.
 set(coop_actor_old [=[#include "StdAfx.h"]=])
 set(coop_actor_new [=[#include "StdAfx.h"
 #include "CoopCombat.h"
-#include "CoopSleep.h"]=])
+#include "CoopSleep.h"
+namespace CoopItems { void NotTaken(EntityId actor, EntityId item); }]=])
 string(REPLACE "${coop_actor_old}" "${coop_actor_new}" coop_actor_source "${coop_actor_source}")
 set(coop_actor_old [=[	if (IsClient())
 	{

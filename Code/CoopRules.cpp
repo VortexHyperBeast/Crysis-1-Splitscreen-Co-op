@@ -2411,6 +2411,19 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         SplitTest::Keys();
         return true;
     }
+    else if (params.kind == eFlow_TestSwap)
+    {
+        // Both players' windows ask for the same swap in the same moment, as if each had dropped a pad.
+        int a = 0, b = 0;
+        const SplitScreen::Team& team = SplitScreen::CurrentTeam();
+        if (sscanf(params.text.c_str(), "%d %d", &a, &b) != 2 || a < 1 || a > 4 || b < 1 || b > 4) return true;
+        if (!team.seq || (SplitScreen::Player() != a && SplitScreen::Player() != b)) return true;
+        int pads[4];
+        for (int p = 0; p < 4; ++p) pads[p] = team.players[p].in ? team.players[p].pad : -1;
+        std::swap(pads[a - 1], pads[b - 1]);
+        CryLogAlways("[SplitTest] SWAP asked=%d", SplitScreen::RequestPads(pads) ? 1 : 0);
+        return true;
+    }
     else if (params.kind == eFlow_TestSubtitle)
     {
         const bool show = params.arg == "on";
