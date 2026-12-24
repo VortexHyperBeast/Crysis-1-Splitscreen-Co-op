@@ -151,12 +151,23 @@ void CCoopPlayer::UpdateNotTaken(IInventory& inventory, float frameTime)
             // Gone, taken by now, or somebody else's: nothing to do.
             const bool over = !item || static_cast<CItem*>(item)->GetOwnerId() != GetEntityId() || inventory.FindItem(wanted.item) >= 0 || wanted.age > 10.0f;
             const EntityId same = over ? 0 : inventory.GetItemByClass(item->GetEntity()->GetClass());
-            if (over || !same || !gEnv->pEntitySystem->GetEntity(same))
+            // An item the server refused is removed there and goes here at once. One that is still here after
+            // this time is the one the server counts, and the old one is a leftover.
+            const bool leftover = !over && wanted.age > 2.5f;
+            if (over || !same || leftover || !gEnv->pEntitySystem->GetEntity(same))
             {
                 if (!over)
                 {
+                    const bool held = same && inventory.GetCurrentItem() == same;
+                    if (held)
+                        if (CItem* old = GetItem(same)) old->Select(false);
                     if (same) inventory.RemoveItem(same);
                     inventory.AddItem(wanted.item);
+                    if (held)
+                    {
+                        inventory.SetCurrentItem(0);
+                        SelectItem(wanted.item, false);
+                    }
                     CryLogAlways("[SplitScreen] items: %s takes %s after all, %.2f s after it came", GetEntity()->GetName(), item->GetEntity()->GetClass()->GetName(), wanted.age);
                 }
                 g_notTaken.erase(g_notTaken.begin() + i);
@@ -279,6 +290,34 @@ void CCoopPlayer::UpdateBareHands(IInventory& inventory, float frameTime)
     m_bareLogged = hands == "nothing";
 }
 
+// The server's side of the same: the window says it holds something, and here the hands stay empty, because the
+// item is not in this inventory. Take what is, and tell the window; it must not go on shooting with a leftover.
+void CCoopPlayer::UpdateServerHands(IInventory& inventory, float frameTime)
+{
+    if (GetCurrentItem() || !m_netItem || !IsPlayer() || GetHealth() <= 0 || GetSpectatorMode() || GetLinkedVehicle() || CCoopRevive::Downed(GetEntityId()))
+    {
+        m_serverBareAge = 0;
+        if (GetCurrentItem()) m_serverBareTries = 0;
+        return;
+    }
+    m_serverBareAge += frameTime;
+    if (m_serverBareAge < 4.0f || m_serverBareTries >= 5) return;
+    m_serverBareAge = 0;
+    ++m_serverBareTries;
+    if (inventory.GetCurrentItem()) inventory.SetCurrentItem(0);
+    const bool owned = inventory.FindItem(m_netItem) >= 0;
+    if (owned) SelectItem(m_netItem, false);
+    else if (inventory.GetCount() > 0)
+    {
+        TakeAnyItem();
+        if (CItem* item = static_cast<CItem*>(GetCurrentItem()))
+            GetGameObject()->InvokeRMI(CActor::ClSelectItemByName(), CActor::SelectItemParams(item->GetEntity()->GetClass()->GetName()), eRMI_ToRemoteClients);
+    }
+    else GetGameObject()->InvokeRMI(CActor::ClClearInventory(), CActor::NoParams(), eRMI_ToAllClients | eRMI_NoLocalCalls);
+    CryLogAlways("[SplitScreen] server hands: channel=%u held an item %s here, took %s of %d items", GetChannelId(), owned ? "not selected" : "not owned",
+        GetCurrentItem() ? GetCurrentItem()->GetEntity()->GetClass()->GetName() : "nothing", inventory.GetCount());
+}
+
 void CCoopPlayer::UpdateItemSync(float frameTime)
 {
     if (!gEnv->bMultiplayer)
@@ -354,6 +393,7 @@ void CCoopPlayer::UpdateItemSync(float frameTime)
         }
         return;
     }
+    if (gEnv->bServer && SplitScreen::AutoStartPlayers() > 0) UpdateServerHands(*inventory, frameTime);
     if (!m_netItemPending)
         return;
     m_netItemAge += frameTime;

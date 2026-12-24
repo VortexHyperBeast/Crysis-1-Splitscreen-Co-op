@@ -58,6 +58,9 @@ private:
     void UpdateBareHands(IInventory& inventory, float frameTime);
     float m_bareAge = 0;
     bool m_bareLogged = false;
+    void UpdateServerHands(IInventory& inventory, float frameTime);
+    float m_serverBareAge = 0;
+    int m_serverBareTries = 0;
     IEntityClass* m_handsClass = nullptr;   // the last thing really in the hands
     float m_lostItemAge = 0;                // above 0: it was removed from under the player
     float m_sceneFxTimer = 0;

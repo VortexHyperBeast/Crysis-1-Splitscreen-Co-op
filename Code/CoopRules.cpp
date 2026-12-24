@@ -4534,7 +4534,16 @@ void CCoopRules::DisarmTeam()
     {
         CActor* actor = GetActorByChannelId(channel);
         if (!actor || !actor->GetInventory()) continue;
-        actor->GetInventory()->Destroy();
+        // As a respawn does (CGameRules::RevivePlayer): the windows forget the items too. Destroy alone left the
+        // fists, hands and binoculars in every window's inventory, and those handed out later were refused there.
+        IInventory* inventory = actor->GetInventory();
+        std::vector<EntityId> taken;
+        for (int i = 0; i < inventory->GetCount(); ++i) taken.push_back(inventory->GetItem(i));
+        actor->GetGameObject()->InvokeRMI(CActor::ClClearInventory(), CActor::NoParams(), eRMI_ToAllClients | eRMI_NoLocalCalls);
+        inventory->Destroy();
+        inventory->Clear();
+        for (EntityId id : taken)
+            if (gEnv->pEntitySystem->GetEntity(id)) gEnv->pEntitySystem->RemoveEntity(id);
         m_savedPlayers[channel] = SaveInventory(actor);
     }
     CryLogAlways("[CrysisCoop] COOP team disarmed players=%u", unsigned(m_savedPlayers.size()));

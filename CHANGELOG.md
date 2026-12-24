@@ -41,8 +41,13 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## test123
+## test124
 Built, not tested in the game yet.
+- Awakening after the capture, the rest of the fix: the server took the team's items, but every window kept its old fists, hands and binoculars and refused the new ones, so window and server disagreed about what a player holds. The windows now forget them at the same moment.
+- Two safety nets for empty hands at any time: a window swaps a leftover item for the server's new one after 2.5 s, and the server takes up an item itself when a player says they hold something it doesn't know.
+
+## test123
+Tested on the Ally: no crash, but after the capture only Player 1 had fists on the server too.
 - Awakening after the capture: the whole team stood there with nothing in hand. The level takes all weapons while the scene has them put away and then hands out fists, which nothing selected. Now they are taken a second after the scene. This covers any place where a level swaps items during a scene.
 
 ## test122
