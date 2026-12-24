@@ -38,6 +38,8 @@ class CCoopRules;
 //                                        facing it. Harbor: ladder 1 1 2274 2819, Awakening: ladder 1 1 2628 2206. X = grab it,
 //                                        left stick forward = climb. WATCH shows ladder=1, then the weapon that comes back
 //                                        Barrels, crates and soldiers can't be picked up or thrown in multiplayer, so there is no test for it
+//   split_test goto <player> <x> <y> <z> [yaw]  moves a player on foot, on the floor below that point (up to 5 m), with the view turned;
+//                                        yaw in degrees: 0 = +y, 90 = -x, 180 = -y, 270 = +x. Starts WATCH and LOOK
 //   split_test gun <player>              for a player in a vehicle, 10 s, in the server log and the player's own ("[SplitTest] GUN"): the seat's
 //                                        weapons with their aim angles, shots and ammo. Presses by itself: 1-4 s right stick + RT on the pad,
 //                                        5-8 s the same given straight to the vehicle. Only the second moves the gun = the pad bindings are at fault

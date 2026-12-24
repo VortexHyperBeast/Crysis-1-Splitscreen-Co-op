@@ -1254,6 +1254,26 @@ bool FindLadder(const Vec3& from, int wanted, Vec3& stand, Vec3& look, string& f
     return good;
 }
 
+// The server moves a player for their own window too, unlike SetWorldPos in Lua. yaw: 0 = +y, 90 = -x, 180 = -y, 270 = +x.
+void GoTo(CActor* player, Vec3 to, float yaw)
+{
+    if (player->GetLinkedVehicle()) { CryLogAlways("[SplitTest] goto: %s must be on foot", player->GetEntity()->GetName()); return; }
+    ray_hit hit;
+    const bool floor = Solid(to + Vec3(0, 0, 1), Vec3(0, 0, -6), hit);
+    if (floor) to.z = hit.pt.z + 0.05f;
+    const float turn = DEG2RAD(yaw);
+    const Vec3 ahead(-sinf(turn), cosf(turn), 0), eye = to + Vec3(0, 0, 1.6f);
+    Rules()->MovePlayer(player, to, Ang3(0, 0, turn));
+    LookLater(player, eye + ahead * 5, 0);
+    Watch(player);
+    string front = "nothing within 3 m";
+    if (gEnv->pPhysicalWorld->RayWorldIntersection(eye, ahead * 3, ent_static, (geom_colltype_ray << rwi_colltype_bit) | rwi_colltype_any | 10, &hit, 1))
+        front.Format("something at %.2f m, surface=%d", hit.dist, hit.surface_idx);
+    ISurfaceType* ladder = gEnv->p3DEngine->GetMaterialManager()->GetSurfaceTypeManager()->GetSurfaceTypeByName("mat_ladder");
+    CryLogAlways("[SplitTest] goto: %s stands at %.1f,%.1f,%.1f %s; in front: %s (a ladder is %d)", player->GetEntity()->GetName(), to.x, to.y, to.z,
+        floor ? "on a floor" : "with NO floor below", front.c_str(), ladder ? int(ladder->GetId()) : -1);
+}
+
 void ToLadder(CActor* player, int wanted, const char* x, const char* y)
 {
     if (player->GetLinkedVehicle()) { CryLogAlways("[SplitTest] ladder: %s must be on foot", player->GetEntity()->GetName()); return; }
@@ -1305,8 +1325,10 @@ void UpdateWatch(float now)
     IInventory* inventory = player->GetInventory();
     IEntityClass* grenade = gEnv->pEntitySystem->GetClassRegistry()->FindClass("explosivegrenade");
     string line;
-    line.Format("hands=%s ladder=%d items=%d grenades=%d", item ? item->GetEntity()->GetClass()->GetName() : "nothing",
-        static_cast<SPlayerStats*>(player->GetActorStats())->isOnLadder ? 1 : 0, inventory ? inventory->GetCount() : 0,
+    // Whether the server would let them grab a ladder here. It asks this again when their window sends the X.
+    const bool on = static_cast<SPlayerStats*>(player->GetActorStats())->isOnLadder;
+    line.Format("hands=%s ladder=%d usable=%d items=%d grenades=%d", item ? item->GetEntity()->GetClass()->GetName() : "nothing",
+        on ? 1 : 0, !on && player->IsLadderUsable() ? 1 : 0, inventory ? inventory->GetCount() : 0,
         inventory && grenade ? inventory->GetAmmoCount(grenade) : 0);
     if (line == g_watched) return;
     g_watched = line;
@@ -1413,6 +1435,10 @@ void Command(IConsoleCmdArgs* args)
     else if (!stricmp(verb, "weapon") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) PlaceWeapon(actor, *arg(3) ? arg(3) : "FY71"); }
     else if (!stricmp(verb, "grenade") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) GiveGrenades(actor); }
     else if (!stricmp(verb, "ladder") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) ToLadder(actor, max(1, atoi(arg(3))), arg(4), arg(5)); }
+    else if (!stricmp(verb, "goto") && args->GetArgCount() > 5)
+    {
+        if (CActor* actor = PlayerArg(arg(2))) GoTo(actor, Vec3(float(atof(arg(3))), float(atof(arg(4))), float(atof(arg(5)))), float(atof(arg(6))));
+    }
     else if (!stricmp(verb, "flat") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) Flat(actor); }
     else if (!stricmp(verb, "speed") && *arg(2))
     {

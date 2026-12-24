@@ -64,8 +64,12 @@ As of test113 (2026-12-23). Tested by script on the ROG Ally with virtual pads, 
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## test127
+## test128
 Built, not tested in the game yet. No change to the game itself.
+- Test helper: `split_test goto` moves a player to a place, with their view.
+
+## test127
+The ladder test command still finds no ladder to stand at. No change to the game itself.
 - Test helper: `split_test ladder` looks for ladders the way the game does.
 
 ## test126
