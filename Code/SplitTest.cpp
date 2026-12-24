@@ -1174,14 +1174,19 @@ bool LadderFoot(const SLadder& ladder, int surface, Vec3& stand, Vec3& look)
     return false;
 }
 
-void ToLadder(CActor* player, int wanted)
+void ToLadder(CActor* player, int wanted, const char* x, const char* y)
 {
     if (player->GetLinkedVehicle()) { CryLogAlways("[SplitTest] ladder: %s must be on foot", player->GetEntity()->GetName()); return; }
     ISurfaceType* surface = gEnv->p3DEngine->GetMaterialManager()->GetSurfaceTypeManager()->GetSurfaceTypeByName("mat_ladder");
-    const Vec3 from = player->GetEntity()->GetWorldPos();
+    Vec3 from = player->GetEntity()->GetWorldPos();
+    if (*x && *y) from = Vec3(float(atof(x)), float(atof(y)), from.z);
     std::vector<SLadder> ladders;
-    std::vector<IRenderNode*> brushes(gEnv->p3DEngine->GetObjectsByType(eERType_Brush), nullptr);
-    if (!brushes.empty()) gEnv->p3DEngine->GetObjectsByType(eERType_Brush, &brushes[0]);
+    // A headless server has no list of brushes (GetObjectsByType gives 0), but it has their physics.
+    std::set<IRenderNode*> brushes;
+    IPhysicalEntity** solids = nullptr;
+    const int count = gEnv->pPhysicalWorld->GetEntitiesInBox(Vec3(from.x - 600, from.y - 600, 0), Vec3(from.x + 600, from.y + 600, 4096), solids, ent_static);
+    for (int i = 0; i < count; ++i)
+        if (IRenderNode* node = static_cast<IRenderNode*>(solids[i]->GetForeignData(PHYS_FOREIGN_ID_STATIC))) brushes.insert(node);
     for (IRenderNode* brush : brushes)
     {
         Matrix34 tm;
@@ -1214,7 +1219,7 @@ void ToLadder(CActor* player, int wanted)
         Rules()->MovePlayer(player, stand, Ang3(Quat::CreateRotationVDir(along.GetNormalizedSafe())));
         LookLater(player, look, 0);
         Watch(player);
-        CryLogAlways("[SplitTest] ladder: %s stands at %.1f,%.1f,%.1f, %.0f m from before, %u ladders in the level; press X in 3 s, then stick forward",
+        CryLogAlways("[SplitTest] ladder: %s stands at %.1f,%.1f,%.1f, %.0f m from the start of the search, %u ladders within 600 m; press X in 3 s, then stick forward",
             player->GetEntity()->GetName(), stand.x, stand.y, stand.z, ladder.distance, unsigned(ladders.size()));
         return;
     }
@@ -1354,7 +1359,7 @@ void Command(IConsoleCmdArgs* args)
     }
     else if (!stricmp(verb, "weapon") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) PlaceWeapon(actor, *arg(3) ? arg(3) : "FY71"); }
     else if (!stricmp(verb, "grenade") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) GiveGrenades(actor); }
-    else if (!stricmp(verb, "ladder") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) ToLadder(actor, max(1, atoi(arg(3)))); }
+    else if (!stricmp(verb, "ladder") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) ToLadder(actor, max(1, atoi(arg(3))), arg(4), arg(5)); }
     else if (!stricmp(verb, "flat") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) Flat(actor); }
     else if (!stricmp(verb, "speed") && *arg(2))
     {

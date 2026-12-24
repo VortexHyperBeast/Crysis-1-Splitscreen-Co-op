@@ -33,8 +33,9 @@ class CCoopRules;
 //   split_test weapon <player> [class]   a gun (FY71 without a class) on the floor 1.2 m in front of the player where they stand, and the view
 //                                        turned to it after 1.5 s. Then press X. "[SplitTest] LOOK" in the player's log says whether the window
 //                                        can pick it up from there, "[SplitTest] WATCH" in the server's what the server puts into the hands
-//   split_test grenade <player>          three frag grenades, and WATCH
-//   split_test ladder <player> [n]       puts the player at the foot of the nearest ladder (n = the n-th nearest), facing it. X = grab it,
+//   split_test grenade <player>          three frag grenades, and WATCH. A tap of Y (shorter than 0.5 s) throws one when it is let go
+//   split_test ladder <player> [n] [x y] puts the player at the foot of the nearest ladder within 600 m of them (or of x y; n = the n-th nearest),
+//                                        facing it. Harbor: ladder 1 1 2274 2819, Awakening: ladder 1 1 2628 2206. X = grab it,
 //                                        left stick forward = climb. WATCH shows ladder=1, then the weapon that comes back
 //                                        Barrels, crates and soldiers can't be picked up or thrown in multiplayer, so there is no test for it
 //   split_test gun <player>              for a player in a vehicle, 10 s, in the server log and the player's own ("[SplitTest] GUN"): the seat's
