@@ -64,12 +64,12 @@ As of test113 (2026-12-23). Tested by script on the ROG Ally with virtual pads, 
 - Civilian cars like the one in Harbor have only 2 seats.
 
 ## test131
-On the Ally with four players: all views came back normally after a scene and after a skipped one. The box for a lost controller appears after the scene and fits (two players stacked). Not confirmed yet: a scene cut off by a level change, the setup screen, the pads page and LEAVE GAME with one player left.
+On the Ally with four players: all views came back normally after a scene and after a skipped one. The box for a lost controller appears after the scene and fits (two players stacked). Also passed with two players: a scene cut off by a level change, the setup screen with its help line, the pads page side by side, and LEAVE GAME with one player left.
 - Cutscenes run smoother with several players: the windows behind the scene draw the world only about four times a second. Reckoning's opening, four players: 28 to 30 fps, before 20 to 24.
 - Menus: larger text once more, and more room between the title and the monitor on the pads page.
 
 ## test130
-On the Ally with four players: no cutscene flicker in normal play and in Reckoning's opening, also with a join and a pad swap during it (sampled every 40 ms). The flicker was not seen on test130, but it could not be reproduced on test128 either, so its original cause is not proven. The menu changes below are not checked in the game yet.
+On the Ally with four players: no cutscene flicker in normal play and in Reckoning's opening, also with a join and a pad swap during it (sampled every 40 ms). The flicker was not seen on test130, but it could not be reproduced on test128 either, so its original cause is not proven. The menu changes below were checked with test131.
 - Cutscenes: the picture could jump between the full-screen scene and the split views. The windows put themselves in order twice a second, each on its own. Now they agree: the scene covers the monitor when all players there have it, the other windows show nothing until it is over, and the order is left alone while it is right. If one player really plays on, everyone keeps their own view.
 - Larger text on the pads page, in the pause panel and in the boxes for a lost controller, being down and the respawn: it was tiny in a quarter of the screen. Text now always fits its box in tall narrow windows (two players side by side).
 - While you hold a pad, the pads page says what dropping it does ("PLAYER 4 GETS PAD 2, PLAYER 2 GETS PAD 4").
