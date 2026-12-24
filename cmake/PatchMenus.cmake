@@ -136,6 +136,11 @@ coop_replace_menu_fragment(coop_flash_menu_source
 coop_replace_menu_fragment(coop_flash_menu_source
     "#include \"CoopMenu.h\"\n"
     "#include \"CoopMenu.h\"\n#include \"CoopGame.h\"\n#include \"SplitScreen.h\"\n#include \"SplitTest.h\"\n")
+# The D-pad and the arrow keys reach our button too: it is no button the Flash menu knows, so its own
+# search for the next one must not move the cursor away again.
+coop_replace_menu_fragment(coop_flash_menu_source
+    "\tif(IsActive())\n\t{\n\t\t//handling skip and back stuff\n"
+    "\tif(!SplitScreen::PadPlayer() && static_cast<CCoopGame*>(g_pGame)->SplitMenu().ButtonKey(rInputEvent)) return true;\n\n\tif(IsActive())\n\t{\n\t\t//handling skip and back stuff\n")
 # The pause menu in a running split-screen game. The original needs the Windows cursor, which a pad
 # player's window doesn't have, and lists buttons of hidden pages: pad players get CSplitMenu's.
 # The keyboard player gets that one with their pad's BACK; Esc keeps the original (or closes ours), with only the commands that are safe for the team.

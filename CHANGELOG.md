@@ -42,6 +42,9 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - Civilian cars like the one in Harbor have only 2 seats.
 
 ## Next build
+- Main menu: D-pad right (or the right arrow key) chooses the SPLITSCREEN CO-OP button, and A or Enter opens it. Before, the menu took the cursor straight back to SINGLE PLAYER.
+- Setup screen: START on a controller only joins and never starts the game. The button is now called START GAME and is pressed with A, Enter or the mouse.
+- Test helper: clicks and drags with the real mouse in the menus.
 - The pads page in the pause menu sits a little lower, clear of the top edge of the view.
 - Test log: every window writes its drawing size again whenever it changes ("SETTINGS ... drawn=").
 

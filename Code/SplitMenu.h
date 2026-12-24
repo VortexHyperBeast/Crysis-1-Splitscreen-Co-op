@@ -26,6 +26,8 @@ public:
     bool IsPaused() const { return m_paused; }
     // The SPLITSCREEN CO-OP button drawn over the game's own menus: true = the mouse is on it, not for them.
     bool ButtonMouse(int x, int y, EHARDWAREMOUSEEVENT event);
+    // D-pad, arrow keys and A for the same button: true = used up, the menu does nothing with it.
+    bool ButtonKey(const SInputEvent& event);
     // The end credits, full screen. Returns true once they have rolled through.
     bool DrawCredits(float since) const;
     bool IsOpen() const { return m_open; }
@@ -115,6 +117,8 @@ private:
     SplitArt::TeamView m_view;
     bool m_buttonShown = false;
     bool m_buttonPressed = false;
+    bool m_buttonFocused = false;   // chosen with the D-pad or the arrow keys
+    float m_buttonFocusedAt = 0;
     int m_buttonPad = -1;        // the pad that pressed it
     float m_buttonHover = 0;
     int m_dragPad = -1;          // setup screen: the pad the mouse is moving
@@ -144,6 +148,10 @@ private:
     int m_padOf[MaxPlayers] = {-1, -1, -1, -1};
     int m_keyboardPlayer = 1;   // 0 = nobody
     int m_chapter = 0;
+    // -split_test: clicks and drags with the real mouse, read from a file ("click button", "drag pad2 player1").
+    void UpdateTestMouse();
+    bool TestPoint(const char* name, float& x, float& y) const;
+    struct STestMouse { bool drag = false; int step = -1; float x = 0, y = 0, toX = 0, toY = 0, next = 0; string text; } m_testMouse;
     void LogState(bool mainMenu);   // -split_test: the screen in words, for test scripts
     string m_loggedState;
     float m_padWarnUntil = -1;   // START was pressed with a player's pad off

@@ -68,8 +68,8 @@
 2. Extract it into your Crysis folder (the folder that contains `Bin64`).
 3. Run **`PlaySplitScreen.cmd`**. The game starts in its main menu.
 4. Click the big **SPLITSCREEN CO-OP** button on the right (or press **F2**, or **BACK + START** on a pad).
-   Every player presses **A** to join (X leaves), then pick the screen layout,
-   who gets keyboard & mouse, the chapter and difficulty, and press **START**.
+   Every player presses **START** to join (X leaves), then pick the screen layout,
+   who gets keyboard & mouse, the chapter and difficulty, and choose **START GAME**.
    The game reopens with one window per player.
 
 The first start downloads [c1-launcher](https://github.com/ccomrade/c1-launcher)

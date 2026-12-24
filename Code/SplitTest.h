@@ -32,6 +32,9 @@ class CCoopRules;
 //                                        turn, fire, jump, map open and closed, F (into a car nearby, or out of the one they sit in), W, turn, fire,
 //                                        F again, Esc menu open and closed. Every player's log ("[SplitTest] KEYS") shows once a second what
 //                                        their own window received and did; the last line sums up. Pad players must show keyboard=0 mouse=0
+// The mouse in the menus is tested by the window itself, with a file of one line, "click <place>" or "drag <place> <place>":
+//   ...\Crysis SplitScreen\mouse.txt (main menu) or ...\Player1\mouse.txt (the keyboard player's running game). Places: button, start, cancel,
+//   player1-4, pad1-4 (setup screen or the pause menu's page), or x,y in 800x600. Answer "[SplitTest] MOUSE" in Menu.log / PlayerN.log
 // In a player's log: "[SplitTest] PAUSE ..." = the pause menu's state, buttons and commands.
 namespace SplitTest
 {

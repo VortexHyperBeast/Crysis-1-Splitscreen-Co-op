@@ -234,6 +234,7 @@ void CSplitMenu::ReadDirections(SPad& pad)
 void CSplitMenu::Update()
 {
     if (!m_framework) return;
+    if (SplitTest::Enabled()) UpdateTestMouse();
     if (m_inGame) { UpdateInGame(); return; }
     PollPads();
     const bool mainMenu = OnMainMenu();
@@ -245,6 +246,8 @@ void CSplitMenu::Update()
         {
             // The button. A pad presses it with A, which moves the mouse: that pad joins right away.
             m_teamAsked = false;
+            for (int i = 0; i < MaxPlayers && m_buttonPad < 0; ++i)
+                if (m_pads[i].Pressed(Pad_A)) m_buttonPad = i;
             Open();
             if (m_buttonPad >= 0) JoinPad(m_buttonPad);
             m_buttonPad = -1;
@@ -253,16 +256,6 @@ void CSplitMenu::Update()
         if (!m_buttonPressed) m_buttonPad = -1;
         for (int i = 0; m_buttonPressed && i < MaxPlayers; ++i)
             if (m_pads[i].buttons & Pad_A) m_buttonPad = i;
-        if (m_buttonShown && gEnv->pHardwareMouse)
-            for (int i = 0; i < MaxPlayers; ++i)
-                if (m_pads[i].nav & Pad_Right)
-                {
-                    // The menu's own buttons are found with the D-pad; this one lies to the right of them.
-                    const SplitArt::Area button = SplitArt::MainButtonArea();
-                    gEnv->pHardwareMouse->SetHardwareMouseClientPosition(button.CenterX() * gEnv->pRenderer->GetWidth() / 800.0f,
-                        button.CenterY() * gEnv->pRenderer->GetHeight() / 600.0f);
-                    break;
-                }
         for (int i = 0; i < MaxPlayers; ++i)
             if (m_pads[i].connected && (m_pads[i].buttons & Pad_Back) && (m_pads[i].buttons & Pad_Start) &&
                 (m_pads[i].Pressed(Pad_Back) || m_pads[i].Pressed(Pad_Start)))
@@ -294,7 +287,16 @@ void CSplitMenu::Update()
         if (pad.Pressed(Pad_X)) { LeavePad(i); continue; }
         const int up = (pad.nav & Pad_Up) ? -1 : (pad.nav & Pad_Down) ? 1 : 0;
         const int side = (pad.nav & Pad_Left) ? -1 : (pad.nav & Pad_Right) ? 1 : 0;
-        Navigate(up, side, pad.Pressed(Pad_A) || pad.Pressed(Pad_Start), pad.Pressed(Pad_B));
+        // START only ever joins, so that a player whose pad is remembered as joined doesn't start the
+        // game for everyone: the game starts with A on START GAME.
+        if (pad.Pressed(Pad_Start))
+        {
+            m_row = Row_Start;
+            m_message.Format("PAD %d IS IN AS PLAYER %d: PRESS A TO START THE GAME", i + 1, player + 1);
+            m_messageUntil = Now() + 4;
+            continue;
+        }
+        Navigate(up, side, pad.Pressed(Pad_A), pad.Pressed(Pad_B));
     }
 }
 
@@ -399,7 +401,7 @@ void CSplitMenu::Start()
     for (int p = 0; p < m_players; ++p)
         if (m_padOf[p] >= 0 && !m_pads[m_padOf[p]].connected && m_keyboardPlayer != p + 1 && Now() > m_padWarnUntil)
         {
-            m_message.Format("PLAYER %d'S CONTROLLER IS OFF: TURN IT ON, OR START AGAIN TO GO ON", p + 1);
+            m_message.Format("PLAYER %d'S CONTROLLER IS OFF: TURN IT ON, OR PRESS START GAME AGAIN", p + 1);
             m_messageUntil = m_padWarnUntil = Now() + 6;
             return;
         }
@@ -695,9 +697,9 @@ void CSplitMenu::OnPostUpdate(float)
     if (shown != m_buttonShown && SplitTest::Enabled())
         CryLogAlways("[SplitTest] BUTTON shown=%d ingame=%d", shown ? 1 : 0, m_inGame ? 1 : 0);
     m_buttonShown = shown;
-    if (!shown) { m_buttonHover = 0; m_buttonPressed = false; return; }
+    if (!shown) { m_buttonHover = 0; m_buttonPressed = m_buttonFocused = false; return; }
     float x = 0, y = 0;
-    const bool over = MousePosition(x, y) && SplitArt::MainButtonArea().Has(x, y);
+    const bool over = m_buttonFocused || (MousePosition(x, y) && SplitArt::MainButtonArea().Has(x, y));
     const float step = min(1.0f, gEnv->pTimer->GetRealFrameTime() * 8);
     m_buttonHover += ((over ? 1.0f : 0.0f) - m_buttonHover) * step;
     SMenuCanvas canvas(*this);
@@ -732,8 +734,147 @@ bool CSplitMenu::ButtonMouse(int x, int y, EHARDWAREMOUSEEVENT event)
         return pressed;
     }
     if (over && event == HARDWAREMOUSEEVENT_LBUTTONDOWN) m_buttonPressed = true;
+    // The mouse went elsewhere (not the last move from before the D-pad brought the cursor here).
+    if (!over && Now() - m_buttonFocusedAt > 0.3f) m_buttonFocused = false;
     // Moves go on to the menu, so that the button left behind there stops glowing.
     return over && event != HARDWAREMOUSEEVENT_MOVE;
+}
+
+// The menu's own buttons are found with the D-pad or the arrow keys; this one lies to the right of them.
+bool CSplitMenu::ButtonKey(const SInputEvent& event)
+{
+    if (!m_framework || !m_buttonShown || event.state != eIS_Pressed) return false;
+    switch (event.keyId)
+    {
+    case eKI_Right: case eKI_XI_DPadRight: case eKI_XI_ThumbLRight:
+        if (!m_buttonFocused)
+        {
+            m_buttonFocused = true;
+            m_buttonFocusedAt = Now();
+            const SplitArt::Area button = SplitArt::MainButtonArea();
+            if (gEnv->pHardwareMouse)
+                gEnv->pHardwareMouse->SetHardwareMouseClientPosition(button.CenterX() * gEnv->pRenderer->GetWidth() / 800.0f,
+                    button.CenterY() * gEnv->pRenderer->GetHeight() / 600.0f);
+            if (SplitTest::Enabled()) CryLogAlways("[SplitTest] BUTTON focused");
+        }
+        return true;
+    case eKI_Enter: case eKI_NP_Enter: case eKI_XI_A: case eKI_XI_Start:
+        if (!m_buttonFocused) return false;
+        m_teamAsked = true;
+        return true;
+    case eKI_Left: case eKI_Up: case eKI_Down:
+    case eKI_XI_DPadLeft: case eKI_XI_DPadUp: case eKI_XI_DPadDown:
+    case eKI_XI_ThumbLLeft: case eKI_XI_ThumbLUp: case eKI_XI_ThumbLDown:
+    case eKI_Escape: case eKI_XI_B: case eKI_XI_Back:
+        // The menu goes on from the button it was on before.
+        m_buttonFocused = false;
+        return false;
+    default: return false;
+    }
+}
+
+// "button", "start", "cancel", "player2", "pad3" on whatever is open now, or "x,y" (800x600).
+bool CSplitMenu::TestPoint(const char* name, float& x, float& y) const
+{
+    const int number = !strnicmp(name, "player", 6) ? atoi(name + 6) : !strnicmp(name, "pad", 3) ? atoi(name + 3) : 0;
+    const bool pad = !strnicmp(name, "pad", 3);
+    if (sscanf(name, "%f,%f", &x, &y) == 2) return true;
+    if (!stricmp(name, "button"))
+    {
+        const SplitArt::Area area = SplitArt::MainButtonArea();
+        x = area.CenterX();
+        y = area.CenterY();
+        return m_buttonShown;
+    }
+    if (m_open && (!stricmp(name, "start") || !stricmp(name, "cancel")))
+    {
+        float w, h;
+        RowRect(!stricmp(name, "start") ? Row_Start : Row_Cancel, x, y, w, h);
+        x += w * 0.5f;
+        y += h * 0.5f;
+        return true;
+    }
+    if (number < 1 || number > MaxPlayers) return false;
+    if (m_open)
+    {
+        if (pad)
+        {
+            x = kMonX + (kMonW - (3 * kChipStep + kChipW)) * 0.5f + (number - 1) * kChipStep + kChipW * 0.5f;
+            y = kTrayY + kChipH * 0.5f;
+            return true;
+        }
+        if (number > m_players) return false;
+        float w, h;
+        PlayerRect(number - 1, x, y, w, h);
+        x += w * 0.5f;
+        y += h * 0.5f;
+        return true;
+    }
+    if (!m_team || gEnv->pRenderer->GetWidth() <= 0) return false;
+    const float square = (gEnv->pRenderer->GetHeight() * 800.0f) / (gEnv->pRenderer->GetWidth() * 600.0f);
+    int item = pad ? -1 : number - 1;
+    for (int i = 0; i < 8 && pad && item < 0; ++i)
+        if (SplitArt::PadOn(m_view, i) == number - 1) item = i;
+    if (item < 0) return false;
+    const SplitArt::Area area = SplitArt::ItemArea(m_view, square, item);
+    x = area.CenterX();
+    y = area.CenterY();
+    return area.w > 0;
+}
+
+void CSplitMenu::UpdateTestMouse()
+{
+    STestMouse& test = m_testMouse;
+    const float now = Now();
+    if (now < test.next) return;
+    if (test.step < 0)
+    {
+        test.next = now + 0.5f;
+        char documents[MAX_PATH] = {};
+        if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return;
+        string path = string(documents) + "\\My Games\\Crysis SplitScreen\\";
+        if (m_inGame) { string folder; folder.Format("Player%d\\", SplitScreen::Player()); path += folder; }
+        path += "mouse.txt";
+        FILE* file = fopen(path.c_str(), "r");
+        if (!file) return;
+        char verb[16] = "", from[32] = "", to[32] = "";
+        const int read = fscanf(file, "%15s %31s %31s", verb, from, to);
+        fclose(file);
+        DeleteFileA(path.c_str());
+        test.drag = !stricmp(verb, "drag");
+        test.text.Format("%s %s %s", verb, from, to);
+        if ((!test.drag && stricmp(verb, "click")) || read < (test.drag ? 3 : 2) || !TestPoint(from, test.x, test.y) || (test.drag && !TestPoint(to, test.toX, test.toY)))
+        {
+            CryLogAlways("[SplitTest] MOUSE %s: not understood, or not on the screen now", test.text.c_str());
+            return;
+        }
+        test.step = 0;
+    }
+    // 0 = to the place, 1 = press, 2-11 = drag, 12 = let go.
+    test.next = now + (test.step == 0 ? 0.4f : test.step == 1 ? 0.2f : 0.05f);
+    HWND window = static_cast<HWND>(gEnv->pRenderer->GetHWND());
+    RECT client = {};
+    if (!window || !GetClientRect(window, &client)) { test.step = -1; return; }
+    const float part = test.drag && test.step >= 2 ? min(1.0f, (test.step - 1) / 10.0f) : 0;
+    POINT point = { LONG((test.x + (test.toX - test.x) * part) * client.right / 800.0f), LONG((test.y + (test.toY - test.y) * part) * client.bottom / 600.0f) };
+    ClientToScreen(window, &point);
+    SetCursorPos(point.x, point.y);
+    if (test.step == 1)
+    {
+        // Never into another program's window.
+        if (WindowFromPoint(point) != window)
+        {
+            CryLogAlways("[SplitTest] MOUSE %s: NOT SENT, another window is in front", test.text.c_str());
+            test.step = -1;
+            return;
+        }
+        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+        if (!test.drag) test.step = 11;
+    }
+    if (test.step < 12) { ++test.step; return; }
+    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+    CryLogAlways("[SplitTest] MOUSE %s: sent at %ld,%ld, game in front=%d", test.text.c_str(), point.x, point.y, GetForegroundWindow() == window ? 1 : 0);
+    test.step = -1;
 }
 
 // A readable tag over each teammate: the player's colour, name, distance and a health bar.
@@ -1540,10 +1681,10 @@ void CSplitMenu::Draw()
         const bool selected = row == m_row;
         DrawRect(x, y, w, h, selected ? kAccent[0] * 0.5f : 0.1f, selected ? kAccent[1] * 0.5f : 0.12f, selected ? kAccent[2] * 0.5f : 0.12f, 0.95f);
         DrawRect(x, y + h - 3, w, 3, kAccent[0], kAccent[1], kAccent[2], selected ? 1.0f : 0.4f);
-        DrawLabel(x + w * 0.5f, y + 10, row == Row_Start ? "START" : "CANCEL", 18, 1, 1, 1, 1, true);
+        DrawLabel(x + w * 0.5f, y + 10, row == Row_Start ? "START GAME" : "CANCEL", 18, 1, 1, 1, 1, true);
     }
 
     if (!m_message.empty() && Now() < m_messageUntil)
         DrawLabel(400, 468, m_message.c_str(), 14, 1, 0.45f, 0.35f, 1, true);
-    DrawLabel(400, 574, "PADS: START JOIN   A SELECT   X LEAVE   B BACK      KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK, DRAG PADS", 11, 0.6f, 0.65f, 0.62f, 1, true);
+    DrawLabel(400, 574, "PADS: START JOINS   A SELECT   X LEAVE   B BACK      KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK, DRAG PADS", 11, 0.6f, 0.65f, 0.62f, 1, true);
 }

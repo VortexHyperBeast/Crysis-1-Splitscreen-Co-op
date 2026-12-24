@@ -13,7 +13,8 @@ INSTALL
 3. Click the big SPLITSCREEN CO-OP button on the right (or press F2, or
    BACK + START on any pad). Every player presses START on their pad to join
    (X leaves); the mouse can drag pads to other players. Pick the screen
-   layout, who gets keyboard & mouse, chapter and difficulty, then START.
+   layout, who gets keyboard & mouse, chapter and difficulty, then
+   START GAME.
    The game reopens with one window per player.
    The first start downloads c1-launcher v8 by ccomrade from GitHub and
    builds the co-op levels from your own game files. That takes a while.
