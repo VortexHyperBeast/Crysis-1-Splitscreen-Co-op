@@ -845,6 +845,27 @@ void CSplitMenu::UpdateTestMouse()
         DeleteFileA(path.c_str());
         test.drag = !stricmp(verb, "drag");
         test.text.Format("%s %s %s", verb, from, to);
+        if (!stricmp(verb, "key") && read >= 2)
+        {
+            static const struct { const char* name; int scan; bool extended; } keys[] = { { "esc", 0x01, false }, { "enter", 0x1C, false }, { "f2", 0x3C, false },
+                { "l", 0x26, false }, { "up", 0x48, true }, { "down", 0x50, true }, { "left", 0x4B, true }, { "right", 0x4D, true } };
+            for (const auto& key : keys)
+                if (!stricmp(key.name, from))
+                {
+                    // Keys go to the window in front, which must be this one.
+                    if (GetForegroundWindow() != static_cast<HWND>(gEnv->pRenderer->GetHWND()))
+                    {
+                        CryLogAlways("[SplitTest] MOUSE %s: NOT SENT, another window is in front", test.text.c_str());
+                        return;
+                    }
+                    test.scan = key.scan;
+                    test.flags = 0x0008 /* KEYEVENTF_SCANCODE */ | (key.extended ? KEYEVENTF_EXTENDEDKEY : 0);
+                    keybd_event(0, BYTE(test.scan), test.flags, 0);
+                    test.step = 20;
+                    test.next = now + 0.1f;
+                    return;
+                }
+        }
         if ((!test.drag && stricmp(verb, "click")) || read < (test.drag ? 3 : 2) || !TestPoint(from, test.x, test.y) || (test.drag && !TestPoint(to, test.toX, test.toY)))
         {
             CryLogAlways("[SplitTest] MOUSE %s: not understood, or not on the screen now", test.text.c_str());
@@ -852,7 +873,14 @@ void CSplitMenu::UpdateTestMouse()
         }
         test.step = 0;
     }
-    // 0 = to the place, 1 = press, 2-11 = drag, 12 = let go.
+    // 0 = to the place, 1 = press, 2-11 = drag, 12 = let go; 20 = let the key go.
+    if (test.step == 20)
+    {
+        keybd_event(0, BYTE(test.scan), test.flags | KEYEVENTF_KEYUP, 0);
+        CryLogAlways("[SplitTest] MOUSE %s: sent", test.text.c_str());
+        test.step = -1;
+        return;
+    }
     test.next = now + (test.step == 0 ? 0.4f : test.step == 1 ? 0.2f : 0.05f);
     HWND window = static_cast<HWND>(gEnv->pRenderer->GetHWND());
     RECT client = {};
@@ -1322,13 +1350,15 @@ void CSplitMenu::OpenTeam(bool mouse)
     m_view.mouse = mouse;
     m_view.focus = mouse ? -1 : SplitScreen::Player() - 1;
     FillTeamView();
-    if (mouse) SetMouse(true);
+    // The keyboard player can use both, however the page was opened; the last one touched counts.
+    if (m_inGame && m_framework) SetMouse(true);
     CryLogAlways("[SplitScreen] Splitscreen page opened (%s)", mouse ? "mouse" : "pad");
 }
 
 void CSplitMenu::CloseTeam()
 {
     m_team = false;
+    SetMouse(false);
     CryLogAlways("[SplitScreen] Splitscreen page closed");
     if (m_teamOnly) ClosePause();
 }
@@ -1366,7 +1396,11 @@ void CSplitMenu::DropPad(int slot)
     m_view.held = -1;
     if (pad < 0 || slot < 0 || slot >= MaxPlayers || !m_view.players[slot].in) return;
     const int from = m_view.Holder(pad);
-    if (from == slot) return;
+    if (from == slot)
+    {
+        if (SplitTest::Enabled()) CryLogAlways("[SplitTest] TEAM pad %d is with player %d already", pad + 1, slot + 1);
+        return;
+    }
     if (from < 0 && !m_view.Free(pad)) return;   // switched off meanwhile
     const int other = m_view.players[slot].pad;
     if (from >= 0 && other < 0 && m_view.keyboard != from + 1)
@@ -1413,13 +1447,22 @@ void CSplitMenu::UpdateTeam()
     // Whatever was selected or held may be gone: a player left, a pad was switched off or joined.
     if (m_view.held >= 0 && m_view.Holder(m_view.held) < 0 && !m_view.Free(m_view.held)) m_view.held = -1;
     if (!m_view.mouse && SplitArt::ItemArea(m_view, square, m_view.focus).w <= 0) m_view.focus = SplitScreen::Player() - 1;
-    if (m_view.mouse)
+    const SPad& pad = m_pausePad;
+    if (m_view.mouse && m_view.held < 0)
     {
-        if (m_view.held >= 0) MousePosition(m_view.heldX, m_view.heldY);
+        if (pad.Pressed(Pad_B) || pad.Pressed(Pad_Back) || pad.Pressed(Pad_Start)) { CloseTeam(); return; }
+        if (pad.Pressed(Pad_Y)) SwitchLayout();
+        else if (pad.nav || pad.Pressed(Pad_A))
+        {
+            // This player's pad takes over from the mouse: the first press only shows where it is.
+            m_view.mouse = false;
+            m_view.focus = SplitScreen::Player() - 1;
+            m_teamPad = SplitScreen::Pad();
+        }
     }
+    else if (m_view.mouse) MousePosition(m_view.heldX, m_view.heldY);
     else
     {
-        const SPad& pad = m_pausePad;
         const int dx = (pad.nav & Pad_Left) ? -1 : (pad.nav & Pad_Right) ? 1 : 0;
         const int dy = dx ? 0 : (pad.nav & Pad_Up) ? -1 : (pad.nav & Pad_Down) ? 1 : 0;
         if (dx || dy) m_view.focus = SplitArt::NextItem(m_view, square, m_view.focus, dx, dy, m_view.held >= 0);
@@ -1469,11 +1512,13 @@ void CSplitMenu::TeamKey(const SInputEvent& event)
         const int item = SplitArt::ItemAt(m_view, canvas.square, x, y);
         if (event.state == eIS_Pressed && m_teamAskedAt < 0)
         {
+            m_view.mouse = true;
+            m_view.focus = -1;
             m_view.held = SplitArt::PadOn(m_view, item);
             m_view.heldX = x;
             m_view.heldY = y;
         }
-        else if (event.state == eIS_Released) { if (item >= 0 && item < MaxPlayers) DropPad(item); else m_view.held = -1; }
+        else if (event.state == eIS_Released && m_view.mouse && m_view.held >= 0) { if (item >= 0 && item < MaxPlayers) DropPad(item); else m_view.held = -1; }
         return;
     }
     if (event.state != eIS_Pressed) return;
