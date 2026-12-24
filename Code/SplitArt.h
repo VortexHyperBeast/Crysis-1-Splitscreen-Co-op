@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 // Drawing and geometry of the split-screen menus: the controller icon, the main menu's
 // SPLITSCREEN CO-OP button and the page of the pause menu where pads are dragged between views.
@@ -25,6 +26,16 @@ struct Canvas
     virtual void Rect(float x, float y, float w, float h, const Color& c, float a) = 0;
     virtual void Label(float x, float y, const char* text, float size, const Color& c, float a, bool center) = 0;
 };
+
+// About how wide a text is; the game's font gives every letter the same width.
+inline float TextWidth(const char* text, float size, float square) { return strlen(text) * size * 0.66f * square; }
+
+// The size at which a text fits: tall narrow windows have wide letters in this layout.
+inline float Fit(const char* text, float size, float width, float square)
+{
+    const float needs = TextWidth(text, size, square);
+    return needs > width ? size * width / needs : size;
+}
 
 struct Area
 {
@@ -132,7 +143,7 @@ inline void MainButton(Canvas& canvas, float hover, float time, bool inGame)
     const float sweep = fmodf(time * 0.35f, 1.6f);
     if (sweep < 1) canvas.Rect(in.x, in.y + 4 + sweep * (in.h - 36), in.w, 1.5f, edge, 0.35f * (1 - sweep));
 
-    canvas.Label(b.CenterX(), b.y + 13, "SPLITSCREEN CO-OP", 23, hover > 0.5f ? Color{1, 0.93f, 0.75f} : Color{0.86f, 1.0f, 0.78f}, 1, true);
+    canvas.Label(b.CenterX(), b.y + 13, "SPLITSCREEN CO-OP", Fit("SPLITSCREEN CO-OP", 23, b.w - 24, canvas.square), hover > 0.5f ? Color{1, 0.93f, 0.75f} : Color{0.86f, 1.0f, 0.78f}, 1, true);
 
     // A monitor in four views, each with its controller.
     const float mh = 92, mw = mh * 16 / 9 * canvas.square, mx = b.CenterX() - mw * 0.5f, my = b.y + 48;
@@ -146,8 +157,10 @@ inline void MainButton(Canvas& canvas, float hover, float time, bool inGame)
         PadIcon(canvas, x + mw * 0.25f, y + mh * 0.26f, 26, kPlayers[p], 1, 0);
     }
     canvas.Rect(b.CenterX() - 16 * canvas.square, my + mh + 3, 32 * canvas.square, 4, {0.32f, 0.36f, 0.34f}, 1);
-    canvas.Label(b.CenterX(), b.y + 151, inGame ? "WHO PLAYS WHICH VIEW" : "1 - 4 PLAYERS ON THIS PC", 13, {0.92f, 0.95f, 0.92f}, 1, true);
-    canvas.Label(b.CenterX(), b.y + 170, inGame ? "CLICK  OR  F2" : "CLICK,  F2  OR  BACK + START", 10, edge, 0.75f + 0.25f * pulse, true);
+    const char* what = inGame ? "WHO PLAYS WHICH VIEW" : "1 - 4 PLAYERS ON THIS PC";
+    const char* how = inGame ? "CLICK  OR  F2" : "CLICK,  F2  OR  BACK + START";
+    canvas.Label(b.CenterX(), b.y + 150, what, Fit(what, 14, b.w - 24, canvas.square), {0.92f, 0.95f, 0.92f}, 1, true);
+    canvas.Label(b.CenterX(), b.y + 169, how, Fit(how, 12, b.w - 60, canvas.square), edge, 0.75f + 0.25f * pulse, true);
 }
 
 // The page of the pause menu: the monitor with every player's view, and the free pads below it.
@@ -236,15 +249,29 @@ inline int NextItem(const TeamView& view, float square, int item, int dx, int dy
     return best;
 }
 
+// What dropping the held pad there would do.
+inline bool DropText(const TeamView& view, int target, char* text, size_t size)
+{
+    const int from = view.Holder(view.held), other = view.players[target].pad;
+    if (from == target) { snprintf(text, size, "PLAYER %d KEEPS PAD %d", target + 1, view.held + 1); return true; }
+    if (from >= 0 && other < 0 && view.keyboard != from + 1) { snprintf(text, size, "PLAYER %d WOULD HAVE NO CONTROLLER", from + 1); return false; }
+    if (from >= 0 && other >= 0) snprintf(text, size, "PLAYER %d GETS PAD %d,  PLAYER %d GETS PAD %d", target + 1, view.held + 1, from + 1, other + 1);
+    else if (other >= 0) snprintf(text, size, "PLAYER %d GETS PAD %d,  PAD %d BECOMES FREE", target + 1, view.held + 1, other + 1);
+    else snprintf(text, size, "PLAYER %d GETS PAD %d", target + 1, view.held + 1);
+    return true;
+}
+
 inline float IconHeight(const Area& area, float square) { return Lesser(Lesser(area.h * 0.36f, 62.0f), area.w / square * 0.5f); }
 
 inline void TeamPage(Canvas& canvas, const TeamView& view)
 {
     const Color white = {1, 1, 1}, soft = {0.72f, 0.77f, 0.74f};
     canvas.Rect(0, 0, 800, 600, {0.01f, 0.02f, 0.02f}, 0.86f);
-    canvas.Label(400, 28, "SPLITSCREEN CO-OP", 24, kAccent, 1, true);
-    canvas.Label(400, 57, view.mouse ? "DRAG A CONTROLLER ONTO THE VIEW IT SHOULD PLAY" : "MOVE A CONTROLLER TO THE VIEW IT SHOULD PLAY", 12, soft, 1, true);
-    canvas.Rect(400 - 170 * canvas.square, 76, 340 * canvas.square, 1.5f, kAccent, 0.7f);
+    // One line in the middle, as large as asked for or as fits.
+    auto line = [&canvas](float y, const char* text, float size, const Color& c, float a) { canvas.Label(400, y, text, Fit(text, size, 770, canvas.square), c, a, true); };
+    line(22, "SPLITSCREEN CO-OP", 27, kAccent, 1);
+    line(54, view.mouse ? "DRAG A CONTROLLER ONTO THE VIEW IT SHOULD PLAY" : "MOVE A CONTROLLER TO THE VIEW IT SHOULD PLAY", 16, soft, 1);
+    canvas.Rect(400 - 170 * canvas.square, 77, 340 * canvas.square, 1.5f, kAccent, 0.7f);
 
     const Area m = MonitorArea(view, canvas.square);
     canvas.Rect(m.x - 5 * canvas.square, m.y - 5, m.w + 10 * canvas.square, m.h + 10, {0.27f, 0.30f, 0.29f}, 1);
@@ -264,7 +291,7 @@ inline void TeamPage(Canvas& canvas, const TeamView& view)
         const float icon = IconHeight(a, canvas.square), middle = a.CenterY();
         char text[64];
         snprintf(text, sizeof(text), "PLAYER %d%s", p + 1, view.self == p + 1 ? "  (YOU)" : "");
-        canvas.Label(a.CenterX(), middle - icon * 0.62f - 20, text, 14, Mix(c, white, 0.25f), 1, true);
+        canvas.Label(a.CenterX(), middle - icon * 0.62f - 22, text, Fit(text, 17, a.w - 12, canvas.square), Mix(c, white, 0.25f), 1, true);
         const int pad = view.players[p].pad;
         const bool off = pad >= 0 && !((view.connected >> pad) & 1);
         const bool keys = view.keyboard == p + 1;
@@ -274,7 +301,7 @@ inline void TeamPage(Canvas& canvas, const TeamView& view)
             snprintf(text, sizeof(text), off ? "PAD %d IS OFF" : keys ? "PAD %d + KEYBOARD" : "PAD %d", pad + 1);
         }
         else snprintf(text, sizeof(text), "%s", keys ? "KEYBOARD & MOUSE" : "NO CONTROLLER");
-        canvas.Label(a.CenterX(), pad >= 0 ? middle + icon * 0.62f : middle - 6, text, 12, off || (pad < 0 && !keys) ? Color{1.0f, 0.55f, 0.4f} : white, 1, true);
+        canvas.Label(a.CenterX(), pad >= 0 ? middle + icon * 0.62f : middle - 7, text, Fit(text, 15, a.w - 12, canvas.square), off || (pad < 0 && !keys) ? Color{1.0f, 0.55f, 0.4f} : white, 1, true);
     }
 
     int spare = 0;
@@ -286,21 +313,27 @@ inline void TeamPage(Canvas& canvas, const TeamView& view)
         const bool lit = view.focus == 4 + i && view.held < 0;
         canvas.Rect(a.x, a.y, a.w, a.h, lit ? kAccent : Color{0.3f, 0.34f, 0.32f}, lit ? 1 : 0.8f);
         canvas.Rect(a.x + 1.5f * canvas.square, a.y + 1.5f, a.w - 3 * canvas.square, a.h - 3, {0.06f, 0.08f, 0.07f}, 1);
-        PadIcon(canvas, a.CenterX(), a.y + 23, 30, {0.75f, 0.80f, 0.77f}, i == view.held ? 0.25f : 1, i + 1);
-        canvas.Label(a.CenterX(), a.y + 44, "FREE", 10, soft, 1, true);
+        PadIcon(canvas, a.CenterX(), a.y + 22, 30, {0.75f, 0.80f, 0.77f}, i == view.held ? 0.25f : 1, i + 1);
+        canvas.Label(a.CenterX(), a.y + 42, "FREE", 14, soft, 1, true);
     }
     if (view.Count() < 4)
-        canvas.Label(400, spare ? 490.0f : 440.0f, spare ? "PRESS START ON A FREE PAD TO JOIN AS A NEW PLAYER" : "CONNECT ANOTHER PAD AND PRESS START TO JOIN", 12, kAccent, 0.7f + 0.3f * pulse, true);
+        line(spare ? 488.0f : 440.0f, spare ? "PRESS START ON A FREE PAD TO JOIN AS A NEW PLAYER" : "CONNECT ANOTHER PAD AND PRESS START TO JOIN", 15, kAccent, 0.7f + 0.3f * pulse);
 
     if (view.held >= 0)
         PadIcon(canvas, view.heldX, view.heldY, 50, view.Holder(view.held) >= 0 ? kPlayers[view.Holder(view.held)] : Color{0.8f, 0.85f, 0.82f}, 1, view.held + 1);
 
-    if (view.message && *view.message)
-        canvas.Label(400, 512, view.message, 14, view.problem ? Color{1, 0.5f, 0.38f} : white, 1, true);
+    const Color warning = {1, 0.5f, 0.38f};
+    char drop[80];
+    if (target >= 0 && target < 4 && view.players[target].in)
+    {
+        const bool fine = DropText(view, target, drop, sizeof(drop));
+        line(511, drop, 17, fine ? white : warning, 1);
+    }
+    else if (view.message && *view.message) line(511, view.message, 17, view.problem ? warning : white, 1);
     char keys[160];
     if (view.mouse) snprintf(keys, sizeof(keys), "MOUSE  DRAG      %s%sESC  BACK TO THE GAME", view.layout ? "L  " : "", view.layout ? view.layout : "");
-    else if (view.held >= 0) snprintf(keys, sizeof(keys), "STICK  MOVE      A  DROP HERE      B  PUT BACK");
+    else if (view.held >= 0) snprintf(keys, sizeof(keys), "STICK  CHOOSE A VIEW      A  DROP HERE      B  PUT BACK");
     else snprintf(keys, sizeof(keys), "A  PICK UP      %s%sB  BACK", view.layout ? "Y  " : "", view.layout ? view.layout : "");
-    canvas.Label(400, 556, keys, 12, soft, 1, true);
+    line(566, keys, 16, soft, 1);
 }
 }

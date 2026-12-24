@@ -343,7 +343,11 @@ void CSplitMenu::Change(int row, int direction)
         for (int p = m_players; p < MaxPlayers; ++p) m_padOf[p] = -1;
         if (m_keyboardPlayer > m_players) m_keyboardPlayer = 1;
         break;
-    case Row_Layout: m_layout = (m_layout + direction + 3) % 3; break;
+    case Row_Layout:
+        // With three or four players the first two are the same.
+        if (m_players >= 3) m_layout = m_layout == 2 ? 0 : 2;
+        else m_layout = (m_layout + direction + 3) % 3;
+        break;
     case Row_Keyboard: m_keyboardPlayer = (m_keyboardPlayer + direction + m_players + 1) % (m_players + 1); break;
     case Row_Chapter: m_chapter = (m_chapter + direction + kChapterCount) % kChapterCount; break;
     case Row_Difficulty: m_difficulty = (m_difficulty - 1 + direction + 4) % 4 + 1; break;
@@ -667,8 +671,10 @@ void CSplitMenu::DrawLabel(float x, float y, const char* text, float size, float
 {
     // Split windows have any shape: keep the letters square (the layout is 800x600).
     float sx = 1;
-    if (SplitScreen::Enabled() && gEnv->pRenderer->GetWidth() > 0)
+    if (gEnv->pRenderer->GetWidth() > 0)
         sx = (gEnv->pRenderer->GetHeight() * 800.0f) / (gEnv->pRenderer->GetWidth() * 600.0f);
+    // The setup screen's places are fixed: no wider letters there on an upright monitor.
+    if (!SplitScreen::Enabled()) sx = min(sx, 1.0f);
     DrawLabelWide(x, y, text, size, sx, r, g, b, a, center);
 }
 
@@ -1257,9 +1263,12 @@ void CSplitMenu::DrawPause() const
     DrawLabel(400, top + 14, title.c_str(), 24, c[0], c[1], c[2], 1, true);
     if (m_leaveAsked)
     {
-        DrawLabel(400, top + 110, "LEAVE THE GAME?", 22, 1, 1, 1, 1, true);
-        DrawLabel(400, top + 150, "THE OTHERS PLAY ON. START JOINS AGAIN.", 13, 0.8f, 0.83f, 0.8f, 1, true);
-        DrawLabel(400, top + 338, "A  LEAVE      B  STAY", 13, 0.7f, 0.75f, 0.72f, 1, true);
+        DrawLabel(400, top + 110, "LEAVE THE GAME?", 24, 1, 1, 1, 1, true);
+        int others = 0;
+        for (int p = 0; p < MaxPlayers; ++p) if (p != index && SplitScreen::CurrentTeam().players[p].in) ++others;
+        DrawLabel(400, top + 154, others ? "THE OTHERS PLAY ON." : "NOBODY ELSE IS PLAYING.", 16, 0.8f, 0.83f, 0.8f, 1, true);
+        DrawLabel(400, top + 178, others ? "PRESS START TO COME BACK." : "THIS ENDS THE GAME.", 16, 0.8f, 0.83f, 0.8f, 1, true);
+        DrawLabel(400, top + 344, "A  LEAVE      B  STAY", 16, 0.7f, 0.75f, 0.72f, 1, true);
         return;
     }
     ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController");
@@ -1279,9 +1288,10 @@ void CSplitMenu::DrawPause() const
         case Pause_Tags: text.Format("TEAMMATE TAGS   <  %s  >", SplitScreen::TeammateTags() ? "ON" : "OFF"); break;
         case Pause_Leave: text = "LEAVE GAME"; break;
         }
-        DrawLabel(400, y + 9, text.c_str(), 16, 1, 1, 1, 1, true);
+        DrawLabel(400, y + 9, text.c_str(), 18, 1, 1, 1, 1, true);
     }
-    DrawLabel(400, top + 346, "A  SELECT      B  BACK", 12, 0.6f, 0.65f, 0.62f, 1, true);
+    const bool value = m_pauseRow == Pause_LookSpeed || m_pauseRow == Pause_Invert || m_pauseRow == Pause_Tags;
+    DrawLabel(400, top + 344, value ? "LEFT / RIGHT  CHANGE      B  BACK" : "A  SELECT      B  BACK", 16, 0.6f, 0.65f, 0.62f, 1, true);
 }
 
 void CSplitMenu::DrawInGame()
@@ -1303,11 +1313,14 @@ void CSplitMenu::DrawInGame()
     if (alpha > 0)
     {
         SMenuCanvas canvas(*this);
-        const float w = (text.length() * 9.0f + 40) * canvas.square;
-        const float y = m_paused && m_team ? 529.0f : 118.0f;
-        canvas.Rect(400 - w * 0.5f, y, w, 26, {0.02f, 0.03f, 0.03f}, 0.75f * alpha);
+        // Above the pause panel, and between the lines of its page.
+        const bool page = m_paused && m_team;
+        const float size = SplitArt::Fit(text.c_str(), page ? 15.0f : 17.0f, 740, canvas.square);
+        const float w = SplitArt::TextWidth(text.c_str(), size, canvas.square) + 36 * canvas.square;
+        const float y = page ? 533.0f : m_paused ? 72.0f : 118.0f;
+        canvas.Rect(400 - w * 0.5f, y, w, page ? 26.0f : 30.0f, {0.02f, 0.03f, 0.03f}, 0.75f * alpha);
         canvas.Rect(400 - w * 0.5f, y, w, 2, SplitArt::kAccent, alpha);
-        canvas.Label(400, y + 6, text.c_str(), 13, SplitArt::kAccent, alpha, true);
+        canvas.Label(400, y + 6, text.c_str(), size, SplitArt::kAccent, alpha, true);
     }
 }
 
@@ -1578,21 +1591,31 @@ void CSplitMenu::DrawOverlays()
     }
     IActor* local = framework->GetClientActor();
     const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float square = SMenuCanvas(*this).square;
+    // A box as wide as its longest line: letters are wide in this layout when the window is tall and narrow.
+    auto box = [this, square](float y, float h, const char* text, float size, const float (&edge)[3])
+    {
+        const float w = min(780.0f, SplitArt::TextWidth(text, size, square) + 48 * square);
+        DrawRect(400 - w * 0.5f, y, w, h, 0, 0, 0, 0.65f);
+        DrawRect(400 - w * 0.5f, y, w, 2, edge[0], edge[1], edge[2], 0.9f);
+    };
     if (SplitScreen::PadLost())
     {
-        DrawRect(230, 60, 340, 52, 0, 0, 0, 0.65f);
-        DrawRect(230, 60, 340, 2, 0.95f, 0.7f, 0.25f, 0.9f);
-        DrawLabel(400, 68, "CONTROLLER DISCONNECTED", 16, 0.95f, 0.7f, 0.25f, 1, true);
-        DrawLabel(400, 90, "RECONNECT IT, OR PRESS START ON ANOTHER ONE", 11, 0.9f, 0.9f, 0.9f, 1, true);
+        const char* what = "RECONNECT IT, OR PRESS START ON ANOTHER ONE";
+        const float size = SplitArt::Fit(what, 15, 740, square), edge[3] = {0.95f, 0.7f, 0.25f};
+        box(54, 58, what, size, edge);
+        DrawLabel(400, 62, "CONTROLLER DISCONNECTED", 18, 0.95f, 0.7f, 0.25f, 1, true);
+        DrawLabel(400, 87, what, size, 0.9f, 0.9f, 0.9f, 1, true);
     }
     DrawTeammates(local);
     const SplitScreen::DownedPanel& downed = SplitScreen::Downed();
     if (downed.shown && local && local->GetHealth() > 0)
     {
-        DrawRect(220, 376, 360, 92, 0, 0, 0, 0.6f);
-        DrawRect(220, 376, 360, 2, 0.9f, 0.2f, 0.15f, 0.9f);
+        const char* wait = CoopText::Get("revive_wait");
+        const float size = SplitArt::Fit(wait, 15, 740, square), edge[3] = {0.9f, 0.2f, 0.15f};
+        box(376, 92, wait, size, edge);
         DrawLabel(400, 382, CoopText::Get("revive_title"), 20, 0.95f, 0.3f, 0.25f, 1, true);
-        DrawLabel(400, 414, CoopText::Get("revive_wait"), 12, 0.9f, 0.9f, 0.9f, 1, true);
+        DrawLabel(400, 412, wait, size, 0.9f, 0.9f, 0.9f, 1, true);
         string status;
         if (downed.percent > 0)
         {
@@ -1601,7 +1624,7 @@ void CSplitMenu::DrawOverlays()
             status = CoopText::Format("revive_status_reviving", value.c_str());
         }
         else status.Format("%s  %d", CoopText::Get("revive_status_bleeding"), downed.seconds);
-        DrawLabel(400, 440, status.c_str(), 14, 0.95f, 0.75f, 0.3f, 1, true);
+        DrawLabel(400, 440, status.c_str(), 17, 0.95f, 0.75f, 0.3f, 1, true);
         m_deadSince = 0;
         return;
     }
@@ -1614,13 +1637,12 @@ void CSplitMenu::DrawOverlays()
     }
     if (m_deadSince <= 0) m_deadSince = now;
     if (now - m_deadSince < 3) return;
-    DrawRect(250, 400, 300, 36, 0, 0, 0, 0.6f);
-    DrawRect(250, 400, 300, 2, kAccent[0], kAccent[1], kAccent[2], 0.8f);
     // The server brings them back by itself after 15 s (CCoopRules::UpdateAutoRespawn).
     string prompt = SplitScreen::Pad() >= 0 ? "PRESS RT TO RESPAWN" : "PRESS FIRE TO RESPAWN";
     const int left = int(15.0f - (now - m_deadSince) + 0.999f);
     if (left > 0) { char value[16]; sprintf_s(value, "  (%d)", left); prompt += value; }
-    DrawLabel(400, 410, prompt.c_str(), 14, kAccent[0], kAccent[1], kAccent[2], 1, true);
+    box(396, 40, prompt.c_str(), 18, kAccent);
+    DrawLabel(400, 406, prompt.c_str(), 18, kAccent[0], kAccent[1], kAccent[2], 1, true);
 }
 
 bool CSplitMenu::DraggedPad(float& x, float& y) const { return m_dragPad >= 0 && MousePosition(x, y); }
@@ -1662,12 +1684,12 @@ void CSplitMenu::Draw()
         const bool selected = row == m_row;
         DrawRect(x, y, w, h, selected ? kAccent[0] * 0.35f : 0.08f, selected ? kAccent[1] * 0.35f : 0.1f, selected ? kAccent[2] * 0.35f : 0.1f, 0.85f);
         if (selected) DrawRect(x, y, 4, h, kAccent[0], kAccent[1], kAccent[2], 1);
-        DrawLabel(x + 12, y + 3, row == Row_Chapter && m_chapter == m_reached && m_reached > 0 ? "CHAPTER  -  CONTINUE WHERE YOU LEFT OFF" : labels[row], 11, 0.7f, 0.75f, 0.72f, 1);
+        DrawLabel(x + 12, y + 2, row == Row_Chapter && m_chapter == m_reached && m_reached > 0 ? "CHAPTER  -  CONTINUE WHERE YOU LEFT OFF" : labels[row], 12, 0.7f, 0.75f, 0.72f, 1);
         string value;
         switch (row)
         {
         case Row_Players: value.Format("%d", m_players); break;
-        case Row_Layout: value = m_players >= 3 && m_layout != 2 ? "SPLIT SCREEN" : kLayouts[m_layout]; break;
+        case Row_Layout: value = m_players >= 3 && m_layout != 2 ? "ONE MONITOR" : kLayouts[m_layout]; break;
         case Row_Keyboard: if (m_keyboardPlayer) value.Format("PLAYER %d", m_keyboardPlayer); else value = "NOBODY (PADS ONLY)"; break;
         case Row_Chapter: value.Format("%d  %s", m_chapter + 1, kChapters[m_chapter]); break;
         case Row_Difficulty: value = kDifficulties[m_difficulty]; break;
@@ -1675,7 +1697,7 @@ void CSplitMenu::Draw()
         case Row_Sound: value = m_soundPlayer1Only ? "PLAYER 1 ONLY" : "ALL PLAYERS"; break;
         case Row_Tags: value = m_tags ? "ON" : "OFF"; break;
         }
-        DrawLabel(x + 12, y + 15, (string("<  ") + value + "  >").c_str(), 15, 1, 1, 1, 1);
+        DrawLabel(x + 12, y + 15, (string("<  ") + value + "  >").c_str(), 17, 1, 1, 1, 1);
     }
 
     // Monitor preview.
@@ -1698,14 +1720,14 @@ void CSplitMenu::Draw()
         const float icon = drawn ? min(46.0f, h * 0.34f) : 0;
         const float middle = y + h * 0.5f;
         if (drawn) SplitArt::PadIcon(canvas, x + w * 0.5f, middle, icon, m_pads[m_padOf[p]].connected ? color : SplitArt::Color{0.5f, 0.5f, 0.5f}, m_dragPad == m_padOf[p] ? 0.25f : 1, m_padOf[p] + 1);
-        DrawLabel(x + w * 0.5f, middle - (drawn ? icon * 0.5f + 21 : 22), name.c_str(), 16, c[0], c[1], c[2], 1, true);
+        DrawLabel(x + w * 0.5f, middle - (drawn ? icon * 0.5f + 21 : 22), name.c_str(), 18, c[0], c[1], c[2], 1, true);
         string input;
         if (m_padOf[p] >= 0) input.Format("PAD %d", m_padOf[p] + 1);
         if (m_keyboardPlayer == p + 1) input += input.empty() ? "KEYBOARD & MOUSE" : " + KB/M";
         if (input.empty()) input = "PRESS START TO JOIN";
         const bool missing = m_padOf[p] >= 0 && !m_pads[m_padOf[p]].connected;
         if (missing) input += " (NOT CONNECTED)";
-        DrawLabel(x + w * 0.5f, drawn ? middle + icon * 0.5f + 5 : middle, input.c_str(), 12, missing ? 1.0f : 0.9f, missing ? 0.4f : 0.9f, missing ? 0.3f : 0.9f, 1, true);
+        DrawLabel(x + w * 0.5f, drawn ? middle + icon * 0.5f + 5 : middle, input.c_str(), 15, missing ? 1.0f : 0.9f, missing ? 0.4f : 0.9f, missing ? 0.3f : 0.9f, 1, true);
     }
 
     // Controller tray.
@@ -1721,12 +1743,12 @@ void CSplitMenu::Draw()
         DrawRect(x, kTrayY + kChipH - 3, kChipW, 3, c ? c[0] : 0.4f * dim, c ? c[1] : 0.4f * dim, c ? c[2] : 0.4f * dim, 1);
         string chip;
         chip.Format("PAD %d", i + 1);
-        DrawLabel(x + kChipW * 0.5f, kTrayY + 2, chip.c_str(), 12, dim, dim, dim, 1, true);
+        DrawLabel(x + kChipW * 0.5f, kTrayY + 2, chip.c_str(), 13, dim, dim, dim, 1, true);
         string state;
         if (!m_pads[i].connected) state = "OFF";
         else if (player >= 0) state.Format("PLAYER %d", player + 1);
         else state = "PRESS START";
-        DrawLabel(x + kChipW * 0.5f, kTrayY + 15, state.c_str(), 10, dim * 0.8f, dim * 0.8f, dim * 0.8f, 1, true);
+        DrawLabel(x + kChipW * 0.5f, kTrayY + 16, state.c_str(), 11, dim * 0.8f, dim * 0.8f, dim * 0.8f, 1, true);
     }
 
     float dragX = 0, dragY = 0;
@@ -1744,6 +1766,20 @@ void CSplitMenu::Draw()
     }
 
     if (!m_message.empty() && Now() < m_messageUntil)
-        DrawLabel(400, 468, m_message.c_str(), 14, 1, 0.45f, 0.35f, 1, true);
-    DrawLabel(400, 574, "PADS: START JOINS   A SELECT   X LEAVE   B BACK      KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK, DRAG PADS", 11, 0.6f, 0.65f, 0.62f, 1, true);
+        DrawLabel(400, 462, m_message.c_str(), 18, 1, 0.45f, 0.35f, 1, true);
+    // What the selected row is about.
+    const char* help = "";
+    switch (m_row)
+    {
+    case Row_Players: help = "MORE PLAYERS CAN JOIN LATER: START ON A CONTROLLER, WHILE YOU PLAY"; break;
+    case Row_Layout: help = m_players == 1 ? "ONE PLAYER HAS THE WHOLE SCREEN" : m_layout == 2 ? "VIEWS ON SEVERAL MONITORS" : m_players == 2 ? "CAN ALSO BE CHANGED WHILE YOU PLAY" : "ALL VIEWS ON THIS MONITOR"; break;
+    case Row_Keyboard: help = "THIS PLAYER USES KEYBOARD AND MOUSE, AND CAN HAVE A CONTROLLER TOO"; break;
+    case Row_Chapter: help = "A CHAPTER STARTS FROM ITS BEGINNING"; break;
+    case Row_Difficulty: help = "THE SAME FOR ALL PLAYERS"; break;
+    case Row_Subtitles: help = "FOR ALL VIEWS"; break;
+    case Row_Sound: help = "WHOSE GAME IS HEARD: ALL VIEWS TOGETHER, OR ONLY PLAYER 1'S"; break;
+    case Row_Tags: help = "NAMES OVER TEAMMATES. EVERY PLAYER CAN CHANGE THIS WHILE PLAYING"; break;
+    }
+    DrawLabel(400, 422, help, 15, 0.72f, 0.77f, 0.74f, 1, true);
+    DrawLabel(400, 572, "PADS: START JOINS   A SELECT   X LEAVE   B BACK      KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK, DRAG PADS", 13, 0.6f, 0.65f, 0.62f, 1, true);
 }

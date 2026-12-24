@@ -63,6 +63,14 @@ As of test113 (2026-12-23). Tested by script on the ROG Ally with virtual pads, 
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## test129
+Built, not tested in the game yet.
+- Larger text on the pads page, in the pause panel and in the boxes for a lost controller, being down and the respawn: it was tiny in a quarter of the screen. Text now always fits its box in tall narrow windows (two players side by side).
+- While you hold a pad, the pads page says what dropping it does ("PLAYER 4 GETS PAD 2, PLAYER 2 GETS PAD 4").
+- LEAVE GAME says so when nobody else is playing and the game would end.
+- The pause panel shows LEFT / RIGHT CHANGE on rows with a value, and messages no longer cover its title.
+- Setup screen: a line about the selected row, and with three or four players the screen setting has two choices instead of two that look the same.
+
 ## test128
 On the Ally: Player 2 climbed a ladder in Harbor to the top, got off halfway too, and had the gun back in hand each time. No change to the game itself.
 - Test helper: `split_test goto` moves a player to a place, with their view.
