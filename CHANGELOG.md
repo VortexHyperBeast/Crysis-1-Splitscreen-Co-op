@@ -18,7 +18,6 @@ For Vortex. Tested by script on the ROG Ally with virtual controllers, not by pe
 - Subtitles ran through the pause menu.
 
 **Not proven**
-- Climbing a ladder with the newest builds. Ladders were last checked on test34.
 - Real controllers in hand, and a full playthrough by people with real fights.
 - Several real monitors (on hold, as you asked).
 
@@ -65,7 +64,7 @@ As of test113 (2026-12-23). Tested by script on the ROG Ally with virtual pads, 
 - Civilian cars like the one in Harbor have only 2 seats.
 
 ## test128
-Built, not tested in the game yet. No change to the game itself.
+On the Ally: Player 2 climbed a ladder in Harbor to the top, got off halfway too, and had the gun back in hand each time. No change to the game itself.
 - Test helper: `split_test goto` moves a player to a place, with their view.
 
 ## test127
