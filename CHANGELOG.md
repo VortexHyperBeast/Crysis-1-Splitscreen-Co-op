@@ -64,8 +64,8 @@ As of test113 (2026-12-23). Tested by script on the ROG Ally with virtual pads, 
 - Civilian cars like the one in Harbor have only 2 seats.
 
 ## test131
-Built, not tested in the game yet.
-- Cutscenes should run smoother with several players: the windows behind the scene draw the world only four times a second.
+On the Ally with four players: all views came back normally after a scene and after a skipped one. The box for a lost controller appears after the scene and fits (two players stacked). Not confirmed yet: a scene cut off by a level change, the setup screen, the pads page and LEAVE GAME with one player left.
+- Cutscenes run smoother with several players: the windows behind the scene draw the world only about four times a second. Reckoning's opening, four players: 28 to 30 fps, before 20 to 24.
 - Menus: larger text once more, and more room between the title and the monitor on the pads page.
 
 ## test130
