@@ -42,12 +42,12 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - Civilian cars like the one in Harbor have only 2 seats.
 
 ## test119
-Not built yet.
+Built, not tested in the game yet.
 - A window could crash during a scene: the engine's own particle thread used an effect that was already gone (seen once, Player 2 in Ascension's opening scene). That thread is now off in split-screen.
 - LEAVE GAME waits until a level has finished loading.
 
 ## test118
-Built, not tested in the game yet.
+Passed on the Ally: Esc menu, no shots while dragging, controller after a mouse drag, B closes the page, chapter chain to the campaign end with players joining on the way. Not seen in a real dialogue yet: subtitles with the pause menu open.
 - Esc in a running game opens the menu on its first page with the SPLITSCREEN CO-OP button. Before, it always opened on MULTIPLAYER.
 - Subtitles no longer run through the text of the pause menu. They are back when it closes.
 - Test helper: `split_test front 1 2` puts a teammate in view.
