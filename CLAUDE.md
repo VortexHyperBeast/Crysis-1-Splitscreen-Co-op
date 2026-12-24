@@ -58,7 +58,7 @@ fed by its own pad.
 - Empty hands after bleeding out (test111, Exodus): same cause as above, most likely; older safety check in `CCoopPlayer::UpdateItemSync`, log "empty hands after spawn".
 - Launcher: `Get-MenuGraphics` gives every window the menu's graphics levels; `Keep-Log` keeps the last 5 logs each in "Old logs".
 - Rejoin returns the vehicle seat (`UpdateSeatReturns`), else a free one in another team vehicle (`FreeTeamVehicle`).
-- Logs with -TestHelpers: "[SplitTest] SETTINGS scene= drawn=WxH", FRAMES every 30 s, HANDS at every change; also "Map opened/closed", "Pad N: BACK pressed/released", "BACK belongs to the skip vote".
+- Logs with -TestHelpers: "[SplitTest] SETTINGS scene= drawn=WxH" (after test115: 2 s after every change of size), FRAMES every 30 s, HANDS at every change; also "Map opened/closed", "Pad N: BACK pressed/released", "BACK belongs to the skip vote".
 - Stability: 45 min 4P Harbor (test102), 30 min 4P Paradise (test109), 20 min 4P Recovery (test112). Client memory grew ~1.5 MB/min in Harbor (probably the engine), flat in the other two.
 - Onslaught tank gunners pass on test107 (view follows, both turn and fire; "SEATCHECK agrees=1"). Cause was the late vehicle reset on the client: reset 1.5 s before seating, client never resets a taken vehicle. `split_test gun N` presses for a gunner ("[SplitTest] GUN"). The driver never controls the mounted gun in co-op (`v_driverControlledMountedGuns` 0).
 - Player 1's window is only full-screen size during scenes; over 15 min 4P it averaged 39 fps, the others 37. To hold BACK past a scene's natural end use ONE player (`split_test back 1 29 7`); two votes skip the scene in 2P.

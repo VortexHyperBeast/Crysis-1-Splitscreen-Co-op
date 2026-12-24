@@ -179,7 +179,7 @@ inline Area MonitorArea(const TeamView& view, float square)
     const float aspect = right > left && bottom > top ? (right - left) / (bottom - top) : 16.0f / 9;
     float h = 300, w = h * aspect * square;
     if (w > 740) { h *= 740 / w; w = 740; }
-    return {400 - w * 0.5f, 82 + (300 - h) * 0.5f, w, h};
+    return {400 - w * 0.5f, 90 + (300 - h) * 0.5f, w, h};
 }
 
 // Focus items: 0-3 = the views, 4-7 = the free pads. No width = not there.
@@ -192,7 +192,7 @@ inline Area ItemArea(const TeamView& view, float square, int item)
         int index = 0, count = 0;
         for (int i = 0; i < 4; ++i) if (view.Free(i)) { if (i < item - 4) ++index; ++count; }
         const float w = Lesser(120.0f * square, 180.0f), step = w + 12 * square;
-        return {400 - (count * step - 12 * square) * 0.5f + index * step, 414, w, 62};
+        return {400 - (count * step - 12 * square) * 0.5f + index * step, 420, w, 62};
     }
     const TeamView::Player& p = view.players[item];
     if (!p.in || p.w <= 0) return {};
@@ -242,9 +242,9 @@ inline void TeamPage(Canvas& canvas, const TeamView& view)
 {
     const Color white = {1, 1, 1}, soft = {0.72f, 0.77f, 0.74f};
     canvas.Rect(0, 0, 800, 600, {0.01f, 0.02f, 0.02f}, 0.86f);
-    canvas.Label(400, 18, "SPLITSCREEN CO-OP", 24, kAccent, 1, true);
-    canvas.Label(400, 48, view.mouse ? "DRAG A CONTROLLER ONTO THE VIEW IT SHOULD PLAY" : "MOVE A CONTROLLER TO THE VIEW IT SHOULD PLAY", 12, soft, 1, true);
-    canvas.Rect(400 - 170 * canvas.square, 68, 340 * canvas.square, 1.5f, kAccent, 0.7f);
+    canvas.Label(400, 28, "SPLITSCREEN CO-OP", 24, kAccent, 1, true);
+    canvas.Label(400, 57, view.mouse ? "DRAG A CONTROLLER ONTO THE VIEW IT SHOULD PLAY" : "MOVE A CONTROLLER TO THE VIEW IT SHOULD PLAY", 12, soft, 1, true);
+    canvas.Rect(400 - 170 * canvas.square, 76, 340 * canvas.square, 1.5f, kAccent, 0.7f);
 
     const Area m = MonitorArea(view, canvas.square);
     canvas.Rect(m.x - 5 * canvas.square, m.y - 5, m.w + 10 * canvas.square, m.h + 10, {0.27f, 0.30f, 0.29f}, 1);
@@ -290,7 +290,7 @@ inline void TeamPage(Canvas& canvas, const TeamView& view)
         canvas.Label(a.CenterX(), a.y + 44, "FREE", 10, soft, 1, true);
     }
     if (view.Count() < 4)
-        canvas.Label(400, spare ? 484.0f : 434.0f, spare ? "PRESS START ON A FREE PAD TO JOIN AS A NEW PLAYER" : "CONNECT ANOTHER PAD AND PRESS START TO JOIN", 12, kAccent, 0.7f + 0.3f * pulse, true);
+        canvas.Label(400, spare ? 490.0f : 440.0f, spare ? "PRESS START ON A FREE PAD TO JOIN AS A NEW PLAYER" : "CONNECT ANOTHER PAD AND PRESS START TO JOIN", 12, kAccent, 0.7f + 0.3f * pulse, true);
 
     if (view.held >= 0)
         PadIcon(canvas, view.heldX, view.heldY, 50, view.Holder(view.held) >= 0 ? kPlayers[view.Holder(view.held)] : Color{0.8f, 0.85f, 0.82f}, 1, view.held + 1);

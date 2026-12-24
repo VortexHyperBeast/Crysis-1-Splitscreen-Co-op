@@ -41,6 +41,10 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## Next build
+- The pads page in the pause menu sits a little lower, clear of the top edge of the view.
+- Test log: every window writes its drawing size again whenever it changes ("SETTINGS ... drawn=").
+
 ## test115
 Built, not tested in the game yet.
 - Players 2 and 4 stood there empty-handed after a team wipe, and whenever a player holding the pistol came back. The start pistol they had drawn was replaced by their own, and the game kept believing the old one was in their hands. Now their own pistol comes up straight away.
