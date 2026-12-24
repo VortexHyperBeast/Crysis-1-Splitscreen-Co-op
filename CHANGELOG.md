@@ -18,7 +18,7 @@ For Vortex. Tested by script on the ROG Ally with virtual controllers, not by pe
 - Subtitles ran through the pause menu.
 
 **Not proven**
-- Throwing a grenade and climbing a ladder with the newest builds.
+- Climbing a ladder with the newest builds. Ladders were last checked on test34.
 - Real controllers in hand, and a full playthrough by people with real fights.
 - Several real monitors (on hold, as you asked).
 
@@ -64,9 +64,12 @@ As of test113 (2026-12-23). Tested by script on the ROG Ally with virtual pads, 
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## test126
+## test127
 Built, not tested in the game yet. No change to the game itself.
-- Test helper: `split_test ladder` finds the ladders now.
+- Test helper: `split_test ladder` looks for ladders the way the game does.
+
+## test126
+On the Ally: a thrown grenade, and the gun is back in hand afterwards. The ladder test command found no ladder. No change to the game itself.
 
 ## test125
 Passed on the Ally: a player with bare fists picks up a gun (Player 2 in Awakening), holds it and fires. No change to the game itself.

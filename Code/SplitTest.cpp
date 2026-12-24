@@ -1141,89 +1141,142 @@ struct SLadder
     float distance;
 };
 
-void AddLadder(std::vector<SLadder>& ladders, const Matrix34& tm, IStatObj* geometry, const Vec3& from)
+bool LadderAt(const Vec3& from, const Vec3& dir, int surface, ray_hit& hit)
 {
-    // As CPlayer::IsLadderUsable wants it: upright.
-    if (!geometry || tm.GetColumn2().GetNormalizedSafe().z < 0.85f) return;
-    ladders.push_back({ tm, geometry->GetAABB(), tm.GetTranslation().GetDistance(from) });
+    return gEnv->pPhysicalWorld->RayWorldIntersection(from, dir, ent_static | ent_rigid | ent_sleeping_rigid, (geom_colltype_ray << rwi_colltype_bit) | rwi_colltype_any | 10, &hit, 1) &&
+        hit.surface_idx == surface;
 }
 
-// The foot of a ladder with floor, from where a look at it meets the ladder's own surface.
+// The foot of a ladder with floor, from where a look at it meets the ladder's own surface. The ladder can be a
+// small part of a big object, so its sides are felt for that surface.
 bool LadderFoot(const SLadder& ladder, int surface, Vec3& stand, Vec3& look)
 {
-    const Vec3 front = ladder.tm.GetColumn1().GetNormalizedSafe();
-    const Vec3 bottom = ladder.tm.TransformPoint(Vec3(ladder.box.GetCenter().x, ladder.box.GetCenter().y, ladder.box.min.z));
-    for (float side : { 1.0f, -1.0f })
-        for (float away : { 0.9f, 1.2f })
-        {
-            ray_hit hit;
-            if (!Solid(bottom + front * (side * away) + Vec3(0, 0, 1.2f), Vec3(0, 0, -3.2f), hit) || hit.n.z < 0.7f) continue;
-            stand = hit.pt + Vec3(0, 0, 0.05f);
-            const Vec3 eye = stand + Vec3(0, 0, 1.7f);
-            for (float up : { 0.0f, 0.15f, 0.3f, -0.15f, -0.3f, 0.5f, -0.5f })
-            {
-                const Vec3 at(bottom.x, bottom.y, eye.z + up);
-                if (gEnv->pPhysicalWorld->RayWorldIntersection(eye, (at - eye).GetNormalizedSafe() * 1.9f, ent_static | ent_rigid | ent_sleeping_rigid,
-                    rwi_stop_at_pierceable | rwi_ignore_back_faces, &hit, 1) && hit.surface_idx == surface)
+    const Vec3 centre = ladder.tm.TransformPoint(ladder.box.GetCenter());
+    const Vec3 half = ladder.box.GetSize() * 0.5f;
+    const Vec3 right = ladder.tm.GetColumn0(), front = ladder.tm.GetColumn1();
+    const float low = centre.z - half.z * ladder.tm.GetColumn2().GetLength();
+    for (int face = 0; face < 4; ++face)
+    {
+        Vec3 out = face < 2 ? front : right, along = face < 2 ? right : front;
+        const float depth = (face < 2 ? half.y : half.x) * out.GetLength(), width = min(20.0f, (face < 2 ? half.x : half.y) * along.GetLength());
+        out = out.GetNormalizedSafe() * (face & 1 ? -1.0f : 1.0f);
+        along = along.GetNormalizedSafe();
+        for (float u = 0; u <= width + 0.01f; u += 0.25f)
+            for (int sign = 1; sign >= (u > 0 ? -1 : 1); sign -= 2)
+                for (float up : { 1.0f, 1.7f, 2.5f, 4.0f })
                 {
-                    look = hit.pt;
-                    return true;
+                    ray_hit hit;
+                    Vec3 at = centre + out * (depth + 0.9f) + along * (u * sign);
+                    at.z = low + up;
+                    if (!LadderAt(at, out * -(1.1f + min(3.0f, depth * 2)), surface, hit)) continue;
+                    const Vec3 rung = hit.pt;
+                    if (!Solid(rung + out * 0.9f, Vec3(0, 0, -5), hit) || hit.n.z < 0.7f) continue;
+                    stand = hit.pt + Vec3(0, 0, 0.05f);
+                    const Vec3 eye = stand + Vec3(0, 0, 1.7f);
+                    for (float tilt : { 0.0f, 0.15f, -0.15f, 0.3f, -0.3f, 0.5f, -0.5f })
+                        if (LadderAt(eye, (Vec3(rung.x, rung.y, eye.z + tilt) - eye).GetNormalizedSafe() * 1.9f, surface, hit))
+                        {
+                            look = hit.pt;
+                            return true;
+                        }
                 }
-            }
-        }
+    }
     return false;
+}
+
+// Ladders as CPlayer::IsLadderUsable knows them, by the surface mat_ladder and not by a name. The game asks this on
+// the player's own machine and once more on the server, so both can run it.
+bool FindLadder(const Vec3& from, int wanted, Vec3& stand, Vec3& look, string& found)
+{
+    ISurfaceType* type = gEnv->p3DEngine->GetMaterialManager()->GetSurfaceTypeManager()->GetSurfaceTypeByName("mat_ladder");
+    const int surface = type ? int(type->GetId()) : -1;
+    std::vector<SLadder> ladders;
+    int named = 0, tilted = 0, parts = 0;
+    string example;
+    IPhysicalEntity** solids = nullptr;
+    const int count = gEnv->pPhysicalWorld->GetEntitiesInBox(Vec3(from.x - 600, from.y - 600, 0), Vec3(from.x + 600, from.y + 600, 4096), solids, ent_static);
+    for (int i = 0; i < count; ++i)
+    {
+        IRenderNode* node = static_cast<IRenderNode*>(solids[i]->GetForeignData(PHYS_FOREIGN_ID_STATIC));
+        if (IStatObj* object = node ? node->GetEntityStatObj(0) : nullptr)
+        {
+            string file = object->GetFilePath() ? object->GetFilePath() : "";
+            file.MakeLower();
+            if (file.find("ladder") != string::npos && !named++) example = file;
+        }
+        pe_status_nparts number;
+        const int all = solids[i]->GetStatus(&number);
+        for (int part = 0; part < all; ++part)
+        {
+            Matrix34 local, world;
+            local.SetIdentity();
+            world.SetIdentity();
+            pe_params_part params;
+            params.ipart = part;
+            params.pMtx3x4 = &local;
+            if (!solids[i]->GetParams(&params) || !params.pPhysGeom || !params.pPhysGeom->pGeom) continue;
+            ++parts;
+            const phys_geometry& geometry = *params.pPhysGeom;
+            const int* map = !is_unused(params.pMatMapping) && params.pMatMapping ? params.pMatMapping : geometry.pMatMapping;
+            const int mats = !is_unused(params.pMatMapping) && params.pMatMapping ? params.nMats : geometry.nMats;
+            bool ladder = geometry.surface_idx == surface;
+            for (int m = 0; map && m < mats && !ladder; ++m) ladder = map[m] == surface;
+            IStatObj* object = ladder ? static_cast<IStatObj*>(geometry.pGeom->GetForeignData(0)) : nullptr;
+            if (!object) continue;
+            pe_status_pos place;
+            place.pMtx3x4 = &world;
+            if (!solids[i]->GetStatus(&place)) continue;
+            world = world * local;
+            if (world.GetColumn2().GetNormalizedSafe().z < 0.85f) { ++tilted; continue; }
+            const AABB box = object->GetAABB();
+            const Vec3 centre = world.TransformPoint(box.GetCenter());
+            ladders.push_back({ world, box, Vec2(centre.x - from.x, centre.y - from.y).GetLength() });
+        }
+    }
+    std::sort(ladders.begin(), ladders.end(), [](const SLadder& a, const SLadder& b) { return a.distance < b.distance; });
+    int usable = 0, tried = 0;
+    bool good = false;
+    for (const SLadder& ladder : ladders)
+    {
+        if (++tried > 200) break;
+        if (!LadderFoot(ladder, surface, stand, look) || ++usable < wanted) continue;
+        good = true;
+        break;
+    }
+    found.Format("solids=%d parts=%d ladders=%u tilted=%d usable=%d surface=%d named=%d %s", count, parts, unsigned(ladders.size()), tilted, usable, surface, named, example.c_str());
+    if (!ladders.empty())
+    {
+        const Vec3 near_ = ladders[0].tm.TransformPoint(ladders[0].box.GetCenter());
+        string more;
+        more.Format(" nearest=%.1f,%.1f,%.1f", near_.x, near_.y, near_.z);
+        found += more;
+    }
+    return good;
 }
 
 void ToLadder(CActor* player, int wanted, const char* x, const char* y)
 {
     if (player->GetLinkedVehicle()) { CryLogAlways("[SplitTest] ladder: %s must be on foot", player->GetEntity()->GetName()); return; }
-    ISurfaceType* surface = gEnv->p3DEngine->GetMaterialManager()->GetSurfaceTypeManager()->GetSurfaceTypeByName("mat_ladder");
     Vec3 from = player->GetEntity()->GetWorldPos();
     if (*x && *y) from = Vec3(float(atof(x)), float(atof(y)), from.z);
-    std::vector<SLadder> ladders;
-    // A headless server has no list of brushes (GetObjectsByType gives 0), but it has their physics.
-    std::set<IRenderNode*> brushes;
-    IPhysicalEntity** solids = nullptr;
-    const int count = gEnv->pPhysicalWorld->GetEntitiesInBox(Vec3(from.x - 600, from.y - 600, 0), Vec3(from.x + 600, from.y + 600, 4096), solids, ent_static);
-    for (int i = 0; i < count; ++i)
-        if (IRenderNode* node = static_cast<IRenderNode*>(solids[i]->GetForeignData(PHYS_FOREIGN_ID_STATIC))) brushes.insert(node);
-    for (IRenderNode* brush : brushes)
+    Vec3 stand, look;
+    string found;
+    const bool good = FindLadder(from, wanted, stand, look, found);
+    Watch(player);
+    if (!good)
     {
-        Matrix34 tm;
-        tm.SetIdentity();
-        IStatObj* geometry = brush ? brush->GetEntityStatObj(0, 0, &tm) : nullptr;
-        if (!geometry) continue;
-        // Its own object, or a part of a tower or a ship.
-        bool parts = false;
-        for (int i = 0; i < geometry->GetSubObjectCount(); ++i)
-        {
-            const IStatObj::SSubObject* part = geometry->GetSubObject(i);
-            string name = part ? part->name.c_str() : "";
-            name.MakeLower();
-            if (!part || !part->pStatObj || name.find("ladder") == string::npos) continue;
-            AddLadder(ladders, tm * part->tm, part->pStatObj, from);
-            parts = true;
-        }
-        string file = geometry->GetFilePath() ? geometry->GetFilePath() : "";
-        file.MakeLower();
-        if (!parts && file.find("ladder") != string::npos) AddLadder(ladders, tm, geometry, from);
-    }
-    std::sort(ladders.begin(), ladders.end(), [](const SLadder& a, const SLadder& b) { return a.distance < b.distance; });
-    int usable = 0;
-    for (const SLadder& ladder : ladders)
-    {
-        Vec3 stand, look;
-        if (!surface || !LadderFoot(ladder, surface->GetId(), stand, look) || ++usable < wanted) continue;
-        Vec3 along = look - stand;
-        along.z = 0;
-        Rules()->MovePlayer(player, stand, Ang3(Quat::CreateRotationVDir(along.GetNormalizedSafe())));
-        LookLater(player, look, 0);
-        Watch(player);
-        CryLogAlways("[SplitTest] ladder: %s stands at %.1f,%.1f,%.1f, %.0f m from the start of the search, %u ladders within 600 m; press X in 3 s, then stick forward",
-            player->GetEntity()->GetName(), stand.x, stand.y, stand.z, ladder.distance, unsigned(ladders.size()));
+        // The player's own window has a try, to see whether only the server lacks something.
+        string ask;
+        ask.Format("ladder %.2f %.2f %d", from.x, from.y, wanted);
+        Rules()->SendFlowEvent(CCoopRules::eFlow_TestLook, player->GetEntity()->GetName(), ask);
+        CryLogAlways("[SplitTest] ladder: the server finds none (%s); now %s's own window looks, see its log", found.c_str(), player->GetEntity()->GetName());
         return;
     }
-    CryLogAlways("[SplitTest] ladder: none to use (brushes=%u ladders=%u usable=%d surface=%d)", unsigned(brushes.size()), unsigned(ladders.size()), usable, surface ? int(surface->GetId()) : -1);
+    Vec3 along = look - stand;
+    along.z = 0;
+    Rules()->MovePlayer(player, stand, Ang3(Quat::CreateRotationVDir(along.GetNormalizedSafe())));
+    LookLater(player, look, 0);
+    CryLogAlways("[SplitTest] ladder: %s stands at %.1f,%.1f,%.1f (%s); press X in 3 s, then stick forward", player->GetEntity()->GetName(), stand.x, stand.y, stand.z, found.c_str());
 }
 
 void UpdateWatch(float now)
@@ -1763,13 +1816,32 @@ Vec3 g_viewAt = Vec3(ZERO);
 bool g_viewItem = false;
 int g_viewLines = 0;
 float g_viewNext = 0;
+bool g_viewTurn = false;              // the view is still to be turned
 }
 
 void SplitTest::Look(const char* player, const char* what)
 {
     IActor* local = g_pGame->GetIGameFramework()->GetClientActor();
     if (!Enabled() || gEnv->bServer || !local || stricmp(player, local->GetEntity()->GetName())) return;
-    int item = 0;
+    int item = 0, wanted = 1;
+    Vec3 from(ZERO);
+    if (sscanf(what, "ladder %f %f %d", &from.x, &from.y, &wanted) == 3)
+    {
+        Vec3 stand, look;
+        string found;
+        const bool good = FindLadder(from, wanted, stand, look, found);
+        CryLogAlways("[SplitTest] LADDER %s in this window (%s)", good ? "found" : "none", found.c_str());
+        if (!good) return;
+        Vec3 along = look - stand;
+        along.z = 0;
+        local->GetEntity()->SetWorldTM(Matrix34::Create(Vec3(1, 1, 1), Quat::CreateRotationVDir(along.GetNormalizedSafe()), stand));
+        g_viewAt = look;
+        g_viewItem = false;
+        g_viewTurn = true;
+        g_viewLines = 6;
+        g_viewNext = gEnv->pTimer->GetCurrTime() + 1.5f;
+        return;
+    }
     if (sscanf(what, "%f %f %f %d", &g_viewAt.x, &g_viewAt.y, &g_viewAt.z, &item) != 4) return;
     g_viewItem = item != 0;
     CPlayer* actor = static_cast<CPlayer*>(local);
@@ -1785,11 +1857,18 @@ void SplitTest::UpdateLook()
 {
     if (!g_viewLines || gEnv->bServer || gEnv->pTimer->GetCurrTime() < g_viewNext) return;
     CPlayer* actor = static_cast<CPlayer*>(g_pGame->GetIGameFramework()->GetClientActor());
-    if (!actor || !actor->GetMovementController()) { g_viewLines = 0; return; }
-    --g_viewLines;
-    g_viewNext = gEnv->pTimer->GetCurrTime() + 1.0f;
+    if (!actor || !actor->GetMovementController()) { g_viewLines = 0; g_viewTurn = false; return; }
     SMovementState state;
     actor->GetMovementController()->GetMovementState(state);
+    if (g_viewTurn)
+    {
+        g_viewTurn = false;
+        g_viewNext = gEnv->pTimer->GetCurrTime() + 0.5f;
+        actor->SetViewRotation(Quat::CreateRotationVDir((g_viewAt - state.eyePosition).GetNormalizedSafe()));
+        return;
+    }
+    --g_viewLines;
+    g_viewNext = gEnv->pTimer->GetCurrTime() + 1.0f;
     const Vec3 to = g_viewAt - state.eyePosition;
     const float off = (to - state.eyeDirection * to.Dot(state.eyeDirection)).GetLength();
     COffHand* hand = static_cast<COffHand*>(actor->GetItemByClass(CItem::sOffHandClass));
