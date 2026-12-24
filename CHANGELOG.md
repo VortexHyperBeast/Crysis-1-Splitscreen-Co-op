@@ -2,8 +2,31 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## In short: everything since test86
-For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with virtual pads, not by people playing.
+## In short: what you asked for on 24 December (test114 to test125)
+For Vortex. Tested by script on the ROG Ally with virtual controllers, not by people playing.
+
+**New and working in the game**
+- **Drop in:** press START on a free controller while the game runs, and the next player joins.
+- **Drop out:** a player leaves from the pause menu, and the others' views grow. START brings them back with their weapons.
+- **Pause menu > SPLITSCREEN CO-OP:** the monitor with everyone's view, and a picture of each controller (PAD 1 to PAD 4). Move a picture to another view, by controller or mouse, and that controller plays that player.
+- **Main menu:** a big SPLITSCREEN CO-OP button on the right side, for mouse, keyboard and controller. F2 still works.
+
+**The main bugs fixed on the way**
+- Empty hands: after a respawn with the pistol, after coming back to Reckoning, and after the capture in Awakening.
+- A rare crash in Ascension's opening. The engine's own particle thread caused it, and it is now off. This costs about 1 fps.
+- The Esc menu opened on MULTIPLAYER. Now it opens on its first page.
+- Subtitles ran through the pause menu.
+
+**Not proven**
+- Picking up a gun with bare fists, throwing a grenade and climbing a ladder with the newest builds: test125 has the commands to check them.
+- Real controllers in hand, and a full playthrough by people with real fights.
+- Several real monitors (on hold, as you asked).
+
+**Not possible in co-op**
+- Picking up and throwing barrels, crates or soldiers. The game switches this off in multiplayer, and our co-op runs as multiplayer.
+
+## In short: test86 to test113
+As of test113 (2026-12-23). Tested by script on the ROG Ally with virtual pads, not by people playing.
 
 **New and tested in the game**
 - Tap BACK for a pause menu in your own part of the screen: resume, look speed, invert look, teammate tags, leave game. The others play on, and your settings are kept.
@@ -41,8 +64,12 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## test125
+Built, not tested in the game yet. No change to the game itself.
+- Test helpers: `split_test weapon <player> [class]` puts a gun in front of a player and in view, `split_test grenade <player>`, `split_test ladder <player>`.
+
 ## test124
-Built, not tested in the game yet.
+Passed on the Ally with 4 players: fists for everyone after Awakening's capture, with and without skipping the scene, in the windows and on the server; the same after leaving and returning; Reckoning's item swap; the chapters from Awakening to Ascension; the old weapon back after a vehicle and a revive in Harbor. The two safety nets did not have to step in there.
 - Awakening after the capture, the rest of the fix: the server took the team's items, but every window kept its old fists, hands and binoculars and refused the new ones, so window and server disagreed about what a player holds. The windows now forget them at the same moment.
 - Two safety nets for empty hands at any time: a window swaps a leftover item for the server's new one after 2.5 s, and the server takes up an item itself when a player says they hold something it doesn't know.
 
@@ -67,13 +94,13 @@ Passed on the Ally: a new player joining after the item swap, subtitles and the 
 - Test helpers: `split_test subtitle on|off`, `split_test input <entity> <node> <port>`, `split_test front 1 2 28`.
 
 ## test120
-On the Ally: no crash, about 1 fps slower with explosions, LEAVE GAME passed. The items in Reckoning are not tested yet.
+On the Ally: no crash, about 1 fps slower with explosions, LEAVE GAME passed. The items in Reckoning passed with test121 and test122.
 - A window could crash during a scene: the engine's own particle thread used an effect that was already gone (seen once, Player 2 in Ascension's opening scene). That thread is now off in split-screen.
 - Reckoning and Awakening take or swap everybody's items in the middle of the chapter. Whoever was away or dead then, or joins afterwards, now gets what a teammate has. Before, they could come back with the old items or with nothing.
 - LEAVE GAME waits until a level has finished loading.
 
 ## test118
-Passed on the Ally: Esc menu, no shots while dragging, controller after a mouse drag, B closes the page, chapter chain to the campaign end with players joining on the way. Not seen in a real dialogue yet: subtitles with the pause menu open.
+Passed on the Ally: Esc menu, no shots while dragging, controller after a mouse drag, B closes the page, chapter chain to the campaign end with players joining on the way. Subtitles with the pause menu open passed with test121.
 - Esc in a running game opens the menu on its first page with the SPLITSCREEN CO-OP button. Before, it always opened on MULTIPLAYER.
 - Subtitles no longer run through the text of the pause menu. They are back when it closes.
 - Test helper: `split_test front 1 2` puts a teammate in view.
@@ -94,12 +121,12 @@ Passed on the Ally: menu button by D-pad and by mouse, START only joins, draggin
 - Test log: every window writes its drawing size again whenever it changes ("SETTINGS ... drawn=").
 
 ## test115
-Built, not tested in the game yet.
+Passed on the Ally (see test116).
 - Players 2 and 4 stood there empty-handed after a team wipe, and whenever a player holding the pistol came back. The start pistol they had drawn was replaced by their own, and the game kept believing the old one was in their hands. Now their own pistol comes up straight away.
 - The keyboard keeps working for player 1 when somebody joins during the game: the new window no longer keeps the focus.
 
 ## test114
-Built, not tested in the game yet. The launcher's part (join, leave, pad moves, layout, crash, server restart) was run with stand-in windows.
+Passed on the Ally with test115 and test116, the mouse with test117. The launcher's part (join, leave, pad moves, layout, crash, server restart) was run with stand-in windows.
 - **Drop in:** press START on a controller nobody plays with, at any time in a running game, and the next player joins. The views rearrange once the new window is there. In the setup screen START joins too.
 - **Drop out:** when somebody leaves, the others' views grow to fill the screen. START brings them back with their weapons (F2 for a player with only the keyboard).
 - **Pause menu > SPLITSCREEN CO-OP:** the monitor with everyone's view and a picture of each controller. Move a controller to another view (A picks up and drops; the keyboard player drags with the mouse) and it plays that player. With two players the layout can be switched as well.
