@@ -46,6 +46,7 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2026-12-24)
+- After test118 (untested): client crash in Ascension's opening scene (Cry3DEngine+0x6CB78, RIP 0x3006CB78, read of null+0x160) = engine race: thread "ParticleUpdate" in `CParticleContainer::EmitParticles` uses freed effect geometry. `e_particles_thread` is now held at 0 (log "Particle thread off"); compare FRAMES with test118. Not caused by leaving. LEAVE waits for the end of a level load.
 - test118 (untested): Esc menu starts on its first page (`CMPHub::OnShowIngameMenu` set MainWindow=2 = MULTIPLAYER in every multiplayer game; patched to -1 for split-screen), no subtitles while our pause menu is open (`PadPaused`), `split_test front 1 2`.
 - test117 (passed): pads page takes mouse and pad together in the keyboard window (`SetMouse` whenever it is open there; `m_view.mouse` = last one used); `mouse.txt` also "key f2".
 - test116 (menu button, setup screen, Y layout, sizes passed): panels drawn with GS_NODEPTHTEST (`DrawRect`), else near geometry cuts them; plus the "After test115" items below. Pads page: Y (pad) / L (keyboard) switches the 2P layout. No pause panel during scenes, on purpose (BACK = skip vote).

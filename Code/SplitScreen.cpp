@@ -838,7 +838,8 @@ void UpdateLeave()
     IGameFramework* framework = g_pGame->GetIGameFramework();
     const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
     static bool s_disconnected = false;
-    if (g_leaveChosen && !s_disconnected)
+    // Not in the middle of a level load: the wish waits until the level is there.
+    if (g_leaveChosen && !s_disconnected && !framework->IsInLevelLoad())
     {
         s_disconnected = true;
         // Noted first: whatever happens on the way out, the player has left. The last one gets the main menu.
@@ -894,6 +895,15 @@ void SplitScreen::Update()
         // Profiles and level starts can bring the cutscene bars back; keep them off.
         if (ICVar* bars = gEnv->pConsole->GetCVar("hud_panoramicHeight"))
             if (bars->GetIVal() != 0) bars->Set(0);
+        // The engine updates particles in a thread of its own, which can still use an effect's geometry
+        // after the game has freed it: access violation in CParticleContainer::EmitParticles (Ascension's
+        // opening scene, test118). Without the thread the particles are updated while drawing.
+        if (ICVar* thread = gEnv->pConsole->GetCVar("e_particles_thread"))
+            if (thread->GetIVal() != 0)
+            {
+                thread->Set(0);
+                CryLogAlways("[SplitScreen] Particle thread off (now %d)", thread->GetIVal());
+            }
         // Every window shows subtitles the same way, whatever its profile says.
         if (g_subtitles >= 0)
             if (ICVar* subtitles = gEnv->pConsole->GetCVar("hud_subtitles"))

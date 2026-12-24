@@ -41,6 +41,11 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## test119
+Not built yet.
+- A window could crash during a scene: the engine's own particle thread used an effect that was already gone (seen once, Player 2 in Ascension's opening scene). That thread is now off in split-screen.
+- LEAVE GAME waits until a level has finished loading.
+
 ## test118
 Built, not tested in the game yet.
 - Esc in a running game opens the menu on its first page with the SPLITSCREEN CO-OP button. Before, it always opened on MULTIPLAYER.
