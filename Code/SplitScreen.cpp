@@ -980,6 +980,32 @@ void SplitScreen::OnClosing()
 
 static bool SameGameProcess(DWORD pid);
 
+// Behind a scene nobody sees this window: it draws the world only now and then (so that animations and
+// streaming keep up) and runs at 20 frames a second, which leaves the graphics card to the scene.
+static void RestBehind()
+{
+    static int s_frame = 0;
+    static DWORD s_last = 0;
+    static bool s_resting = false;
+    ICVar* render = gEnv->pConsole->GetCVar("e_render");
+    if (!render) return;
+    const bool loading = !g_pGame || g_pGame->GetIGameFramework()->IsInLevelLoad();
+    const bool rest = g_behind && !loading;
+    if (rest != s_resting)
+    {
+        s_resting = rest;
+        s_frame = 0;
+        s_last = GetTickCount();
+        if (!rest) render->Set(1);
+        CryLogAlways("[SplitScreen] Behind the scene: %s", rest ? "resting" : "drawing again");
+    }
+    if (!rest) return;
+    render->Set(s_frame++ % 5 == 0 ? 1 : 0);
+    const DWORD spent = GetTickCount() - s_last;
+    if (spent < 50) Sleep(50 - spent);
+    s_last = GetTickCount();
+}
+
 void SplitScreen::Update()
 {
     UpdateProgress();
@@ -997,6 +1023,7 @@ void SplitScreen::Update()
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
     UpdateSettings(now);
     UpdateCover(now);
+    RestBehind();
     if (now >= g_nextWindowCheck)
     {
         g_nextWindowCheck = now + 0.5f;

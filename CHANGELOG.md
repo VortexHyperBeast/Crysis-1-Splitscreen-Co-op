@@ -63,6 +63,11 @@ As of test113 (2026-12-23). Tested by script on the ROG Ally with virtual pads, 
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
+## test131
+Built, not tested in the game yet.
+- Cutscenes should run smoother with several players: the windows behind the scene draw the world only four times a second.
+- Menus: larger text once more, and more room between the title and the monitor on the pads page.
+
 ## test130
 On the Ally with four players: no cutscene flicker in normal play and in Reckoning's opening, also with a join and a pad swap during it (sampled every 40 ms). The flicker was not seen on test130, but it could not be reproduced on test128 either, so its original cause is not proven. The menu changes below are not checked in the game yet.
 - Cutscenes: the picture could jump between the full-screen scene and the split views. The windows put themselves in order twice a second, each on its own. Now they agree: the scene covers the monitor when all players there have it, the other windows show nothing until it is over, and the order is left alone while it is right. If one player really plays on, everyone keeps their own view.
