@@ -41,9 +41,10 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## test119
+## test120
 Built, not tested in the game yet.
 - A window could crash during a scene: the engine's own particle thread used an effect that was already gone (seen once, Player 2 in Ascension's opening scene). That thread is now off in split-screen.
+- Reckoning and Awakening take or swap everybody's items in the middle of the chapter. Whoever was away or dead then, or joins afterwards, now gets what a teammate has. Before, they could come back with the old items or with nothing.
 - LEAVE GAME waits until a level has finished loading.
 
 ## test118

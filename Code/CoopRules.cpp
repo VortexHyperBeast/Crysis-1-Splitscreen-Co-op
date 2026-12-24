@@ -4353,6 +4353,35 @@ void CCoopRules::Equip(CActor* actor)
             m_aliveInventory.erase(left);
         }
     }
+    // The level has taken or swapped the team's items (Awakening's capture, Reckoning's bridge) while this
+    // player was away, dead or not yet in the game: they get what a teammate has now, not empty hands.
+    const auto own = m_savedPlayers.find(self);
+    if (SplitScreen::AutoStartPlayers() > 0 && m_disarmed && (own == m_savedPlayers.end() || own->second.items.empty()))
+    {
+        SavedPlayer copy;
+        string from;
+        for (int channel : m_joinedChannels)
+        {
+            CActor* mate = channel != self ? GetActorByChannelId(channel) : nullptr;
+            if (!mate || !mate->GetInventory()) continue;
+            const bool living = mate->GetHealth() > 0 && !mate->GetSpectatorMode();
+            const auto last = m_savedPlayers.find(channel);
+            if (!living && last == m_savedPlayers.end()) continue;
+            SavedPlayer theirs = living ? SaveInventory(mate) : last->second;
+            if (theirs.items.empty()) continue;
+            if (!copy.items.empty() && !living) continue;
+            copy = theirs;
+            from = mate->GetEntity()->GetName();
+            if (living) break;
+        }
+        if (!copy.items.empty())
+        {
+            copy.name = actor->GetEntity()->GetName();
+            copy.vehicle = 0;
+            m_savedPlayers[self] = copy;
+            CryLogAlways("[SplitScreen] items: channel=%d gets the same %u items as %s", self, unsigned(copy.items.size()), from.c_str());
+        }
+    }
     // Awakening's capture takes every weapon, and only what is picked up after it goes on to Core. Whoever
     // brings no gun starts with the chapter's own pack instead of staying unarmed to the end of the campaign.
     if (SplitScreen::AutoStartPlayers() > 0 && carried != s_carried.end() && !CoopMode::Fleet() && !HasGun(carried->second.items))
@@ -4478,6 +4507,8 @@ void CCoopRules::DisarmTeam()
     if (!m_coop || !gEnv->bServer) return;
     m_disarmed = true;
     m_savedPlayers.clear();
+    // What somebody left with before this no longer counts when they come back.
+    m_aliveInventory.clear();
     for (int channel : m_joinedChannels)
     {
         CActor* actor = GetActorByChannelId(channel);
