@@ -41,8 +41,12 @@ For Vortex, as of test113 (2026-12-23). Tested by script on the ROG Ally with vi
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
 
-## test122
+## test123
 Built, not tested in the game yet.
+- Awakening after the capture: the whole team stood there with nothing in hand. The level takes all weapons while the scene has them put away and then hands out fists, which nothing selected. Now they are taken a second after the scene. This covers any place where a level swaps items during a scene.
+
+## test122
+Passed on the Ally: fists after returning to Reckoning, two swaps at once, the teammate's tag beside the pause menu.
 - Somebody who returned to Reckoning after the item swap stood there with nothing in hand, not even fists. The game drops a new item while the old one of its kind is still there, and the old one went a moment later. Such items are now taken after all; this also covers what the others see in a teammate's hands.
 - Both safety checks for empty hands fall back to bare fists.
 - Test helper: `split_test swap 2 3`.

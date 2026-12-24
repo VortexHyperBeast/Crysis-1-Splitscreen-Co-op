@@ -169,13 +169,14 @@ void CCoopPlayer::UpdateNotTaken(IInventory& inventory, float frameTime)
     }
 }
 
-// Something into empty hands: a gun, else whatever there is, bare fists at the least.
+// Something into empty hands: a gun, else bare fists, else whatever there is (binoculars).
 void CCoopPlayer::TakeAnyItem()
 {
     if (!GetCurrentItem()) SelectNextItem(1, false, "primary");
-    if (!GetCurrentItem()) SelectNextItem(1, false, nullptr);
+    if (!GetCurrentItem()) SelectNextItem(1, false, "secondary");
     if (!GetCurrentItem())
         if (CItem* fists = GetItemByClass(CItem::sFistsClass)) SelectItem(fists->GetEntityId(), false);
+    if (!GetCurrentItem()) SelectNextItem(1, false, nullptr);
 }
 
 void CCoopPlayer::ApplyNetItem()
@@ -253,6 +254,31 @@ void CCoopPlayer::UpdateLostItem(IInventory& inventory, bool canSelect, float fr
     }
 }
 
+// Nothing in the hands and nothing put away that could come back, although the player owns something: the level
+// took the weapon that a scene had put away and handed out others (Awakening's capture, which gives the fists).
+void CCoopPlayer::UpdateBareHands(IInventory& inventory, float frameTime)
+{
+    COffHand* offHand = static_cast<COffHand*>(GetItemByClass(CItem::sOffHandClass));
+    const SPlayerStats* stats = static_cast<const SPlayerStats*>(GetActorStats());
+    if (GetCurrentItem() || GetHolsteredItem() || inventory.GetCount() <= 0 || GetHealth() <= 0 || GetSpectatorMode() || GetLinkedVehicle() ||
+        (offHand && offHand->GetOffHandState() != eOHS_INIT_STATE) || (stats && (stats->isOnLadder || stats->inFreefall.Value() > 0)) ||
+        CCoopRevive::Downed(GetEntityId()) || g_pGame->GetIGameFramework()->GetIViewSystem()->IsPlayingCutScene())
+    {
+        m_bareAge = 0;
+        return;
+    }
+    m_bareAge += frameTime;
+    if (m_bareAge < 1.0f) return;
+    m_bareAge = -4.0f;   // the next try, if this one fails
+    // Forget what was put away and is gone; as long as it is remembered nothing else can be put away.
+    if (inventory.GetHolsteredItem()) inventory.HolsterItem(false);
+    if (!GetCurrentItem() && inventory.GetCurrentItem()) inventory.SetCurrentItem(0);
+    TakeAnyItem();
+    const string hands = GetCurrentItem() ? GetCurrentItem()->GetEntity()->GetClass()->GetName() : "nothing";
+    if (hands != "nothing" || !m_bareLogged) CryLogAlways("[SplitScreen] bare hands: took %s of %d items", hands.c_str(), inventory.GetCount());
+    m_bareLogged = hands == "nothing";
+}
+
 void CCoopPlayer::UpdateItemSync(float frameTime)
 {
     if (!gEnv->bMultiplayer)
@@ -319,6 +345,7 @@ void CCoopPlayer::UpdateItemSync(float frameTime)
                 CryLogAlways("[SplitScreen] empty hands after spawn: took %s (put away before: %d)", GetCurrentItem() ? GetCurrentItem()->GetEntity()->GetClass()->GetName() : "nothing", holstered ? 1 : 0);
             }
         }
+        if (SplitScreen::Enabled()) UpdateBareHands(*inventory, frameTime);
         const EntityId current = inventory->GetCurrentItem();
         if (current != m_sentItem)
         {

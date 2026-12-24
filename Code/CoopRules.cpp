@@ -4619,7 +4619,7 @@ void CCoopRules::RestoreSavedInventory(CActor* actor)
     {
         // Nothing known to have been in the hands: the first weapon they own, never empty hands beside a full inventory.
         hands = "";
-        for (const char* weapon : { "SCAR", "FY71", "SMG", "Shotgun", "GaussRifle", "DSG1", "Hurricane", "SOCOM" })
+        for (const char* weapon : { "SCAR", "FY71", "SMG", "Shotgun", "GaussRifle", "DSG1", "Hurricane", "SOCOM", "Fists" })
             if (hands.empty() && has(weapon)) hands = weapon;
     }
     if (!hands.empty())
