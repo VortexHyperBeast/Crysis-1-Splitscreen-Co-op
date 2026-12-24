@@ -2432,6 +2432,11 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         CryLogAlways("[SplitTest] SUBTITLE %s (hud=%d hud_subtitles=%d)", show ? "on" : "off", m_hud ? 1 : 0, subtitles ? subtitles->GetIVal() : -1);
         return true;
     }
+    else if (params.kind == eFlow_TestLook)
+    {
+        SplitTest::Look(params.text, params.arg);
+        return true;
+    }
     else if (params.kind == eFlow_TestBack)
     {
         SplitTest::HoldBack(params.text, params.arg);
@@ -5510,6 +5515,7 @@ void CCoopRules::PostUpdate(float frameTime)
     UpdateVehicleUse();
     SplitTest::UpdateSpeed();
     SplitTest::UpdateGun();
+    SplitTest::UpdateLook();
     SplitTest::UpdateKeys();
     SplitTest::UpdateFrames();
     // Reapply after native actor/item updates, even while the HUD is hidden.

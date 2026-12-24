@@ -6,6 +6,7 @@
 #include "CoopRules.h"
 #include "Game.h"
 #include "NanoSuit.h"
+#include "OffHand.h"
 #include "Player.h"
 #include "VehicleMovementBase.h"
 #include "Weapon.h"
@@ -21,6 +22,7 @@
 #include <ILevelSystem.h>
 #include <IViewSystem.h>
 #include <IRenderer.h>
+#include <IStatObj.h>
 #include <IVehicleSystem.h>
 #include <algorithm>
 #include <cstdlib>
@@ -55,6 +57,12 @@ float g_shootEnds = 0, g_shootNext = 0;
 EntityId g_rider = 0, g_ride = 0;
 float g_rideAt = 0;
 EntityId g_protect = 0;
+EntityId g_watch = 0;                 // weapon, grenade and ladder: the player whose hands go to the log
+float g_watchUntil = 0;
+string g_watched;
+EntityId g_lookPlayer = 0, g_lookItem = 0;
+Vec3 g_lookAt = Vec3(ZERO);
+float g_lookTime = 0;
 EntityId g_enter = 0;                 // the trigger the team is put into, and the areas left to try
 std::vector<EntityId> g_enterAreas;
 float g_enterAt = 0;
@@ -1067,6 +1075,186 @@ void Ride(CActor* player)
     CryLogAlways("[SplitTest] ride %s goes to %s, %.0f m from the respawn point", player->GetEntity()->GetName(), best->GetEntity()->GetName(), nearest);
 }
 
+void Watch(CActor* player)
+{
+    g_watch = player->GetEntityId();
+    g_watchUntil = gEnv->pTimer->GetCurrTime() + 60;
+    g_watched = "";
+}
+
+void LookLater(CActor* player, const Vec3& at, EntityId item)
+{
+    g_lookPlayer = player->GetEntityId();
+    g_lookItem = item;
+    g_lookAt = at;
+    g_lookTime = gEnv->pTimer->GetCurrTime() + 1.5f;
+}
+
+bool Solid(const Vec3& from, const Vec3& dir, ray_hit& hit)
+{
+    return gEnv->pPhysicalWorld->RayWorldIntersection(from, dir, ent_static | ent_terrain, rwi_stop_at_pierceable | (geom_colltype_player << rwi_colltype_bit), &hit, 1) > 0;
+}
+
+void PlaceWeapon(CActor* player, const char* name)
+{
+    if (player->GetLinkedVehicle()) { CryLogAlways("[SplitTest] weapon: %s must be on foot", player->GetEntity()->GetName()); return; }
+    SEntitySpawnParams params;
+    params.pClass = gEnv->pEntitySystem->GetClassRegistry()->FindClass(name);
+    if (!params.pClass || !g_pGame->GetIGameFramework()->GetIItemSystem()->IsItemClass(name)) { CryLogAlways("[SplitTest] weapon: no item class %s", name); return; }
+    const Vec3 pos = player->GetEntity()->GetWorldPos();
+    const float yaw = Ang3(player->GetEntity()->GetWorldRotation()).z;
+    // In front if there is floor and nothing in between, else to a side.
+    for (int turn : { 0, 1, -1, 2, -2, 3, -3, 4 })
+    {
+        const Vec3 along = Matrix33::CreateRotationZ(yaw + turn * gf_PI * 0.25f).GetColumn1();
+        ray_hit hit;
+        if (Solid(pos + Vec3(0, 0, 0.8f), along * 1.6f, hit)) continue;
+        if (!Solid(pos + along * 1.2f + Vec3(0, 0, 0.8f), Vec3(0, 0, -1.6f), hit) || hit.n.z < 0.8f) continue;
+        params.sName = "SplitTestItem";
+        params.vPosition = hit.pt + Vec3(0, 0, 0.25f);
+        params.nFlags = 0;
+        IEntity* entity = gEnv->pEntitySystem->SpawnEntity(params);
+        if (!entity) break;
+        LookLater(player, hit.pt + Vec3(0, 0, 0.1f), entity->GetId());
+        Watch(player);
+        CryLogAlways("[SplitTest] weapon: %s lies at %.1f,%.1f,%.1f in front of %s, press X in 3 s", name, hit.pt.x, hit.pt.y, hit.pt.z, player->GetEntity()->GetName());
+        return;
+    }
+    CryLogAlways("[SplitTest] weapon: no free floor around %s", player->GetEntity()->GetName());
+}
+
+void GiveGrenades(CActor* player)
+{
+    IEntityClass* type = gEnv->pEntitySystem->GetClassRegistry()->FindClass("explosivegrenade");
+    IInventory* inventory = player->GetInventory();
+    if (!type || !inventory) return;
+    inventory->SetAmmoCount(type, 3);
+    player->GetGameObject()->InvokeRMI(CActor::ClSetAmmo(), CActor::AmmoParams(type->GetName(), 3), eRMI_ToRemoteClients);
+    Watch(player);
+    CryLogAlways("[SplitTest] grenade: %s has 3 frag grenades", player->GetEntity()->GetName());
+}
+
+struct SLadder
+{
+    Matrix34 tm;
+    AABB box;
+    float distance;
+};
+
+void AddLadder(std::vector<SLadder>& ladders, const Matrix34& tm, IStatObj* geometry, const Vec3& from)
+{
+    // As CPlayer::IsLadderUsable wants it: upright.
+    if (!geometry || tm.GetColumn2().GetNormalizedSafe().z < 0.85f) return;
+    ladders.push_back({ tm, geometry->GetAABB(), tm.GetTranslation().GetDistance(from) });
+}
+
+// The foot of a ladder with floor, from where a look at it meets the ladder's own surface.
+bool LadderFoot(const SLadder& ladder, int surface, Vec3& stand, Vec3& look)
+{
+    const Vec3 front = ladder.tm.GetColumn1().GetNormalizedSafe();
+    const Vec3 bottom = ladder.tm.TransformPoint(Vec3(ladder.box.GetCenter().x, ladder.box.GetCenter().y, ladder.box.min.z));
+    for (float side : { 1.0f, -1.0f })
+        for (float away : { 0.9f, 1.2f })
+        {
+            ray_hit hit;
+            if (!Solid(bottom + front * (side * away) + Vec3(0, 0, 1.2f), Vec3(0, 0, -3.2f), hit) || hit.n.z < 0.7f) continue;
+            stand = hit.pt + Vec3(0, 0, 0.05f);
+            const Vec3 eye = stand + Vec3(0, 0, 1.7f);
+            for (float up : { 0.0f, 0.15f, 0.3f, -0.15f, -0.3f, 0.5f, -0.5f })
+            {
+                const Vec3 at(bottom.x, bottom.y, eye.z + up);
+                if (gEnv->pPhysicalWorld->RayWorldIntersection(eye, (at - eye).GetNormalizedSafe() * 1.9f, ent_static | ent_rigid | ent_sleeping_rigid,
+                    rwi_stop_at_pierceable | rwi_ignore_back_faces, &hit, 1) && hit.surface_idx == surface)
+                {
+                    look = hit.pt;
+                    return true;
+                }
+            }
+        }
+    return false;
+}
+
+void ToLadder(CActor* player, int wanted)
+{
+    if (player->GetLinkedVehicle()) { CryLogAlways("[SplitTest] ladder: %s must be on foot", player->GetEntity()->GetName()); return; }
+    ISurfaceType* surface = gEnv->p3DEngine->GetMaterialManager()->GetSurfaceTypeManager()->GetSurfaceTypeByName("mat_ladder");
+    const Vec3 from = player->GetEntity()->GetWorldPos();
+    std::vector<SLadder> ladders;
+    std::vector<IRenderNode*> brushes(gEnv->p3DEngine->GetObjectsByType(eERType_Brush), nullptr);
+    if (!brushes.empty()) gEnv->p3DEngine->GetObjectsByType(eERType_Brush, &brushes[0]);
+    for (IRenderNode* brush : brushes)
+    {
+        Matrix34 tm;
+        tm.SetIdentity();
+        IStatObj* geometry = brush ? brush->GetEntityStatObj(0, 0, &tm) : nullptr;
+        if (!geometry) continue;
+        // Its own object, or a part of a tower or a ship.
+        bool parts = false;
+        for (int i = 0; i < geometry->GetSubObjectCount(); ++i)
+        {
+            const IStatObj::SSubObject* part = geometry->GetSubObject(i);
+            string name = part ? part->name.c_str() : "";
+            name.MakeLower();
+            if (!part || !part->pStatObj || name.find("ladder") == string::npos) continue;
+            AddLadder(ladders, tm * part->tm, part->pStatObj, from);
+            parts = true;
+        }
+        string file = geometry->GetFilePath() ? geometry->GetFilePath() : "";
+        file.MakeLower();
+        if (!parts && file.find("ladder") != string::npos) AddLadder(ladders, tm, geometry, from);
+    }
+    std::sort(ladders.begin(), ladders.end(), [](const SLadder& a, const SLadder& b) { return a.distance < b.distance; });
+    int usable = 0;
+    for (const SLadder& ladder : ladders)
+    {
+        Vec3 stand, look;
+        if (!surface || !LadderFoot(ladder, surface->GetId(), stand, look) || ++usable < wanted) continue;
+        Vec3 along = look - stand;
+        along.z = 0;
+        Rules()->MovePlayer(player, stand, Ang3(Quat::CreateRotationVDir(along.GetNormalizedSafe())));
+        LookLater(player, look, 0);
+        Watch(player);
+        CryLogAlways("[SplitTest] ladder: %s stands at %.1f,%.1f,%.1f, %.0f m from before, %u ladders in the level; press X in 3 s, then stick forward",
+            player->GetEntity()->GetName(), stand.x, stand.y, stand.z, ladder.distance, unsigned(ladders.size()));
+        return;
+    }
+    CryLogAlways("[SplitTest] ladder: none to use (brushes=%u ladders=%u usable=%d surface=%d)", unsigned(brushes.size()), unsigned(ladders.size()), usable, surface ? int(surface->GetId()) : -1);
+}
+
+void UpdateWatch(float now)
+{
+    if (g_lookPlayer && now >= g_lookTime)
+    {
+        IEntity* player = gEnv->pEntitySystem->GetEntity(g_lookPlayer);
+        IEntity* item = gEnv->pEntitySystem->GetEntity(g_lookItem);
+        // The item has come to rest by now.
+        if (item)
+        {
+            AABB box;
+            item->GetWorldBounds(box);
+            g_lookAt = box.GetCenter();
+        }
+        string at;
+        at.Format("%.3f %.3f %.3f %d", g_lookAt.x, g_lookAt.y, g_lookAt.z, item ? 1 : 0);
+        if (player) Rules()->SendFlowEvent(CCoopRules::eFlow_TestLook, player->GetName(), at);
+        g_lookPlayer = 0;
+    }
+    if (!g_watch) return;
+    IActor* found = ActorOf(g_watch);
+    if (!found || now >= g_watchUntil) { g_watch = 0; return; }
+    CPlayer* player = static_cast<CPlayer*>(found);
+    IItem* item = player->GetCurrentItem();
+    IInventory* inventory = player->GetInventory();
+    IEntityClass* grenade = gEnv->pEntitySystem->GetClassRegistry()->FindClass("explosivegrenade");
+    string line;
+    line.Format("hands=%s ladder=%d items=%d grenades=%d", item ? item->GetEntity()->GetClass()->GetName() : "nothing",
+        static_cast<SPlayerStats*>(player->GetActorStats())->isOnLadder ? 1 : 0, inventory ? inventory->GetCount() : 0,
+        inventory && grenade ? inventory->GetAmmoCount(grenade) : 0);
+    if (line == g_watched) return;
+    g_watched = line;
+    CryLogAlways("[SplitTest] WATCH %s %s health=%d z=%.1f", player->GetEntity()->GetName(), line.c_str(), player->GetHealth(), player->GetEntity()->GetWorldPos().z);
+}
+
 void UpdateRide(float now)
 {
     if (!g_rider || now < g_rideAt) return;
@@ -1164,6 +1352,9 @@ void Command(IConsoleCmdArgs* args)
         CActor* mate = PlayerArg(arg(3));
         if (player && mate) Front(player, mate, float(atof(arg(4))));
     }
+    else if (!stricmp(verb, "weapon") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) PlaceWeapon(actor, *arg(3) ? arg(3) : "FY71"); }
+    else if (!stricmp(verb, "grenade") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) GiveGrenades(actor); }
+    else if (!stricmp(verb, "ladder") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) ToLadder(actor, max(1, atoi(arg(3)))); }
     else if (!stricmp(verb, "flat") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) Flat(actor); }
     else if (!stricmp(verb, "speed") && *arg(2))
     {
@@ -1255,7 +1446,7 @@ void SplitTest::Update(CCoopRules& rules)
         g_finishNext = now + 4;
         g_finishSince = -1;
         g_finishStep = g_finishNudges = g_finishStory = 0;
-        g_shooter = g_rider = g_protect = g_enter = 0;
+        g_shooter = g_rider = g_protect = g_enter = g_watch = g_lookPlayer = 0;
         g_fired.clear();
     }
     if (now >= s_next)
@@ -1276,6 +1467,7 @@ void SplitTest::Update(CCoopRules& rules)
     UpdateFinish(now);
     UpdateShoot(now);
     UpdateRide(now);
+    UpdateWatch(now);
     UpdateProtect(now);
 }
 
@@ -1558,6 +1750,51 @@ void SplitTest::Speed(const char* player)
     g_speedPlayer = player;
     g_speedNext = 0;
     g_speedUntil = gEnv->pTimer->GetCurrTime() + 10;
+}
+
+namespace
+{
+Vec3 g_viewAt = Vec3(ZERO);
+bool g_viewItem = false;
+int g_viewLines = 0;
+float g_viewNext = 0;
+}
+
+void SplitTest::Look(const char* player, const char* what)
+{
+    IActor* local = g_pGame->GetIGameFramework()->GetClientActor();
+    if (!Enabled() || gEnv->bServer || !local || stricmp(player, local->GetEntity()->GetName())) return;
+    int item = 0;
+    if (sscanf(what, "%f %f %f %d", &g_viewAt.x, &g_viewAt.y, &g_viewAt.z, &item) != 4) return;
+    g_viewItem = item != 0;
+    CPlayer* actor = static_cast<CPlayer*>(local);
+    SMovementState state;
+    actor->GetMovementController()->GetMovementState(state);
+    actor->SetViewRotation(Quat::CreateRotationVDir((g_viewAt - state.eyePosition).GetNormalizedSafe()));
+    g_viewLines = 6;
+    g_viewNext = gEnv->pTimer->GetCurrTime() + 0.5f;
+}
+
+// What this window makes of it: how far off the view is, and whether X would do anything here.
+void SplitTest::UpdateLook()
+{
+    if (!g_viewLines || gEnv->bServer || gEnv->pTimer->GetCurrTime() < g_viewNext) return;
+    CPlayer* actor = static_cast<CPlayer*>(g_pGame->GetIGameFramework()->GetClientActor());
+    if (!actor || !actor->GetMovementController()) { g_viewLines = 0; return; }
+    --g_viewLines;
+    g_viewNext = gEnv->pTimer->GetCurrTime() + 1.0f;
+    SMovementState state;
+    actor->GetMovementController()->GetMovementState(state);
+    const Vec3 to = g_viewAt - state.eyePosition;
+    const float off = (to - state.eyeDirection * to.Dot(state.eyeDirection)).GetLength();
+    COffHand* hand = static_cast<COffHand*>(actor->GetItemByClass(CItem::sOffHandClass));
+    IItem* held = actor->GetCurrentItem();
+    if (g_viewItem)
+        CryLogAlways("[SplitTest] LOOK item distance=%.2f off=%.2f (below 0.45) offhand=%d pickup=%d hands=%s", to.GetLength(), off, hand ? hand->GetOffHandState() : -1,
+            hand ? hand->CanPerformPickUp(actor) : -1, held ? held->GetEntity()->GetClass()->GetName() : "nothing");
+    else
+        CryLogAlways("[SplitTest] LOOK ladder distance=%.2f off=%.2f offhand=%d usable=%d on=%d hands=%s", to.GetLength(), off, hand ? hand->GetOffHandState() : -1,
+            actor->IsLadderUsable() ? 1 : 0, static_cast<SPlayerStats*>(actor->GetActorStats())->isOnLadder ? 1 : 0, held ? held->GetEntity()->GetClass()->GetName() : "nothing");
 }
 
 void SplitTest::HoldBack(const char* player, const char* times)

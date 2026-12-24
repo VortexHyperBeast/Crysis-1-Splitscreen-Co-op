@@ -30,6 +30,13 @@ class CCoopRules;
 //   split_test subtitle on|off           every window shows a test subtitle until it is switched off
 //   split_test front <player> <teammate> [degrees]  both on flat open ground, the teammate 6 m in front of the player and in view,
 //                                        [degrees] to the right of the middle (28 = beside the pause menu's panel)
+//   split_test weapon <player> [class]   a gun (FY71 without a class) on the floor 1.2 m in front of the player where they stand, and the view
+//                                        turned to it after 1.5 s. Then press X. "[SplitTest] LOOK" in the player's log says whether the window
+//                                        can pick it up from there, "[SplitTest] WATCH" in the server's what the server puts into the hands
+//   split_test grenade <player>          three frag grenades, and WATCH
+//   split_test ladder <player> [n]       puts the player at the foot of the nearest ladder (n = the n-th nearest), facing it. X = grab it,
+//                                        left stick forward = climb. WATCH shows ladder=1, then the weapon that comes back
+//                                        Barrels, crates and soldiers can't be picked up or thrown in multiplayer, so there is no test for it
 //   split_test gun <player>              for a player in a vehicle, 10 s, in the server log and the player's own ("[SplitTest] GUN"): the seat's
 //                                        weapons with their aim angles, shots and ammo. Presses by itself: 1-4 s right stick + RT on the pad,
 //                                        5-8 s the same given straight to the vehicle. Only the second moves the gun = the pad bindings are at fault
@@ -52,6 +59,9 @@ void Shutdown();
 void Update(CCoopRules& rules);
 // Server and clients: the vehicle that this player rides in goes to the log for 10 s.
 void Speed(const char* player);
+// Client: the named player's view turns to a point. what: "<x> <y> <z> [entity name]", an item that they are to pick up.
+void Look(const char* player, const char* what);
+void UpdateLook();
 void UpdateSpeed();
 void Gun(const char* player);
 void UpdateGun();
