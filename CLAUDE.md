@@ -3,7 +3,7 @@
 Read this first. Keep it short; update "Current state" and "Known bugs" when they change.
 
 ## What this is
-Local 1-4P split-screen co-op for the Crysis 1 campaign (1 or more monitors, Xbox pads, optional KB+M).
+Local 1-4P split-screen co-op for the Crysis 1 campaign (1 monitor, Xbox pads, optional KB+M).
 Built on **Kroniver/CrysisCoop** (networked co-op, imported at repo root, upstream c908315) plus our split layer:
 one headless server + one windowed client per player, each client placed in a borderless screen region and
 fed by its own pad.
@@ -47,6 +47,7 @@ fed by its own pad.
 
 ## Current state (2026-12-24)
 - Pad: Y tap (< 0.5 s, thrown on release) = grenade, Y held 1 s = next kind; Fists are fine. RB is zoom in.
+- test132 (untested): the option for several monitors is OFF at the owner's request (comes back later; don't test or offer it). Switches: `kSeveralMonitors` (SplitMenu.cpp) and `$severalMonitors` (Play-SplitScreen.ps1); saved layout 2 and `-Layout Monitors` become top/bottom. Restore the texts in both READMEs and PlaySplitScreen.cmd with it.
 - test131 (all checks passed, no open bugs): `RestBehind` (SplitScreen.cpp): a window behind a scene draws the world every 5th frame (`e_render`) at max 20 fps; log "Behind the scene: resting / drawing again". Reckoning's opening, 4P, Player 1: 30.0/27.8 fps, test130 24.0/20.3 (test128 after 30 min: 15.8).
 - test130 (cutscenes passed, 4P): cutscene flicker, seen once by the owner on test128: not seen on test130, original cause not proven (test128 did not reproduce it). Front window changes in normal play: 1 in 60 s (test128: 3.5 per second). Fault found by code reading: a window without `g_cinemaOn` went HWND_TOPMOST every 0.5 s against the covering one. Now `UpdateCover` (SplitScreen.cpp, 10x/s): each window publishes its scene state as window properties (`CrysisSplitScene`), cover = lead has a scene and no other window on the monitor is "playing"; all others stay behind the cover and show nothing (`ShowNothing`, empty window region); the order is set only when it is wrong. In the owner's case the log had all four in the scene, so that cause is not proven. Logs: "Over the scene at .." (what lies in front), "Scene covers / no longer covers the monitor", "Scene stays in this view: player N is not in one".
 - test130/131: sizes and texts of the menus. `SplitArt::Fit`/`TextWidth` (font = about 0.47 of its size per letter, measured on the Ally) keep text inside boxes; use them for new lines. Pads page with a pad held shows `DropText`. The setup screen starts on START GAME (no help line there; down = CANCEL, then PLAYERS).
@@ -89,7 +90,7 @@ fed by its own pad.
   answers "[SplitTest]" in CoopServer.log; menu state "[SplitTest] MENU" in Menu.log. Never active without the switch.
   `split_test flat N` + `split_test speed N` (test102): car on 100 m of flat ground, then throttle/brake/handbrake per second in CoopServer.log and PlayerN.log. Only the 100 m are checked: beyond them may be water, which kills an engine for good (engine=0, enginedamage=1; the game's own rule).
   `split_test finish` (test94) completes objectives, then walks the team into the exit, else reports it entered, else starts the ending scene. A trigger entity often lies outside the AreaShape it watches: use `split_test enter <trigger>`, don't teleport to the trigger.
-- Several monitors (test97, only calculated; no multi-monitor PC tested): `Get-Regions` and `CSplitMenu::PlayerRect` must agree. Order: main, landscape, upright; upright ones are shared first; alone on an upright = 9:8 view + `Show-Backdrop`; no `-split_cinema` there. Flash HUD scales with window HEIGHT (4:3 movie), so views narrower than about 9:8 lose HUD at the sides. Rects are passed as `r-1440,...` (a leading minus looks like a switch).
+- Several monitors (switched off since test132; test97, only calculated; no multi-monitor PC tested): `Get-Regions` and `CSplitMenu::PlayerRect` must agree. Order: main, landscape, upright; upright ones are shared first; alone on an upright = 9:8 view + `Show-Backdrop`; no `-split_cinema` there. Flash HUD scales with window HEIGHT (4:3 movie), so views narrower than about 9:8 lose HUD at the sides. Rects are passed as `r-1440,...` (a leading minus looks like a switch).
 - Pad in a running game: BACK released within 0.2 s = pause menu (CHUD::OnAction xi_hud_back; not during a skip vote or 2 s after), longer = objectives.
   Pad windows have no cursor and the Flash pause menu lists hidden buttons, so pad players get our own panel (test95): `CSplitMenu::OpenPause/UpdatePause/DrawPause`,
   hooked in `ShowInGameMenu` (PatchMenus). While it is open the XInput hook hands the game a pad at rest (`SetPadPaused`). Log with -TestHelpers: "[SplitTest] PAUSE open= row= leaveAsked=" in PlayerN.log

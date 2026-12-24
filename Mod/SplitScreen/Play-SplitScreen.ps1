@@ -8,7 +8,7 @@
 # contributors).
 param(
     [ValidateRange(1, 4)][int]$Players = 2,
-    # Horizontal = stacked top/bottom, Vertical = side by side, Monitors = one per monitor
+    # Horizontal = stacked top/bottom, Vertical = side by side, Monitors = one per monitor, switched off for now
     # (more players than monitors: the first monitors are shared, top and bottom).
     [ValidateSet('Horizontal', 'Vertical', 'Monitors')][string]$Layout = 'Horizontal',
     [string]$Chapter = 'Contact',
@@ -44,6 +44,11 @@ $dataRoot = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Cr
 $log = Join-Path $dataRoot 'Launcher.log'
 New-Item -ItemType Directory -Path $dataRoot -Force | Out-Null
 function Say([string]$Text, [string]$Color = 'Gray') { Write-Host $Text -ForegroundColor $Color; if ($script:splash) { $script:splash.Text = $Text }; try { Add-Content -LiteralPath $log -Value ("{0:HH:mm:ss} {1}" -f (Get-Date), $Text) -ErrorAction Stop } catch { } }
+
+# One view per monitor is switched off until it can be tested on real monitors (kSeveralMonitors in
+# SplitMenu.cpp is the other half). An old shortcut that asks for it starts on one monitor.
+$severalMonitors = $false
+if ($Layout -eq 'Monitors' -and -not $severalMonitors) { $Layout = 'Horizontal'; Say 'Several monitors are switched off for now: all views share one monitor.' 'Yellow' }
 
 $chapters = @(
     @('Contact', 'CoopIntro', '-coop_island -coop_intro'), @('Recovery', 'CoopVillage', '-coop_village'),

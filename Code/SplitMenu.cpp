@@ -56,6 +56,9 @@ const int kChapterCount = 11;
 const char* const kDifficulties[] = {"", "EASY", "NORMAL", "HARD", "DELTA"};
 const char* const kLayouts[] = {"TOP / BOTTOM", "SIDE BY SIDE", "ACROSS MONITORS"};
 const char* const kLayoutIds[] = {"Horizontal", "Vertical", "Monitors"};
+// ACROSS MONITORS is switched off until it can be tested on real monitors. To bring it back: true here
+// and $severalMonitors in Play-SplitScreen.ps1.
+const bool kSeveralMonitors = false;
 
 // XInput, read directly: the menu needs to know which pad pressed a button.
 enum : unsigned short
@@ -345,7 +348,8 @@ void CSplitMenu::Change(int row, int direction)
         break;
     case Row_Layout:
         // With three or four players the first two are the same.
-        if (m_players >= 3) m_layout = m_layout == 2 ? 0 : 2;
+        if (!kSeveralMonitors) { if (m_players < 3) m_layout = m_layout ? 0 : 1; }
+        else if (m_players >= 3) m_layout = m_layout == 2 ? 0 : 2;
         else m_layout = (m_layout + direction + 3) % 3;
         break;
     case Row_Keyboard: m_keyboardPlayer = (m_keyboardPlayer + direction + m_players + 1) % (m_players + 1); break;
@@ -467,7 +471,7 @@ void CSplitMenu::Load()
     while (fscanf(file, "%63s %d", key, &value) == 2)
     {
         if (!strcmp(key, "players")) m_players = clamp_tpl(value, 1, int(MaxPlayers));
-        else if (!strcmp(key, "layout")) m_layout = clamp_tpl(value, 0, 2);
+        else if (!strcmp(key, "layout")) m_layout = value == 2 && !kSeveralMonitors ? 0 : clamp_tpl(value, 0, 2);
         else if (!strcmp(key, "keyboard")) m_keyboardPlayer = clamp_tpl(value, 0, int(MaxPlayers));
         else if (!strcmp(key, "chapter")) m_chapter = clamp_tpl(value, 0, kChapterCount - 1);
         else if (!strcmp(key, "difficulty")) m_difficulty = clamp_tpl(value, 1, 4);
@@ -1689,7 +1693,7 @@ void CSplitMenu::Draw()
         switch (row)
         {
         case Row_Players: value.Format("%d", m_players); break;
-        case Row_Layout: value = m_players >= 3 && m_layout != 2 ? "ONE MONITOR" : kLayouts[m_layout]; break;
+        case Row_Layout: value = m_players < 3 || m_layout == 2 ? kLayouts[m_layout] : kSeveralMonitors ? "ONE MONITOR" : m_players == 3 ? "3 VIEWS" : "4 QUARTERS"; break;
         case Row_Keyboard: if (m_keyboardPlayer) value.Format("PLAYER %d", m_keyboardPlayer); else value = "NOBODY (PADS ONLY)"; break;
         case Row_Chapter: value.Format("%d  %s", m_chapter + 1, kChapters[m_chapter]); break;
         case Row_Difficulty: value = kDifficulties[m_difficulty]; break;
@@ -1697,7 +1701,9 @@ void CSplitMenu::Draw()
         case Row_Sound: value = m_soundPlayer1Only ? "PLAYER 1 ONLY" : "ALL PLAYERS"; break;
         case Row_Tags: value = m_tags ? "ON" : "OFF"; break;
         }
-        DrawLabel(x + 12, y + 14, (string("<  ") + value + "  >").c_str(), 19, 1, 1, 1, 1);
+        // No arrows where there is nothing to choose.
+        const bool fixed = row == Row_Layout && m_players >= 3 && !kSeveralMonitors;
+        DrawLabel(x + 12, y + 14, fixed ? value.c_str() : (string("<  ") + value + "  >").c_str(), 19, 1, 1, 1, 1);
     }
 
     // Monitor preview.
@@ -1772,7 +1778,7 @@ void CSplitMenu::Draw()
     switch (m_row)
     {
     case Row_Players: help = "MORE PLAYERS CAN JOIN LATER: START ON A CONTROLLER, WHILE YOU PLAY"; break;
-    case Row_Layout: help = m_players == 1 ? "ONE PLAYER HAS THE WHOLE SCREEN" : m_layout == 2 ? "VIEWS ON SEVERAL MONITORS" : m_players == 2 ? "CAN ALSO BE CHANGED WHILE YOU PLAY" : "ALL VIEWS ON THIS MONITOR"; break;
+    case Row_Layout: help = m_players == 1 ? "ONE PLAYER HAS THE WHOLE SCREEN" : m_layout == 2 ? "VIEWS ON SEVERAL MONITORS" : m_players == 2 ? "CAN ALSO BE CHANGED WHILE YOU PLAY" : "EVERY PLAYER GETS A PART OF THE SCREEN"; break;
     case Row_Keyboard: help = "THIS PLAYER USES KEYBOARD AND MOUSE, AND CAN HAVE A CONTROLLER TOO"; break;
     case Row_Chapter: help = "A CHAPTER STARTS FROM ITS BEGINNING"; break;
     case Row_Difficulty: help = "THE SAME FOR ALL PLAYERS"; break;

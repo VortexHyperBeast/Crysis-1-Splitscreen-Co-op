@@ -2,8 +2,7 @@ CRYSIS SPLIT-SCREEN CO-OP (test build)
 ======================================
 
 Local co-op for the Crysis campaign on one PC: 1-4 players, each with their
-own part of the screen (or their own monitor) and their own Xbox pad. One
-player can use the keyboard and mouse.
+own part of the screen and their own Xbox pad. One player can use the keyboard and mouse.
 
 Needs: Crysis 1.2.1 64-bit (Steam/GOG/EA), DirectX 10, Windows 10/11.
 
@@ -24,7 +23,6 @@ QUICK START WITHOUT THE MENU (add options after PlaySplitScreen.cmd)
   -Players 2|3|4             number of players (default 2)
   -Layout Horizontal         top/bottom (default)
   -Layout Vertical           side by side
-  -Layout Monitors           across monitors (needs two or more)
   -Chapter 1..11 or name     Contact, Recovery, Relic, Assault, Onslaught,
                              Awakening, Core, Paradise, Exodus, Ascension,
                              Reckoning (default Contact)
@@ -62,7 +60,7 @@ Players who come back keep the weapons they had. When the last player leaves
 the game, the main menu opens again.
 
 STILL A TEST BUILD
-Several monitors are not tested on a real multi-monitor PC yet. What was
+All views share one monitor; one monitor per player may come later. What was
 tested in each build is in CHANGELOG.md on the project's GitHub page.
 
 Your single-player saves are never used: every player gets their own

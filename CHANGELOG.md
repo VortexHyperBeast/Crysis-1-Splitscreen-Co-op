@@ -24,7 +24,6 @@ For Vortex. Tested by script on the ROG Ally with virtual controllers, not by pe
 
 **Not proven**
 - Real controllers in hand, and a full playthrough by people with real fights.
-- Several real monitors (on hold, as you asked).
 
 **Not possible in co-op**
 - Picking up and throwing barrels, crates or soldiers. The game switches this off in multiplayer, and our co-op runs as multiplayer.
@@ -67,6 +66,11 @@ As of test113 (2026-12-23). Tested by script on the ROG Ally with virtual pads, 
 - CONTINUE starts at the beginning of the chapter you had reached. Checkpoints last only while the game runs, so stopping halfway through a chapter loses that part.
 - A car driven into deep water is dead for good. That is the game's own rule.
 - Civilian cars like the one in Harbor have only 2 seats.
+
+## test132
+- **Several monitors are switched off for now, as you asked.** The setup screen no longer offers ACROSS MONITORS, and all views share one monitor. The code is still there, so it can come back when it can be tested. Not tested yet.
+- A saved setting or an old shortcut that asks for several monitors starts on one monitor instead.
+- With three or four players the screen row on the setup screen only says how the screen is split; there is nothing to choose.
 
 ## test131
 On the Ally with four players: all views came back normally after a scene and after a skipped one. The box for a lost controller appears after the scene and fits (two players stacked). Also passed with two players: a scene cut off by a level change, the setup screen with its help line, the pads page side by side, and LEAVE GAME with one player left.
