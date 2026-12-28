@@ -23,7 +23,7 @@ fed by its own pad.
 - `Code/SplitArt.h`: drawing and geometry of the pad icons, main menu button and pads page; no engine types, so it compiles and renders outside the game.
 - `cmake/Patch*.cmake` + `cmake/snippets/SplitPad*.inc`: source patches applied to SDK game code at build
   (PatchSplitScreen = PlayerInput aspect/sticks, HUD bars, pad layout; PatchMenus; PatchObjectives).
-- `Mod/SplitScreen/`: `PlaySplitScreen.cmd`, `PlaySplitScreen-Steam.cmd` (no argument = setup help, with Steam's `%command%` = play), `Play-SplitScreen.ps1` (launcher), README-SplitScreen.txt.
+- `Mod/SplitScreen/`: `PlaySplitScreen.cmd`, `PlaySplitScreen-Steam.cmd` (no argument = Steam start on/off, with Steam's `%command%` = play), `Play-SplitScreen.ps1` (launcher), README-SplitScreen.txt.
 - `Code/Coop*.cpp`, `Code/Levels/`: CrysisCoop (rules, revive, AI, co-op level generator). `Docs/`: upstream docs
   (Architecture, KnownIssues, Troubleshooting...). `scripts/`: upstream build/test PowerShell.
 - Args: client `-split_player N -split_pad P -split_rect x,y,w,h -split_kbm 1 -split_mute 1 -split_subtitles N -split_cinema x,y,w,h`;
@@ -47,9 +47,10 @@ fed by its own pad.
 
 ## Current state (2026-12-28)
 - test133: Steam start and resolution/scaling changes UNTESTED (the Ally is in use by others since 2026-12-28, do not use it until Vortex says so). Passed: normal start with PlaySplitScreen.cmd, two players side by side (subtitles, crosshair, vehicle panel).
-  Steam: launch options `"...\PlaySplitScreen-Steam.cmd" %command%` -> `Play-SplitScreen.ps1 -Steam` (hidden console, dark start screen, `Wait-GameOver` stays until menu, launcher and windows are gone, so Steam shows the game as running). `-SteamSetup` copies the line and opens steam://gameproperties/17300.
+  Steam: launch options `"...\PlaySplitScreen-Steam.cmd" %command%` -> `Play-SplitScreen.ps1 -Steam` (hidden console, dark start screen, `Wait-GameOver` stays until menu, launcher and windows are gone, so Steam shows the game as running).
   Resolution: `Get-Screens` (EnumDisplaySettings, real pixels) replaces Windows Forms' list; the main loop compares `Get-ScreenKey` and writes new views after two equal readings (Launcher.log "The screen changed", PlayerN.log "View now"). `RealPixels` in SplitScreen.cpp = placing in real pixels when the display scaling changes too. `Get-Regions` and `CSplitMenu::PlayerRect` must agree: upright = rows, 3 players on 32:9 = three in a row, default for 2 on 21:9 and wider = side by side.
   Narrow views (below 4:3): `cmake/snippets/SplitNarrowHud.inc` shrinks subtitles, messages and vehicle stats to fit; crosshair, scopes and markers stay.
+- test135 (untested on Windows; the file editing was checked with sample files in pwsh): the mod sets Steam up itself (owner: "automated and built in"). `Offer-Steam` asks once at the first menu start (not with -TestHelpers or SPLIT_NOPAUSE), `Set-SteamStart` closes Steam, changes only 17300's LaunchOptions in userdata\<id>\config\localconfig.vdf (backup beside it), opens Steam again. Old options are kept in `steam.cfg` in the data folder; PlaySplitScreen-Steam.cmd double-clicked = on/off. Refuses while a Steam game runs or the file looks different. To check: does Steam keep the value after its restart?
 - test134 (untested): c1-launcher v8 is in the zip. Vortex, 2026-12-28: its author agreed, credits required (README, README-SplitScreen.txt, THIRD_PARTY.md). CI fetches the official release and puts `Bin64\CrysisSplitScreen.exe` + `CrysisHeadlessServer.exe` into the zip (hash pinned in splitscreen.yml). The launcher only checks them now (`Test-C1Launcher`), no download.
 - Pad: Y tap (< 0.5 s, thrown on release) = grenade, Y held 1 s = next kind; Fists are fine. RB is zoom in.
 - test132 (untested): the option for several monitors is OFF at the owner's request (comes back later; don't test or offer it). Switches: `kSeveralMonitors` (SplitMenu.cpp) and `$severalMonitors` (Play-SplitScreen.ps1); saved layout 2 and `-Layout Monitors` become top/bottom. Restore the texts in both READMEs and PlaySplitScreen.cmd with it.

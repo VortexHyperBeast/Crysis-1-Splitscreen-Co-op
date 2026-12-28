@@ -2,11 +2,14 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test135 (not tested yet)
+- **Steam sets itself up:** the first start asks once whether PLAY in Steam should start the co-op, and the mod does the rest. Your own launch options are kept. PlaySplitScreen-Steam.cmd switches it off or on again.
+
 ## test134 (not tested yet)
 - **Nothing to install:** c1-launcher by ccomrade now comes with the mod, with the author's permission. The first start needs no internet.
 
 ## test133 (normal start and side by side tested; Steam start and changing the resolution not tested yet)
-- **Steam:** PLAY in Steam can start the split-screen co-op. Double-click PlaySplitScreen-Steam.cmd once to set it up.
+- **Steam:** PLAY in Steam can start the split-screen co-op. Set up by hand in this build.
 - **Resolution:** the views follow the resolution Windows is set to, also when it changes during the game. Very wide and upright monitors get views in a better shape.
 - **Side by side:** subtitles, messages and vehicle panels are made smaller in narrow views, so their sides are not cut off.
 

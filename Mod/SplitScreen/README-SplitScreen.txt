@@ -20,11 +20,10 @@ INSTALL
    If Windows refuses to write there, run it as administrator the first time.
 
 STARTING IT FROM STEAM
-1. Double-click PlaySplitScreen-Steam.cmd once. It copies a line and opens
-   the properties of Crysis in Steam.
-2. Paste the line (Ctrl+V) into LAUNCH OPTIONS and close the window.
-From then on, PLAY in Steam starts the split-screen co-op. Empty the field to
-get the normal game back.
+The first start asks once whether PLAY in Steam should start the split-screen
+co-op. Say yes and the mod sets it up by itself; Steam closes and opens once.
+Launch options you already had are kept and come back when you switch it off.
+Double-click PlaySplitScreen-Steam.cmd to switch it on or off at any time.
 
 RESOLUTION
 The views take the resolution Windows is set to, on any screen shape. Change it
@@ -79,7 +78,8 @@ Your single-player saves are never used: every player gets their own
 profile under Documents\My Games\Crysis SplitScreen.
 
 UNINSTALL
-Empty the launch options in Steam if you set them. Delete Mods\CrysisCoop,
+First switch the Steam start off (double-click PlaySplitScreen-Steam.cmd), if
+it is on. Then delete Mods\CrysisCoop,
 PlaySplitScreen.cmd, PlaySplitScreen-Steam.cmd, README-SplitScreen.txt,
 Bin64\CrysisSplitScreen.exe and Bin64\CrysisHeadlessServer.exe.
 
