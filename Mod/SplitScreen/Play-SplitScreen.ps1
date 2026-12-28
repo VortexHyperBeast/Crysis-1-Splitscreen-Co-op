@@ -64,8 +64,8 @@ $chapters = @(
     @('Reckoning', 'CoopFleet', '-coop_fleet'))
 
 # c1-launcher (ccomrade, https://github.com/ccomrade/c1-launcher) runs several
-# copies of the game and provides the headless server. It is downloaded from
-# its official release page, never shipped with this mod.
+# copies of the game and provides the headless server. It comes in the mod's zip, with its
+# author's permission: Crysis.exe as CrysisSplitScreen.exe, so the Steam one stays untouched.
 # The level builder (CrysisCoop) writes UTF-8 text in Turkish; keep it in a log
 # and show only our own English lines, so nothing appears garbled.
 function Invoke-LevelBuilder {
@@ -82,35 +82,13 @@ function Invoke-LevelBuilder {
     Say 'Co-op levels ready.' 'Green'
 }
 
-function Install-C1Launcher {
-    $client = Join-Path $bin 'CrysisSplitScreen.exe'
-    $server = Join-Path $bin 'CrysisHeadlessServer.exe'
-    # A 32-bit copy (from an older launcher) is replaced.
-    $is64 = { param($path) if (-not (Test-Path -LiteralPath $path)) { return $false }
-        $bytes = [IO.File]::ReadAllBytes($path); $pe = [BitConverter]::ToInt32($bytes, 0x3C); [BitConverter]::ToUInt16($bytes, $pe + 4) -eq 0x8664 }
-    if ((& $is64 $client) -and (& $is64 $server)) { return }
-    Say 'Downloading c1-launcher v8 (ccomrade) from GitHub, once...' 'Cyan'
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/ccomrade/c1-launcher/releases/tags/v8' -Headers @{ 'User-Agent' = 'crysis-splitscreen' }
-    $asset = $release.assets | Where-Object { $_.name -match '\.zip$' } | Select-Object -First 1
-    if (-not $asset) { throw 'c1-launcher v8 download not found.' }
-    $temp = Join-Path $env:TEMP ('c1-launcher-' + [guid]::NewGuid())
-    New-Item -ItemType Directory -Path $temp | Out-Null
-    try {
-        $zip = Join-Path $temp $asset.name
-        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
-        Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $temp 'x')
-        $files = Get-ChildItem -LiteralPath (Join-Path $temp 'x') -Recurse -File
-        $pick = { param($name) $files | Where-Object { $_.Name -eq $name -and $_.FullName -match '\\Crysis\\Bin64\\' } | Select-Object -First 1 }
-        $c1Client = & $pick 'Crysis.exe'
-        $c1Server = & $pick 'CrysisHeadlessServer.exe'
-        if (-not $c1Client -or -not $c1Server) { throw "c1-launcher archive layout not recognised: $($files.FullName -join ', ')" }
-        if (-not (& $is64 $c1Client.FullName) -or -not (& $is64 $c1Server.FullName)) { throw 'c1-launcher files are not 64-bit.' }
-        # The Steam Crysis.exe stays untouched; ours runs under its own name.
-        Copy-Item -LiteralPath $c1Client.FullName -Destination $client -Force
-        Copy-Item -LiteralPath $c1Server.FullName -Destination $server -Force
-        Say 'c1-launcher installed as Bin64\CrysisSplitScreen.exe and Bin64\CrysisHeadlessServer.exe.' 'Green'
-    } finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
+function Test-C1Launcher {
+    foreach ($name in 'CrysisSplitScreen.exe', 'CrysisHeadlessServer.exe') {
+        $path = Join-Path $bin $name
+        if (-not (Test-Path -LiteralPath $path)) { throw "Bin64\$name is missing. Extract the whole mod zip into the Crysis folder again; if it disappears once more, your virus scanner removed it." }
+        $bytes = [IO.File]::ReadAllBytes($path); $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+        if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw "Bin64\$name is not the 64-bit one. Extract the mod zip into the Crysis folder again." }
+    }
 }
 
 # Steam starts the mod by itself once its launch options hold the line of PlaySplitScreen-Steam.cmd.
@@ -530,7 +508,7 @@ if (@($PSBoundParameters.Keys | Where-Object { $_ -notin 'TestHelpers', 'Steam' 
 try {
     if ($WaitForPid) { try { Wait-Process -Id $WaitForPid -Timeout 60 -ErrorAction Stop } catch { } }
     if ($Menu) {
-        Install-C1Launcher
+        Test-C1Launcher
         Set-HighDpiAware (Join-Path $bin 'CrysisSplitScreen.exe')
         Say 'Checking the co-op levels (the first start builds them from your game files and can take a few minutes)...'
         Invoke-LevelBuilder
@@ -654,7 +632,7 @@ try {
         Say "Player $player moved the pads: $($padList -join ',')"
     }
 
-    Install-C1Launcher
+    Test-C1Launcher
     Set-HighDpiAware (Join-Path $bin 'CrysisSplitScreen.exe')
     Say 'Checking the co-op levels (the first start builds them from your game files and can take a few minutes)...'
     Invoke-LevelBuilder

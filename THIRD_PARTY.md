@@ -23,8 +23,12 @@
 - **[pugixml](https://github.com/zeux/pugixml) 1.14** — MIT License (fetched by SHA-256 hash; ships as `LICENSE-pugixml.txt`)
 - **[miniz](https://github.com/richgel999/miniz) 3.0.2** — MIT License (fetched by SHA-256 hash; ships as `LICENSE-miniz.txt`)
 
+### c1-launcher v8 (`ccomrade/c1-launcher`)
+- Repository: [ccomrade/c1-launcher](https://github.com/ccomrade/c1-launcher), by ccomrade and contributors
+- The split-screen builds include two unchanged files of its official v8 release **with the author's permission**: the 64-bit `Crysis.exe` (renamed to `Bin64\CrysisSplitScreen.exe`) and `Bin64\CrysisHeadlessServer.exe`.
+- It has no open licence. All rights stay with its author, and the permission covers this mod only: ask the author before you redistribute it elsewhere.
+
 ### External Runtime & Build Tools (Installed Separately)
-- **[ccomrade/c1-launcher](https://github.com/ccomrade/c1-launcher)** — required 64-bit game launcher and `CrysisHeadlessServer.exe` host (not bundled).
 - **[JPEXS Free Flash Decompiler (FFDec)](https://github.com/jindrapetrik/jpexs-decompiler)** — optional build tool used by `scripts/build-ui.ps1` to rebuild the co-op menu screen from the player's `MultiPlayer.swf` (not bundled).
 
 ### Reference Repositories (Discovery Only)

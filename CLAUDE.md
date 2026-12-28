@@ -50,7 +50,7 @@ fed by its own pad.
   Steam: launch options `"...\PlaySplitScreen-Steam.cmd" %command%` -> `Play-SplitScreen.ps1 -Steam` (hidden console, dark start screen, `Wait-GameOver` stays until menu, launcher and windows are gone, so Steam shows the game as running). `-SteamSetup` copies the line and opens steam://gameproperties/17300.
   Resolution: `Get-Screens` (EnumDisplaySettings, real pixels) replaces Windows Forms' list; the main loop compares `Get-ScreenKey` and writes new views after two equal readings (Launcher.log "The screen changed", PlayerN.log "View now"). `RealPixels` in SplitScreen.cpp = placing in real pixels when the display scaling changes too. `Get-Regions` and `CSplitMenu::PlayerRect` must agree: upright = rows, 3 players on 32:9 = three in a row, default for 2 on 21:9 and wider = side by side.
   Narrow views (below 4:3): `cmake/snippets/SplitNarrowHud.inc` shrinks subtitles, messages and vehicle stats to fit; crosshair, scopes and markers stay.
-- c1-launcher: still no licence (checked 2026-12-28), so not in the zip. An own launcher would have to get around the game's SecuROM check: not done. Bundling needs ccomrade's permission.
+- After test133 (not built yet): c1-launcher v8 is in the zip. Vortex, 2026-12-28: its author agreed, credits required (README, README-SplitScreen.txt, THIRD_PARTY.md). CI fetches the official release and puts `Bin64\CrysisSplitScreen.exe` + `CrysisHeadlessServer.exe` into the zip; pin `C1_LAUNCHER_SHA256` in splitscreen.yml from the first build's log. The launcher only checks them now (`Test-C1Launcher`), no download.
 - Pad: Y tap (< 0.5 s, thrown on release) = grenade, Y held 1 s = next kind; Fists are fine. RB is zoom in.
 - test132 (untested): the option for several monitors is OFF at the owner's request (comes back later; don't test or offer it). Switches: `kSeveralMonitors` (SplitMenu.cpp) and `$severalMonitors` (Play-SplitScreen.ps1); saved layout 2 and `-Layout Monitors` become top/bottom. Restore the texts in both READMEs and PlaySplitScreen.cmd with it.
 - test131 (all checks passed, no open bugs): `RestBehind` (SplitScreen.cpp): a window behind a scene draws the world every 5th frame (`e_render`) at max 20 fps; log "Behind the scene: resting / drawing again". Reckoning's opening, 4P, Player 1: 30.0/27.8 fps, test130 24.0/20.3 (test128 after 30 min: 15.8).
@@ -132,5 +132,5 @@ fed by its own pad.
 
 ## Licences
 CrysisCoop own code MIT; SDK-derived code under CryENGINE 2 Mod SDK licence (non-commercial, ship
-LICENSE-CryENGINE2-SDK.txt). c1-launcher has no licence: don't copy its code.
+LICENSE-CryENGINE2-SDK.txt). c1-launcher has no licence: ship its two files unchanged with the author's permission and credits; don't copy its code.
 - Menu crash (heap corruption 0xc0000374 ~5 s after start) when Player1\game.cfg holds r_Fullscreen = 0 (saved by windowed players) and the menu starts fullscreen. Launcher now resets it to 1 before every menu start (Reset-MenuFullscreen).

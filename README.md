@@ -71,9 +71,8 @@
    who gets keyboard & mouse, the chapter and difficulty, and choose **START GAME**.
    The game reopens with one window per player.
 
-The first start downloads [c1-launcher](https://github.com/ccomrade/c1-launcher)
-v8 from its official release page and builds the co-op levels from your game
-files, so it takes a few minutes.
+The first start builds the co-op levels from your game files, so it takes a few
+minutes. Nothing else has to be installed.
 
 ### Quick start without the menu
 
@@ -125,7 +124,8 @@ branch is built by GitHub Actions and published as a test pre-release with the
   contributors: the networked campaign co-op this mod is built on (MIT).
 - **[c1-launcher](https://github.com/ccomrade/c1-launcher)** and
   **[c1-mod-sdk](https://github.com/ccomrade/c1-mod-sdk)** by ccomrade.
-  c1-launcher is downloaded from its own release page and is not included here.
+  c1-launcher runs the game windows and the co-op server, and is included with
+  its author's permission.
 - **Crytek** for Crysis and the CryENGINE 2 Mod SDK.
 
 ## Licence

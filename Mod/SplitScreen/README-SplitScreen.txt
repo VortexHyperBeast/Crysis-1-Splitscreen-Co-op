@@ -15,8 +15,8 @@ INSTALL
    layout, who gets keyboard & mouse, chapter and difficulty, then
    START GAME.
    The game reopens with one window per player.
-   The first start downloads c1-launcher v8 by ccomrade from GitHub and
-   builds the co-op levels from your own game files. That takes a while.
+   The first start builds the co-op levels from your own game files. That
+   takes a while. Nothing else has to be installed.
    If Windows refuses to write there, run it as administrator the first time.
 
 STARTING IT FROM STEAM
@@ -86,7 +86,9 @@ Bin64\CrysisSplitScreen.exe and Bin64\CrysisHeadlessServer.exe.
 CREDITS
 - CrysisCoop by Kroniver and contributors (MIT) - the networked
   campaign co-op this mod is built on.
-- c1-launcher by ccomrade - downloaded from its official release page.
+- c1-launcher v8 by ccomrade - runs the game windows and the co-op server.
+  Included with the author's permission (Bin64\CrysisSplitScreen.exe and
+  Bin64\CrysisHeadlessServer.exe): https://github.com/ccomrade/c1-launcher
 - c1-mod-sdk by ccomrade; CryENGINE 2 Mod SDK by Crytek (licence in
   Mods\CrysisCoop\LICENSE-CryENGINE2-SDK.txt).
 Non-commercial fan mod. Not affiliated with Crytek or Electronic Arts.
