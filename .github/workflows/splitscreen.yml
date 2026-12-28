@@ -18,8 +18,8 @@ jobs:
     runs-on: windows-latest
     env:
       SPLIT_VERSION: 0.1.0
-      # Of the c1-launcher v8 zip. Empty: any (the build log shows it).
-      C1_LAUNCHER_SHA256: ''
+      # Of the official c1-launcher v8 zip.
+      C1_LAUNCHER_SHA256: 'A61C631B990B46DAC67F47407B7E5906D82FCABFDD8E64478D05BC51D61B08FA'
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
