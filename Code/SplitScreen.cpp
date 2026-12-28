@@ -489,6 +489,21 @@ void UpdateSettings(float now)
     if (g_keepAt >= 0 && now >= g_keepAt) { g_keepAt = -1; SplitScreen::KeepSettings(); }
 }
 
+// The launcher's places are real pixels. Windows gives a program other numbers once the display scaling
+// changes under it (often together with the resolution), unless the thread asks for the real ones.
+struct RealPixels
+{
+    typedef HANDLE (WINAPI *SetContext)(HANDLE);
+    static SetContext Function()
+    {
+        static const SetContext s_set = reinterpret_cast<SetContext>(GetProcAddress(GetModuleHandleA("user32.dll"), "SetThreadDpiAwarenessContext"));   // Windows 10 1607
+        return s_set;
+    }
+    HANDLE before;
+    RealPixels() : before(Function() ? Function()(reinterpret_cast<HANDLE>(INT_PTR(-3))) : nullptr) {}   // per monitor
+    ~RealPixels() { if (before) Function()(before); }
+};
+
 // Is a visible window above this one that lies over it? Our own order must not be set again and again without
 // need: every change makes Windows put the whole picture together anew.
 bool Overlapped()
@@ -523,6 +538,7 @@ void ShowNothing(bool nothing)
 void ApplyWindow()
 {
     if (!g_hasRect || !g_window) return;
+    const RealPixels pixels;
     const LONG_PTR style = GetWindowLongPtr(g_window, GWL_STYLE);
     const LONG_PTR wanted = (style & ~(WS_OVERLAPPEDWINDOW | WS_DLGFRAME | WS_BORDER)) | WS_POPUP | WS_VISIBLE;
     LONG_PTR exStyle = GetWindowLongPtr(g_window, GWL_EXSTYLE);
@@ -632,6 +648,7 @@ void UpdateCover(float now)
 {
     static float s_next = 0;
     if (!g_hasRect || !g_window || !g_pGame) return;
+    const RealPixels pixels;
     if (now < g_settleUntil) ApplyWindow();
     if (now < s_next) return;
     s_next = now + 0.1f;
@@ -740,6 +757,7 @@ void UpdateTeam()
             if (!g_hasCinema) g_covering = false;
             SetViewSize();
             ApplyWindow();
+            g_settleUntil = now + 1;
             CryLogAlways("[SplitScreen] View now %ld,%ld %dx%d, scenes %s", rect.left, rect.top, own.w, own.h, g_hasCinema ? "cover the monitor" : "in it or behind");
         }
         if (own.pad != g_pad) SwitchPad(own.pad);

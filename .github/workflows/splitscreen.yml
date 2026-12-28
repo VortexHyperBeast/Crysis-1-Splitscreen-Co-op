@@ -59,6 +59,7 @@ jobs:
           Copy-Item -Recurse "$build/package/CrysisCoop" "$stage/Mods/CrysisCoop"
           Copy-Item "$build/symbols/CrysisCoop.pdb" "$stage/Mods/CrysisCoop/Bin64/"
           Copy-Item 'Mod/SplitScreen/PlaySplitScreen.cmd' $stage
+          Copy-Item 'Mod/SplitScreen/PlaySplitScreen-Steam.cmd' $stage
           Copy-Item 'Mod/SplitScreen/README-SplitScreen.txt' $stage
           foreach ($f in 'Bin64/CrysisCoop.dll','Bin64/CrysisCoop.pdb','Bin64/CrysisCoopLevels.exe','SplitScreen/Play-SplitScreen.ps1','LICENSE-CryENGINE2-SDK.txt') {
             if (-not (Test-Path "$stage/Mods/CrysisCoop/$f")) { throw "Missing $f" }

@@ -17,7 +17,19 @@ INSTALL
    The game reopens with one window per player.
    The first start downloads c1-launcher v8 by ccomrade from GitHub and
    builds the co-op levels from your own game files. That takes a while.
-   If Crysis is under Program Files, run it as administrator the first time.
+   If Windows refuses to write there, run it as administrator the first time.
+
+STARTING IT FROM STEAM
+1. Double-click PlaySplitScreen-Steam.cmd once. It copies a line and opens
+   the properties of Crysis in Steam.
+2. Paste the line (Ctrl+V) into LAUNCH OPTIONS and close the window.
+From then on, PLAY in Steam starts the split-screen co-op. Empty the field to
+get the normal game back.
+
+RESOLUTION
+The views take the resolution Windows is set to, on any screen shape. Change it
+while you play and they are cut anew after a moment. On very wide monitors the
+views are side by side from the start; on an upright one they lie in rows.
 
 QUICK START WITHOUT THE MENU (add options after PlaySplitScreen.cmd)
   -Players 2|3|4             number of players (default 2)
@@ -67,7 +79,8 @@ Your single-player saves are never used: every player gets their own
 profile under Documents\My Games\Crysis SplitScreen.
 
 UNINSTALL
-Delete Mods\CrysisCoop, PlaySplitScreen.cmd, README-SplitScreen.txt,
+Empty the launch options in Steam if you set them. Delete Mods\CrysisCoop,
+PlaySplitScreen.cmd, PlaySplitScreen-Steam.cmd, README-SplitScreen.txt,
 Bin64\CrysisSplitScreen.exe and Bin64\CrysisHeadlessServer.exe.
 
 CREDITS

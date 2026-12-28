@@ -114,3 +114,51 @@ endif()
 if(NOT previous STREQUAL source)
     file(WRITE "${COOP_HUD_AIRSTRIKE}" "${source}")
 endif()
+
+# FlashAnimation: the HUD is made of 4:3 movies as high as the view. In a view narrower than that (side by
+# side on 16:9 or 16:10) the ones in the middle ran off both sides. Text and vehicle panels are made smaller
+# there until they fit; crosshair, scopes and markers keep their size, they must match the world behind them.
+file(READ "${crysis_sdk_SOURCE_DIR}/Code/Mod/FlashAnimation.cpp" source)
+string(REPLACE "\r\n" "\n" source "${source}")
+file(READ "${CMAKE_CURRENT_LIST_DIR}/snippets/SplitNarrowHud.inc" narrow_hud)
+foreach(fragment
+        "CFlashAnimation::CFlashAnimation()\n"
+        "\tSAFE_RELEASE(m_pFlashPlayer);\n}\n\nIFlashPlayer*"
+        "\tm_pFlashPlayer = GetISystem()->CreateFlashPlayerInstance();\n"
+        "\t\tm_pFlashPlayer->SetViewport(int(fXPos),0,int(fWidth),int(fHeight));")
+    string(FIND "${source}" "${fragment}" found)
+    if(found LESS 0)
+        message(FATAL_ERROR "The pinned FlashAnimation patch no longer matches: ${fragment}")
+    endif()
+endforeach()
+string(REPLACE "CFlashAnimation::CFlashAnimation()\n" "${narrow_hud}\nCFlashAnimation::CFlashAnimation()\n" source "${source}")
+string(REPLACE "\tSAFE_RELEASE(m_pFlashPlayer);\n}\n\nIFlashPlayer*" "\tSAFE_RELEASE(m_pFlashPlayer);\n\tNarrowHud::Forget(this);\n}\n\nIFlashPlayer*" source "${source}")
+string(REPLACE "\tm_pFlashPlayer = GetISystem()->CreateFlashPlayerInstance();\n" "\tm_pFlashPlayer = GetISystem()->CreateFlashPlayerInstance();\n\tNarrowHud::Remember(this, name);\n" source "${source}")
+string(REPLACE "\t\tm_pFlashPlayer->SetViewport(int(fXPos),0,int(fWidth),int(fHeight));"
+    "\t\tNarrowHud::Fit(this, fMovieRatio, fXPos, fYPos, fWidth, fHeight);\n\t\tm_pFlashPlayer->SetViewport(int(fXPos),int(fYPos),int(fWidth),int(fHeight));" source "${source}")
+set(COOP_FLASH_ANIMATION "${CMAKE_BINARY_DIR}/generated/FlashAnimation.cpp")
+set(previous "")
+if(EXISTS "${COOP_FLASH_ANIMATION}")
+    file(READ "${COOP_FLASH_ANIMATION}" previous)
+endif()
+if(NOT previous STREQUAL source)
+    file(WRITE "${COOP_FLASH_ANIMATION}" "${source}")
+endif()
+
+# HUDCommon sets the place again for the interference effect and dropped the vertical one (always 0 before).
+file(READ "${crysis_sdk_SOURCE_DIR}/Code/Mod/HUD/HUDCommon.cpp" source)
+string(REPLACE "\r\n" "\n" source "${source}")
+set(old "(int)(m_displacementY-m_distortionY*0.5)")
+string(FIND "${source}" "${old}" found)
+if(found LESS 0)
+    message(FATAL_ERROR "The pinned HUDCommon patch no longer matches.")
+endif()
+string(REPLACE "${old}" "(int)(iY0+m_displacementY-m_distortionY*0.5)" source "${source}")
+set(COOP_HUD_COMMON "${CMAKE_BINARY_DIR}/generated/HUD/HUDCommon.cpp")
+set(previous "")
+if(EXISTS "${COOP_HUD_COMMON}")
+    file(READ "${COOP_HUD_COMMON}" previous)
+endif()
+if(NOT previous STREQUAL source)
+    file(WRITE "${COOP_HUD_COMMON}" "${source}")
+endif()

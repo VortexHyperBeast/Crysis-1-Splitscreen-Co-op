@@ -2,6 +2,11 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## After test132 (not tested yet)
+- **Steam:** PLAY in Steam can start the split-screen co-op. Double-click PlaySplitScreen-Steam.cmd once to set it up.
+- **Resolution:** the views follow the resolution Windows is set to, also when it changes during the game. Very wide and upright monitors get views in a better shape.
+- **Side by side:** subtitles, messages and vehicle panels are made smaller in narrow views, so their sides are not cut off.
+
 ## In short: what you asked for on 24 December (test114 to test131)
 For Vortex. Tested by script on the ROG Ally with virtual controllers, not by people playing.
 

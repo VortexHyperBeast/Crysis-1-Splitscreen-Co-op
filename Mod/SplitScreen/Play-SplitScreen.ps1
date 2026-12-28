@@ -21,6 +21,11 @@ param(
     [switch]$Menu,
     # Started from the in-game screen: wait for that game window to close first.
     [int]$WaitForPid = 0,
+    # Started by Steam's PLAY button (PlaySplitScreen-Steam.cmd): no console, and it stays until the game is over,
+    # so that Steam shows Crysis as running all the time.
+    [switch]$Steam,
+    # Copies the line for Steam's launch options and opens the game's properties there.
+    [switch]$SteamSetup,
     # Monitor index for Horizontal/Vertical layouts (0 = primary).
     [int]$Monitor = 0,
     # Play audio only in player 1's window.
@@ -84,7 +89,7 @@ function Install-C1Launcher {
     $is64 = { param($path) if (-not (Test-Path -LiteralPath $path)) { return $false }
         $bytes = [IO.File]::ReadAllBytes($path); $pe = [BitConverter]::ToInt32($bytes, 0x3C); [BitConverter]::ToUInt16($bytes, $pe + 4) -eq 0x8664 }
     if ((& $is64 $client) -and (& $is64 $server)) { return }
-    Say 'Downloading c1-launcher v8 (ccomrade) from GitHub...' 'Cyan'
+    Say 'Downloading c1-launcher v8 (ccomrade) from GitHub, once...' 'Cyan'
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/ccomrade/c1-launcher/releases/tags/v8' -Headers @{ 'User-Agent' = 'crysis-splitscreen' }
     $asset = $release.assets | Where-Object { $_.name -match '\.zip$' } | Select-Object -First 1
@@ -108,6 +113,18 @@ function Install-C1Launcher {
     } finally { Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# Steam starts the mod by itself once its launch options hold the line of PlaySplitScreen-Steam.cmd.
+if ($SteamSetup) {
+    $line = '"' + (Join-Path $gameRoot 'PlaySplitScreen-Steam.cmd') + '" %command%'
+    try { Set-Clipboard -Value $line } catch { }
+    Say 'Steam opens the properties of Crysis now. Paste this line (it is already copied) into LAUNCH OPTIONS:' 'Green'
+    Write-Host "`n  $line`n"
+    Say 'From then on, PLAY in Steam starts the split-screen co-op. Empty the field to get the normal game back.'
+    try { Start-Process 'steam://gameproperties/17300' } catch { Say 'Steam did not open: right-click Crysis in your library, then Properties.' 'Yellow' }
+    $null = Read-Host 'Press Enter to close'
+    exit 0
+}
+
 # Real pixels, not Windows display scaling: this script and the game windows.
 Add-Type -Namespace Split -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
 [void][Split.Dpi]::SetProcessDPIAware()
@@ -117,10 +134,87 @@ function Set-HighDpiAware([string]$Exe) {
     Set-ItemProperty -Path $key -Name $Exe -Value '~ HIGHDPIAWARE'
 }
 
+# The monitors as they are right now, the main one first, in real pixels. Asked from the display driver:
+# the list of Windows Forms can be old after a change, and is off when the display scaling changed with it.
+function Get-Screens {
+    if ($null -eq $script:displayApi) {
+        try {
+            Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class SplitDisplay
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Device
+    {
+        public int Size;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Text;
+        public int Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Id;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key;
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Mode
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+        public short SpecVersion, DriverVersion, Size, DriverExtra;
+        public int Fields, X, Y, Orientation, FixedOutput;
+        public short Color, Duplex, YResolution, TTOption, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form;
+        public short LogPixels;
+        public int BitsPerPel, Width, Height, Flags, Frequency, IcmMethod, IcmIntent, MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplayDevicesW(string device, int index, ref Device info, int flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string device, int mode, ref Mode info);
+    // x, y, width, height, 1 = main monitor
+    public static int[][] All()
+    {
+        List<int[]> found = new List<int[]>();
+        for (int i = 0; ; ++i)
+        {
+            Device device = new Device();
+            device.Size = Marshal.SizeOf(typeof(Device));
+            if (!EnumDisplayDevicesW(null, i, ref device, 0)) break;
+            if ((device.Flags & 1) == 0) continue;   // not part of the desktop
+            Mode mode = new Mode();
+            mode.Size = (short)Marshal.SizeOf(typeof(Mode));
+            if (EnumDisplaySettingsW(device.Name, -1, ref mode) && mode.Width > 0 && mode.Height > 0)
+                found.Add(new int[] { mode.X, mode.Y, mode.Width, mode.Height, (device.Flags & 4) != 0 ? 1 : 0 });
+        }
+        return found.ToArray();
+    }
+}
+'@
+            $script:displayApi = $true
+        } catch { $script:displayApi = $false }
+    }
+    $found = @()
+    if ($script:displayApi) { try { $found = @([SplitDisplay]::All() | ForEach-Object { New-Screen $_[0] $_[1] $_[2] $_[3] ([bool]$_[4]) }) } catch { $found = @() } }
+    if (-not $found.Count) {
+        Add-Type -AssemblyName System.Windows.Forms
+        $found = @([System.Windows.Forms.Screen]::AllScreens | ForEach-Object { New-Screen $_.Bounds.X $_.Bounds.Y $_.Bounds.Width $_.Bounds.Height $_.Primary })
+    }
+    return $found | Sort-Object { -not $_.Primary }, { $_.Bounds.X }, { $_.Bounds.Y }
+}
+function New-Screen([int]$X, [int]$Y, [int]$Width, [int]$Height, [bool]$Primary) {
+    return [pscustomobject]@{ Primary = $Primary; Bounds = [pscustomobject]@{ X = $X; Y = $Y; Width = $Width; Height = $Height; Right = $X + $Width; Bottom = $Y + $Height } }
+}
+$displayApi = $null
+
+# The one monitor that all views share.
+function Get-SharedScreen {
+    $screens = @(Get-Screens)
+    if ($Monitor -gt 0 -and $Monitor -lt $screens.Count) { return $screens[$Monitor] }
+    return $screens[0]
+}
+
+function Get-ScreenKey { $b = (Get-SharedScreen).Bounds; return "$($b.Width)x$($b.Height) at $($b.X),$($b.Y)" }
+
 # One view for each of the players who are in, in order.
 function Get-Regions([int]$Players = $script:Players) {
-    Add-Type -AssemblyName System.Windows.Forms
-    $screens = [System.Windows.Forms.Screen]::AllScreens
+    $screens = @(Get-Screens)
     $regions = @()
     if ($Layout -eq 'Monitors') {
         if ($screens.Count -lt [Math]::Min(2, $Players)) { throw "Layout Monitors needs at least 2 monitors; found $($screens.Count)." }
@@ -148,9 +242,20 @@ function Get-Regions([int]$Players = $script:Players) {
         }
         return $regions
     }
-    $screen = if ($Monitor -gt 0 -and $Monitor -lt $screens.Count) { $screens[$Monitor] } else { [System.Windows.Forms.Screen]::PrimaryScreen }
-    $b = $screen.Bounds
+    $b = (Get-SharedScreen).Bounds
     if ($Players -eq 1) { return , @($b.X, $b.Y, $b.Width, $b.Height) }
+    # The shape of the monitor decides (CSplitMenu::PlayerRect draws the same): an upright one is cut into
+    # rows only, and three players on a very wide one (32:9) sit side by side.
+    if ($b.Height -gt $b.Width) {
+        return @(0..($Players - 1) | ForEach-Object {
+            $top = [int][Math]::Floor($b.Height * $_ / $Players)
+            , @($b.X, ($b.Y + $top), $b.Width, ([int][Math]::Floor($b.Height * ($_ + 1) / $Players) - $top)) })
+    }
+    if ($Players -eq 3 -and $b.Width -ge 3 * $b.Height) {
+        return @(0..2 | ForEach-Object {
+            $left = [int][Math]::Floor($b.Width * $_ / 3)
+            , @(($b.X + $left), $b.Y, ([int][Math]::Floor($b.Width * ($_ + 1) / 3) - $left), $b.Height) })
+    }
     if ($Players -eq 2) {
         if ($Layout -eq 'Vertical') { $w = [int]($b.Width / 2); return @(@($b.X, $b.Y, $w, $b.Height), @(($b.X + $w), $b.Y, ($b.Width - $w), $b.Height)) }
         $h = [int]($b.Height / 2); return @(@($b.X, $b.Y, $b.Width, $h), @($b.X, ($b.Y + $h), $b.Width, ($b.Height - $h)))
@@ -197,8 +302,8 @@ function Get-MenuGraphics {
 
 # The main menu, full screen, in player 1's profile; its button, F2 or BACK + START opens SPLITSCREEN CO-OP.
 function Start-MenuWindow([string]$Extra) {
-    Add-Type -AssemblyName System.Windows.Forms
-    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $b = @(Get-Screens)[0].Bounds
+    Say "Main menu at $($b.Width)x$($b.Height)."
     $profile = Join-Path $dataRoot 'Player1'
     New-Item -ItemType Directory -Path $profile -Force | Out-Null
     Reset-MenuFullscreen $profile
@@ -206,14 +311,27 @@ function Start-MenuWindow([string]$Extra) {
         '+r_Fullscreen', '1', '+r_Width', "$($b.Width)", '+r_Height', "$($b.Height)", '+g_startFirstTime', '0')
     if ($TestHelpers) { $menuArgs += '-split_test' }
     if ($Extra) { $menuArgs += ($Extra -split ' ') }
-    Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $menuArgs -WorkingDirectory $gameRoot | Out-Null
+    Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $menuArgs -WorkingDirectory $gameRoot -PassThru
+}
+
+# Steam counts Crysis as running for as long as what it started runs: stay until the menu, the launcher
+# that the menu starts and all game windows are gone.
+function Wait-GameOver {
+    $quiet = 0
+    while ($quiet -lt 3) {
+        Start-Sleep -Seconds 3
+        if (Get-Process -Name CrysisSplitScreen, CrysisHeadlessServer -ErrorAction SilentlyContinue) { $quiet = 0; continue }
+        $launchers = @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProcessId -ne $PID -and "$($_.CommandLine)" -match 'Play-SplitScreen\.ps1.*-WaitForPid' })
+        if ($launchers.Count) { $quiet = 0 } else { ++$quiet }
+    }
 }
 
 # Started from the menu: a dark screen with what is going on, instead of the bare desktop, until the
 # players' windows are there. It has a thread of its own, so it keeps drawing while the script waits.
 $splash = $null
 function Show-Splash {
-    if (-not $WaitForPid -or $script:splash) { return }
+    if ((-not $WaitForPid -and -not $Steam) -or $script:splash) { return }
     try {
         $state = [hashtable]::Synchronized(@{ Text = ''; Close = $false })
         $space = [runspacefactory]::CreateRunspace()
@@ -241,7 +359,13 @@ function Show-Splash {
             $line = & $add ([single]($form.Height / 48)) ([System.Drawing.Color]::Gainsboro) 0.53
             $timer = New-Object System.Windows.Forms.Timer
             $timer.Interval = 200
-            $timer.Add_Tick({ if ($state.Close) { $form.Close() } elseif ($line.Text -ne $state.Text) { $line.Text = $state.Text } })
+            $timer.Add_Tick({
+                if ($state.Close) { $form.Close(); return }
+                if ($line.Text -ne $state.Text) { $line.Text = $state.Text }
+                # It lies behind the views: no strip of desktop beside them after a change of resolution.
+                $now = [System.Windows.Forms.SystemInformation]::PrimaryMonitorSize
+                if ($form.Size -ne $now) { $form.Bounds = New-Object System.Drawing.Rectangle(0, 0, $now.Width, $now.Height) }
+            })
             $timer.Start()
             # The menu's window waits for this before it closes.
             $form.Add_Shown({ $form.Refresh(); try { $ready = [System.Threading.EventWaitHandle]::OpenExisting('Local\CrysisSplitScreenReady'); [void]$ready.Set(); $ready.Close() } catch { } })
@@ -257,7 +381,7 @@ function Hide-Splash { if ($script:splash) { $script:splash.Close = $true; $scri
 $backdrop = $null
 function Show-Backdrop($Regions) {
     if ($Layout -ne 'Monitors' -or $script:backdrop) { return }
-    $bare = @([System.Windows.Forms.Screen]::AllScreens | ForEach-Object { $_.Bounds } | Where-Object {
+    $bare = @(Get-Screens | ForEach-Object { $_.Bounds } | Where-Object {
         $b = $_
         $b.Height -gt $b.Width -and @($Regions | Where-Object { $_[0] -eq $b.X -and $_[1] -gt $b.Y -and $_[1] -lt $b.Bottom }).Count -eq 1 -and
             -not @($Regions | Where-Object { $_[0] -eq $b.X -and $_[1] -eq $b.Y }).Count })
@@ -275,7 +399,7 @@ function Show-Backdrop($Regions) {
             $form = New-Object System.Windows.Forms.Form
             $form.FormBorderStyle = 'None'; $form.StartPosition = 'Manual'; $form.ShowInTaskbar = $false
             $form.Text = 'Split-screen co-op background'
-            $form.Bounds = $state.Bounds
+            $form.SetBounds($state.Bounds.X, $state.Bounds.Y, $state.Bounds.Width, $state.Bounds.Height)
             $form.BackColor = [System.Drawing.Color]::Black
             $form.TopMost = $true   # over the taskbar; the game's windows keep themselves above it
             $timer = New-Object System.Windows.Forms.Timer
@@ -402,7 +526,7 @@ function Test-JoinButtons([int]$Pad) {
 $server = $null
 $toMenu = $false
 Show-Splash
-if (@($PSBoundParameters.Keys | Where-Object { $_ -ne 'TestHelpers' }).Count -eq 0) { $Menu = $true }
+if (@($PSBoundParameters.Keys | Where-Object { $_ -notin 'TestHelpers', 'Steam' }).Count -eq 0) { $Menu = $true }
 try {
     if ($WaitForPid) { try { Wait-Process -Id $WaitForPid -Timeout 60 -ErrorAction Stop } catch { } }
     if ($Menu) {
@@ -410,10 +534,20 @@ try {
         Set-HighDpiAware (Join-Path $bin 'CrysisSplitScreen.exe')
         Say 'Checking the co-op levels (the first start builds them from your game files and can take a few minutes)...'
         Invoke-LevelBuilder
-        Start-MenuWindow $ExtraArgs
+        $window = Start-MenuWindow $ExtraArgs
         Say 'Game started. SPLITSCREEN CO-OP is the big button on the right of the main menu (or F2, or BACK + START).' 'Green'
+        if ($Steam) {
+            for ($i = 0; $i -lt 60 -and -not $window.HasExited -and $window.MainWindowHandle -eq [IntPtr]::Zero; ++$i) { Start-Sleep -Milliseconds 500; $window.Refresh() }
+            Hide-Splash
+            Wait-GameOver
+            Say 'The game is over.'
+        }
         exit 0
     }
+    # On a very wide monitor two views side by side have the better shape, unless a layout was asked for.
+    $shared = (Get-SharedScreen).Bounds
+    if (-not $PSBoundParameters.ContainsKey('Layout') -and $shared.Width -ge 2.1 * $shared.Height) { $Layout = 'Vertical' }
+    Say "Screen: $($shared.Width)x$($shared.Height)"
     Say "Crysis split-screen co-op: $Players players, layout $Layout, chapter $Chapter" 'Cyan'
     Stop-OrphanServer
     if (Get-Process -Name CrysisSplitScreen, CrysisHeadlessServer -ErrorAction SilentlyContinue) { throw 'A split-screen game is already running. Close it first.' }
@@ -425,8 +559,7 @@ try {
     $padList = if ($Pads) { @($Pads -split '[,; ]+' | Where-Object { $_ -ne '' } | ForEach-Object { $n = 0; if ([int]::TryParse($_, [ref]$n) -and $n -ge 0 -and $n -le 3) { $n } else { -1 } }) } else { @(0..($Players - 1)) }
     # Alone on a PC with one monitor: whoever drops in later shares that one.
     if ($Layout -eq 'Monitors' -and $Players -eq 1) {
-        Add-Type -AssemblyName System.Windows.Forms
-        if ([System.Windows.Forms.Screen]::AllScreens.Count -lt 2) { $Layout = 'Horizontal' }
+        if (@(Get-Screens).Count -lt 2) { $Layout = 'Horizontal' }
     }
     # One entry for each of the four possible players, -1 = no pad.
     $padList = [int[]]@(0..3 | ForEach-Object { if ($_ -lt $padList.Count) { $padList[$_] } else { -1 } })
@@ -449,10 +582,16 @@ try {
     # upright monitor: a view that high and narrow would show only the middle third of the scene.
     # Nothing for a player who does not cover one.
     function Get-Cinema([int]$player, [hashtable]$views) {
-        $monitorOf = { param($r) [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point(([int]$r[0] + [int]($r[2] / 2)), ([int]$r[1] + [int]($r[3] / 2))))).Bounds }
+        $screens = @(Get-Screens)
+        # The monitor with the middle of the view, else the main one.
+        $monitorOf = { param($r)
+            $x = $r[0] + $r[2] / 2; $y = $r[1] + $r[3] / 2
+            for ($i = 0; $i -lt $screens.Count; ++$i) { $s = $screens[$i].Bounds; if ($x -ge $s.X -and $x -lt $s.Right -and $y -ge $s.Y -and $y -lt $s.Bottom) { return $i } }
+            return 0 }
         $r = $views[$player]
-        $bounds = & $monitorOf $r
-        foreach ($other in $views.Keys) { if ($other -lt $player -and (& $monitorOf $views[$other]) -eq $bounds) { return $null } }
+        $index = & $monitorOf $r
+        $bounds = $screens[$index].Bounds
+        foreach ($other in $views.Keys) { if ($other -lt $player -and (& $monitorOf $views[$other]) -eq $index) { return $null } }
         if ($bounds.Height -gt $bounds.Width -or ($bounds.Width -eq $r[2] -and $bounds.Height -eq $r[3])) { return $null }
         return , @($bounds.X, $bounds.Y, $bounds.Width, $bounds.Height)
     }
@@ -657,6 +796,8 @@ try {
     $recoveredAt = [DateTime]::UtcNow
     $starting = @()
     $lastSignature = ''
+    # The resolution the views are cut for, and one that was just seen for the first time.
+    $screenNow = $screenSeen = (Get-ScreenKey)
     while ($true) {
         if ($server.HasExited) {
             # The server stopped under the players: start it again at the chapter they had reached.
@@ -766,9 +907,13 @@ try {
         }
         $team = [int[]]@($clients.Keys | Where-Object { -not $joining.ContainsKey($_) } | Sort-Object)
         foreach ($player in $team) { Read-Request $player $team }
-        # Anything new for the windows: players, pads, layout, a pad switched on or off.
+        # Another resolution, a turned or a different monitor: new views, once it has stayed that way for a moment.
+        $key = Get-ScreenKey
+        if ($key -ne $screenNow -and $key -eq $screenSeen) { $screenNow = $key; Say "The screen changed: $key. The views are cut anew." 'Cyan' }
+        $screenSeen = $key
+        # Anything new for the windows: players, pads, layout, a pad switched on or off, the screen.
         $coming = [int](@($joining.Keys | Sort-Object) + 0)[0]
-        $signature = "$team|$coming|$($padList -join ',')|$Layout|" + $(if ($padWatch) { @(0..3 | ForEach-Object { [SplitPads]::IsOn($_) }) -join ',' })
+        $signature = "$team|$coming|$($padList -join ',')|$Layout|$screenNow|" + $(if ($padWatch) { @(0..3 | ForEach-Object { [SplitPads]::IsOn($_) }) -join ',' })
         if ($team.Count -and $signature -ne $lastSignature) {
             $lastSignature = $signature
             Write-Session (Get-Views $team) $coming
@@ -780,13 +925,13 @@ try {
     $message = $_.Exception.Message
     Hide-Splash
     if (-not $env:SPLIT_NOPAUSE) {
-        if ($WaitForPid) {
-            # Started from the menu, this console is minimized: show the reason, then go back to the menu.
+        if ($WaitForPid -or $Steam) {
+            # Started from the menu or by Steam, this console is minimized: show the reason, then go back to the menu.
             try {
                 Add-Type -AssemblyName System.Windows.Forms
                 [void][System.Windows.Forms.MessageBox]::Show($message, 'Split-screen co-op could not start', 'OK', 'Error', 'Button1', 'DefaultDesktopOnly')
             } catch { }
-            $toMenu = $true
+            $toMenu = [bool]$WaitForPid
         } else { $null = Read-Host 'Press Enter to close' }
     }
     exit 1
@@ -801,9 +946,9 @@ try {
         Say 'Campaign complete. Back to the menu.' 'Green'
         # The next campaign begins at the beginning, not at the last chapter.
         try { [IO.File]::WriteAllText((Join-Path $dataRoot 'progress.cfg'), "chapter 0`nlevel CoopIntro`n") } catch { }
-        Start-MenuWindow
+        $null = Start-MenuWindow
     } elseif ($toMenu) {
         Say 'Back to the menu.' 'Green'
-        Start-MenuWindow
+        $null = Start-MenuWindow
     }
 }

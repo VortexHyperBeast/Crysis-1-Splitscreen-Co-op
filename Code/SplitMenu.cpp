@@ -41,6 +41,13 @@ BOOL CALLBACK AddMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM param)
     return TRUE;
 }
 
+// Width / height of the monitor: the menu fills it.
+float ScreenShape()
+{
+    const int width = gEnv->pRenderer ? gEnv->pRenderer->GetWidth() : 0, height = gEnv->pRenderer ? gEnv->pRenderer->GetHeight() : 0;
+    return width > 0 && height > 0 ? float(width) / height : 16.0f / 9;
+}
+
 const float kAccent[3] = {0.62f, 0.86f, 0.48f};   // nanosuit HUD green
 const float kPlayerColor[CSplitMenu::MaxPlayers][3] =
 {
@@ -348,7 +355,7 @@ void CSplitMenu::Change(int row, int direction)
         break;
     case Row_Layout:
         // With three or four players the first two are the same.
-        if (!kSeveralMonitors) { if (m_players < 3) m_layout = m_layout ? 0 : 1; }
+        if (!kSeveralMonitors) { if (m_players < 3 && ScreenShape() >= 1) m_layout = m_layout ? 0 : 1; }
         else if (m_players >= 3) m_layout = m_layout == 2 ? 0 : 2;
         else m_layout = (m_layout + direction + 3) % 3;
         break;
@@ -464,6 +471,8 @@ void CSplitMenu::Load()
 {
     for (int p = 0; p < MaxPlayers; ++p) m_padOf[p] = p < 2 ? p : -1;
     LoadProgress();
+    // Never chosen yet: two views have the better shape side by side on a very wide monitor.
+    m_layout = ScreenShape() >= 2.1f ? 1 : 0;
     FILE* file = fopen(SettingsPath().c_str(), "r");
     if (!file) return;
     char key[64] = {};
@@ -652,6 +661,9 @@ void CSplitMenu::PlayerRect(int player, float& x, float& y, float& w, float& h) 
         if (upright && counts[monitor] == 1) { h = w * 8 / 9; y = sy + (sh - h) * 0.5f; }   // the view does not fill it
         return;
     }
+    // As Get-Regions in Play-SplitScreen.ps1: rows only on an upright monitor, three in a row on a very wide one.
+    if (ScreenShape() < 1) { w = sw; h = sh / m_players; x = sx; y = sy + player * h; return; }
+    if (m_players == 3 && ScreenShape() >= 3) { w = sw / 3; h = sh; x = sx + player * w; y = sy; return; }
     if (m_players == 2)
     {
         if (m_layout == 1) { w = sw * 0.5f; h = sh; x = sx + player * w; y = sy; }
@@ -1693,7 +1705,7 @@ void CSplitMenu::Draw()
         switch (row)
         {
         case Row_Players: value.Format("%d", m_players); break;
-        case Row_Layout: value = m_players < 3 || m_layout == 2 ? kLayouts[m_layout] : kSeveralMonitors ? "ONE MONITOR" : m_players == 3 ? "3 VIEWS" : "4 QUARTERS"; break;
+        case Row_Layout: value = ScreenShape() < 1 && !kSeveralMonitors ? "TOP TO BOTTOM" : m_players < 3 || m_layout == 2 ? kLayouts[m_layout] : kSeveralMonitors ? "ONE MONITOR" : m_players == 3 ? "3 VIEWS" : "4 QUARTERS"; break;
         case Row_Keyboard: if (m_keyboardPlayer) value.Format("PLAYER %d", m_keyboardPlayer); else value = "NOBODY (PADS ONLY)"; break;
         case Row_Chapter: value.Format("%d  %s", m_chapter + 1, kChapters[m_chapter]); break;
         case Row_Difficulty: value = kDifficulties[m_difficulty]; break;
@@ -1702,7 +1714,7 @@ void CSplitMenu::Draw()
         case Row_Tags: value = m_tags ? "ON" : "OFF"; break;
         }
         // No arrows where there is nothing to choose.
-        const bool fixed = row == Row_Layout && m_players >= 3 && !kSeveralMonitors;
+        const bool fixed = row == Row_Layout && (m_players >= 3 || ScreenShape() < 1) && !kSeveralMonitors;
         DrawLabel(x + 12, y + 14, fixed ? value.c_str() : (string("<  ") + value + "  >").c_str(), 19, 1, 1, 1, 1);
     }
 

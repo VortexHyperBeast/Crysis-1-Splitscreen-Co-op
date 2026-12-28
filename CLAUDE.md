@@ -9,7 +9,7 @@ one headless server + one windowed client per player, each client placed in a bo
 fed by its own pad.
 
 ## Branches and releases
-- `claude/project-thread-epvhrs` = all code + test pre-releases since test114. Work here. (`claude/project-thread-8453nc` = up to test113, `claude/project-thread-0bwplt` = up to test86; no longer updated.)
+- `claude/project-thread-wcklmf` = all code + test pre-releases after test132. Work here. (`claude/project-thread-epvhrs` = up to test132, `claude/project-thread-8453nc` = up to test113, `claude/project-thread-0bwplt` = up to test86; no longer updated.)
 - `main` = front page only (README, docs/images banner/screenshots, licences) + official releases. Never merge code into main.
 - Push = build. `.github/workflows/splitscreen.yml` runs on every push (windows-latest, pinned c1-mod-sdk, x64 Release)
   and publishes pre-release `CrysisSplitScreen-0.1.0-testN` (N = run number) with `CrysisCoop.pdb` in the zip.
@@ -23,7 +23,7 @@ fed by its own pad.
 - `Code/SplitArt.h`: drawing and geometry of the pad icons, main menu button and pads page; no engine types, so it compiles and renders outside the game.
 - `cmake/Patch*.cmake` + `cmake/snippets/SplitPad*.inc`: source patches applied to SDK game code at build
   (PatchSplitScreen = PlayerInput aspect/sticks, HUD bars, pad layout; PatchMenus; PatchObjectives).
-- `Mod/SplitScreen/`: `PlaySplitScreen.cmd`, `Play-SplitScreen.ps1` (launcher), README-SplitScreen.txt.
+- `Mod/SplitScreen/`: `PlaySplitScreen.cmd`, `PlaySplitScreen-Steam.cmd` (no argument = setup help, with Steam's `%command%` = play), `Play-SplitScreen.ps1` (launcher), README-SplitScreen.txt.
 - `Code/Coop*.cpp`, `Code/Levels/`: CrysisCoop (rules, revive, AI, co-op level generator). `Docs/`: upstream docs
   (Architecture, KnownIssues, Troubleshooting...). `scripts/`: upstream build/test PowerShell.
 - Args: client `-split_player N -split_pad P -split_rect x,y,w,h -split_kbm 1 -split_mute 1 -split_subtitles N -split_cinema x,y,w,h`;
@@ -45,7 +45,12 @@ fed by its own pad.
 - Split-screen must be set up from the in-game menu, not only launcher args.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
-## Current state (2026-12-24)
+## Current state (2026-12-28)
+- After test132 (untested): Steam, resolution.
+  Steam: launch options `"...\PlaySplitScreen-Steam.cmd" %command%` -> `Play-SplitScreen.ps1 -Steam` (hidden console, dark start screen, `Wait-GameOver` stays until menu, launcher and windows are gone, so Steam shows the game as running). `-SteamSetup` copies the line and opens steam://gameproperties/17300.
+  Resolution: `Get-Screens` (EnumDisplaySettings, real pixels) replaces Windows Forms' list; the main loop compares `Get-ScreenKey` and writes new views after two equal readings (Launcher.log "The screen changed", PlayerN.log "View now"). `RealPixels` in SplitScreen.cpp = placing in real pixels when the display scaling changes too. `Get-Regions` and `CSplitMenu::PlayerRect` must agree: upright = rows, 3 players on 32:9 = three in a row, default for 2 on 21:9 and wider = side by side.
+  Narrow views (below 4:3): `cmake/snippets/SplitNarrowHud.inc` shrinks subtitles, messages and vehicle stats to fit; crosshair, scopes and markers stay.
+- c1-launcher: still no licence (checked 2026-12-28), so not in the zip. An own launcher would have to get around the game's SecuROM check: not done. Bundling needs ccomrade's permission.
 - Pad: Y tap (< 0.5 s, thrown on release) = grenade, Y held 1 s = next kind; Fists are fine. RB is zoom in.
 - test132 (untested): the option for several monitors is OFF at the owner's request (comes back later; don't test or offer it). Switches: `kSeveralMonitors` (SplitMenu.cpp) and `$severalMonitors` (Play-SplitScreen.ps1); saved layout 2 and `-Layout Monitors` become top/bottom. Restore the texts in both READMEs and PlaySplitScreen.cmd with it.
 - test131 (all checks passed, no open bugs): `RestBehind` (SplitScreen.cpp): a window behind a scene draws the world every 5th frame (`e_render`) at max 20 fps; log "Behind the scene: resting / drawing again". Reckoning's opening, 4P, Player 1: 30.0/27.8 fps, test130 24.0/20.3 (test128 after 30 min: 15.8).
