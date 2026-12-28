@@ -2,10 +2,10 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## After test133 (not built yet)
+## test134 (not tested yet)
 - **Nothing to install:** c1-launcher by ccomrade now comes with the mod, with the author's permission. The first start needs no internet.
 
-## test133 (not tested yet)
+## test133 (normal start and side by side tested; Steam start and changing the resolution not tested yet)
 - **Steam:** PLAY in Steam can start the split-screen co-op. Double-click PlaySplitScreen-Steam.cmd once to set it up.
 - **Resolution:** the views follow the resolution Windows is set to, also when it changes during the game. Very wide and upright monitors get views in a better shape.
 - **Side by side:** subtitles, messages and vehicle panels are made smaller in narrow views, so their sides are not cut off.
