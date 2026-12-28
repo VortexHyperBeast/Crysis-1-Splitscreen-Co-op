@@ -46,7 +46,7 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2026-12-28)
-- After test132 (untested): Steam, resolution.
+- test133 (built, untested): Steam, resolution.
   Steam: launch options `"...\PlaySplitScreen-Steam.cmd" %command%` -> `Play-SplitScreen.ps1 -Steam` (hidden console, dark start screen, `Wait-GameOver` stays until menu, launcher and windows are gone, so Steam shows the game as running). `-SteamSetup` copies the line and opens steam://gameproperties/17300.
   Resolution: `Get-Screens` (EnumDisplaySettings, real pixels) replaces Windows Forms' list; the main loop compares `Get-ScreenKey` and writes new views after two equal readings (Launcher.log "The screen changed", PlayerN.log "View now"). `RealPixels` in SplitScreen.cpp = placing in real pixels when the display scaling changes too. `Get-Regions` and `CSplitMenu::PlayerRect` must agree: upright = rows, 3 players on 32:9 = three in a row, default for 2 on 21:9 and wider = side by side.
   Narrow views (below 4:3): `cmake/snippets/SplitNarrowHud.inc` shrinks subtitles, messages and vehicle stats to fit; crosshair, scopes and markers stay.
