@@ -112,6 +112,9 @@ private:
     bool m_inGame = false;       // this is the keyboard player's window of a running game, not the main menu
     bool m_team = false;         // the page is open
     bool m_teamAsked = false;    // open the screen (in the game: the pause menu) once the game's own menu is gone
+    float m_openedAt = 0;
+    int m_navLogs = 0;
+    void LogScreen(const char* when);
     float m_mouseFrom = 0;       // clicks count from then on, see StrayClick
     bool StrayClick(const SInputEvent& event) const;
     unsigned short m_pauseKeys = 0;   // pressed on the keyboard or mouse since the last frame, as pad buttons
