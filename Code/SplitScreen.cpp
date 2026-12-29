@@ -1052,12 +1052,37 @@ static void RestBehind()
     s_last = GetTickCount();
 }
 
+// The main menu. Windows refuses the exclusive full screen to a game that does not start in front (after player 1
+// ended the game, test144); it then stays an ordinary window with a title bar. Take the bar off and fill the monitor.
+static void KeepMenuBorderless()
+{
+    static const bool s_menu = Flag("split_menu");
+    static float s_next = 0;
+    const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    if (!s_menu || now < s_next || !gEnv->pRenderer) return;
+    s_next = now + 0.5f;
+    HWND window = static_cast<HWND>(gEnv->pRenderer->GetHWND());
+    if (!window || !IsWindowVisible(window) || IsIconic(window)) return;
+    const LONG_PTR style = GetWindowLongPtr(window, GWL_STYLE);
+    if ((style & WS_CAPTION) != WS_CAPTION) return;
+    const RealPixels pixels;
+    MONITORINFO monitor = {};
+    monitor.cbSize = sizeof(monitor);
+    if (!GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY), &monitor)) return;
+    const RECT& to = monitor.rcMonitor;
+    SetWindowLongPtr(window, GWL_STYLE, (style & ~(WS_OVERLAPPEDWINDOW | WS_DLGFRAME | WS_BORDER)) | WS_POPUP | WS_VISIBLE);
+    SetWindowPos(window, HWND_TOP, to.left, to.top, to.right - to.left, to.bottom - to.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    SetForegroundWindow(window);
+    static int s_logged = 0;
+    if (s_logged++ < 5) CryLogAlways("[SplitScreen] Main menu was a window with a title bar: now %ldx%ld without", to.right - to.left, to.bottom - to.top);
+}
+
 void SplitScreen::Update()
 {
     UpdateProgress();
     UpdateServerCommands();
     UpdateTeam();
-    if (!g_player) return;
+    if (!g_player) { KeepMenuBorderless(); return; }
     UpdateLeave();
     UpdateBackHold();
     if (!g_window && gEnv->pRenderer)

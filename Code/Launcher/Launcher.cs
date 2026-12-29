@@ -175,7 +175,10 @@ class Launcher
         // No window may stay behind without its server (it would block the next start).
         foreach (Process process in m_clients.Values) Kill(process, false);
         Kill(m_server, true);
-        HideSplash();
+        // The dark screen stays until the menu's window is there. With it in front, Windows also lets the menu
+        // come to the front; otherwise it gets no full screen.
+        bool menu = CampaignComplete() || m_toMenu;
+        if (menu) { ShowSplash(); m_splash.Front = true; Thread.Sleep(300); } else HideSplash();
         if (m_backdrop != null) m_backdrop.Close();
         try
         {
@@ -185,15 +188,22 @@ class Launcher
                 Say("Campaign complete. Back to the menu.");
                 // The next campaign begins at the beginning, not at the last chapter.
                 try { File.WriteAllText(DataFile("progress.cfg"), "chapter 0\nlevel CoopIntro\n"); } catch (Exception) { }
-                StartMenu("");
+                ShowMenu();
             }
             else if (m_toMenu)
             {
                 Say("Back to the menu.");
-                StartMenu("");
+                ShowMenu();
             }
         }
         catch (Exception error) { Say("The menu did not open: " + error.Message); }
+        HideSplash();
+    }
+
+    void ShowMenu()
+    {
+        Process window = StartMenu("");
+        for (int i = 0; i < 120 && !window.HasExited && window.MainWindowHandle == IntPtr.Zero; ++i) { Thread.Sleep(250); window.Refresh(); }
     }
 
     static void Kill(Process process, bool wait)
@@ -349,7 +359,7 @@ class Launcher
         string profile = Path.Combine(m_data, "Player1");
         Directory.CreateDirectory(profile);
         SetScreen(profile, screen.W, screen.H, true);
-        var arguments = new List<string> { "-root", "\"" + profile + "\"", "-mod", "CrysisCoop", "-dx10", "-userpath", "\"" + profile + "\"", "-logfile", "Menu.log",
+        var arguments = new List<string> { "-root", "\"" + profile + "\"", "-mod", "CrysisCoop", "-dx10", "-userpath", "\"" + profile + "\"", "-logfile", "Menu.log", "-split_menu", "1",
             "+r_Fullscreen", "1", "+r_Width", "" + screen.W, "+r_Height", "" + screen.H, "+g_startFirstTime", "0" };
         if (m_test) arguments.Add("-split_test");
         if (extra.Length > 0) arguments.Add(extra);

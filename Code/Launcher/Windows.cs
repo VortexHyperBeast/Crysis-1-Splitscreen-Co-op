@@ -158,6 +158,7 @@ class Splash
     public volatile float Part;          // how much of the levels is built, 0 = no bar
     public volatile bool Keys;           // SHIFT asks for the normal game
     public volatile bool Normal;         // it was pressed
+    public volatile bool Front;          // come to the front once
     volatile bool m_close;
 
     public Splash(bool keys)
@@ -205,6 +206,7 @@ class Splash
             timer.Tick += (sender, e) =>
             {
                 if (m_close) { form.Close(); return; }
+                if (Front) { Front = false; form.Activate(); }
                 Size now = SystemInformation.PrimaryMonitorSize;
                 if (form.Size != now) { form.Bounds = new Rectangle(0, 0, now.Width, now.Height); build(); }
                 if (line.Text != Text) line.Text = Text;
