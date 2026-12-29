@@ -51,7 +51,8 @@ fed by its own pad.
 - First start: the launcher reads the level builder's `--progress` lines and shows chapter and bar on the dark start screen.
 - Virus scans: every build is scanned by Windows Defender (step in the build) and ClamAV (own job). Nexus Mods uses VirusTotal, which is not part of the build. Keep it plain: no downloads, no removing of download marks, no hidden windows by switches. The programs are started directly (`StartExe`), so the download mark brings up no question.
 - Text sizes: our own texts are in 800x600 units, so they grow with the view. `CSplitMenu::DrawMiddle` replaced Draw2dLabel (fixed pixels, tiny at 4K). Teammate tags have at least about 13 pixels. 1440p and 4K only by calculation (the Ally is 1080p).
-- Next step: Ally: Steam start on test139; round 2 (test138 or later) checks the C# launcher (2-4 players, join/leave, crash recovery, layout switch, pads page, back to the menu). Then the release draft for the owner.
+- Tested on the Ally up to test140: Steam start, first start, SHIFT, scaling 150%, network on this PC only, 1-4 players join/leave/crash/layout. test141 (F2 = co-op pause menu for the keyboard player with keys and mouse; held stick in the co-op menu) is built, Ally check running. Next: fix what it finds, then a draft release for the owner.
+- VirusTotal (test139): zip 1/66, launcher 4/68, all machine-learning guesses. test140 made the launcher plainer (no registry write, no key polling, icon); not rechecked yet. `docs/release/FALSE_POSITIVES.md` = report drafts, nothing sent.
 - Resolution and scaling changes during a game passed on the Ally (test135).
 - Each pre-release also has `CrysisSplitScreen-public.zip` = the same files without the PDB, for the public release.
 - Everything learned per build up to test135 (logs, test commands, chapter details, limits): `docs/HISTORY.md`. Grep it, don't read it whole.
