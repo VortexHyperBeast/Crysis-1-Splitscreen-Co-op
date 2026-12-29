@@ -8,6 +8,7 @@
 #include "CoopGame.h"
 #include "Game.h"
 #include "Player.h"
+#include "GameCVars.h"
 #include "HUD/HUD.h"
 #include "HUD/HUDRadar.h"
 #include "Menus/FlashMenuObject.h"
