@@ -68,12 +68,14 @@ extern "C" __declspec(dllexport) int Run() { HMODULE m = LoadLibraryA("' + $pair
 #include <cstring>
 #include <cstdlib>
 #include <string>
+#pragma comment(lib, "user32.lib")
 static void Put(const std::string& file, const char* text) { if (FILE* f = fopen(file.c_str(), "wb")) { fputs(text, f); fclose(f); } }
 static bool Is(const std::string& file) { return GetFileAttributesA(file.c_str()) != INVALID_FILE_ATTRIBUTES; }
 int main(int count, char** args) {
     char path[1024]; GetModuleFileNameA(0, path, 1024);
     std::string root; int player = 0;
     for (int i = 1; i + 1 < count; ++i) { if (!strcmp(args[i], "-root")) root = args[i + 1]; if (!strcmp(args[i], "-split_player")) player = atoi(args[i + 1]); }
+    if (player) Put(root + "\\aware.txt", IsProcessDPIAware() ? "yes" : "no");
     if (strstr(path, "Headless")) { Put(root + "\\CoopServer.log", "AI level ready role=0 server=1\n"); Sleep(120000); return 0; }
     if (player == 2 && !Is(root + "\\crashed.txt")) { Put(root + "\\crashed.txt", "1"); Sleep(4000); return 5; }   // crashes once
     if (player) { Sleep(player == 2 ? 5000 : 50000); Put(root + "\\left.txt", "1"); return 0; }
@@ -99,7 +101,7 @@ int main(int count, char** args) {
             Set-Content -LiteralPath $name -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"   # as from a downloaded zip: no question may stop the start
         }
         $code = (Resolve-Path (Join-Path $PSScriptRoot '..\Code\Launcher')).Path
-        & csc /nologo /target:winexe /platform:x64 /optimize+ /warn:4 "/win32manifest:$code\app.manifest" "/out:$Out\CrysisCoopLauncher.exe" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "$code\*.cs"; Run 'csc launcher'
+        & csc /nologo /target:winexe /platform:x64 /optimize+ /warn:4 "/win32manifest:$code\app.manifest" "/win32icon:$code\launcher.ico" "/out:$Out\CrysisCoopLauncher.exe" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "$code\*.cs"; Run 'csc launcher'
         Copy-Item "$Out\CrysisCoopLauncher.exe" $launcher -Force
         Remove-Item (Join-Path (Split-Path $log) 'Launcher.log') -ErrorAction SilentlyContinue
         $process = Start-Process "$bin64\Crysis.exe" -PassThru -WorkingDirectory $root
@@ -130,6 +132,7 @@ int main(int count, char** args) {
         if (-not $done) { $process.Kill(); throw 'The game with four stand-ins did not come to an end.' }
         if ($process.ExitCode -ne 0) { throw "The game with four stand-ins: exit code $($process.ExitCode)." }
         foreach ($text in 'Recovery \(CoopVillage\)', 'Player 2 dropped out \(code 5\)', 'Player 3: pad -1 \+ keyboard/mouse', 'Player 4: pad 2', 'Player 2 left', 'Player 4 left') { if (-not (Select-String -Path $launcherLog -Pattern $text -Quiet)) { throw "Launcher.log does not say '$text'." } }
+        if ((Get-Content "$data\Player1\aware.txt") -ne 'yes') { throw 'The game windows would be scaled by Windows.' }
         if (Get-Process CrysisHeadlessServer, CrysisSplitScreen -ErrorAction SilentlyContinue) { throw 'A program was left running.' }
         Write-Host 'OK  x64  four players: crash, return, leave'
     }

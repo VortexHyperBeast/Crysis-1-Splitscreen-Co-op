@@ -187,7 +187,7 @@ void CSplitMenu::Open()
     SplitScreen::SetMenuOpen(true);
     ShowFlashMenu(false);
     // Pads already joined stay; free pads still have to press A.
-    for (int i = 0; i < MaxPlayers; ++i) m_pads[i].previous = m_pads[i].buttons;
+    for (int i = 0; i < MaxPlayers; ++i) { m_pads[i].previous = m_pads[i].buttons; m_pads[i].heldDirection = 0xFFFF; }
     CryLogAlways("[SplitScreen] Menu opened");
 }
 
@@ -226,7 +226,9 @@ void CSplitMenu::PollPads()
     }
 }
 
-// D-pad or left stick moves, with key repeat while held.
+// D-pad or left stick moves, with key repeat while held. A direction held since before the screen opened
+// (the stick moves the main menu's pointer) counts only after it was let go.
+static const unsigned short kHeldSinceOpen = 0xFFFF;
 void CSplitMenu::ReadDirections(SPad& pad)
 {
     const float now = Now();
@@ -236,6 +238,7 @@ void CSplitMenu::ReadDirections(SPad& pad)
     if (pad.lx < -0.6f) direction |= Pad_Left;
     if (pad.lx > 0.6f) direction |= Pad_Right;
     pad.nav = 0;
+    if (pad.heldDirection == kHeldSinceOpen && direction) return;
     if (!direction) pad.heldDirection = 0;
     else if (direction != pad.heldDirection) { pad.heldDirection = direction; pad.repeatAt = now + 0.4f; pad.nav = direction; }
     else if (now >= pad.repeatAt) { pad.repeatAt = now + 0.12f; pad.nav = direction; }

@@ -144,6 +144,33 @@ int WINAPI SplitWSARecvFrom(UINT_PTR socket, void* buffers, DWORD count, DWORD* 
     return g_wsaRecvFrom(socket, buffers, count, received, flags, from, fromLength, overlapped, completion);
 }
 
+// A player's window only talks to the server on this PC. CryNetwork opens its sockets for all
+// networks, which can bring up Windows Firewall's question; keep them on this PC.
+struct SocketAddress { WORD family; WORD port; DWORD address; };   // sockaddr_in up to the address
+using BindFn = int(WINAPI*)(UINT_PTR, const void*, int);
+BindFn g_bind = nullptr;
+
+int WINAPI SplitBind(UINT_PTR socket, const void* name, int length)
+{
+    char local[128];
+    auto* address = reinterpret_cast<SocketAddress*>(local);
+    if (!name || length < 16 || length > int(sizeof(local))) return g_bind(socket, name, length);
+    std::memcpy(local, name, length);
+    if (address->family == 2 && address->address == 0) address->address = 0x0100007F;   // AF_INET: 0.0.0.0 -> 127.0.0.1
+    const int result = g_bind(socket, local, length);
+    CryLogAlways("[SplitScreen] Socket on this PC only (%d)", result);
+    return result;
+}
+
+void HookBind()
+{
+    HMODULE network = GetModuleHandleA("CryNetwork.dll");
+    int hooked = 0;
+    for (const char* ws : {"WS2_32.dll", "WSOCK32.dll"})
+        hooked += PatchImport(network, ws, "bind", 2, reinterpret_cast<void*>(&SplitBind), reinterpret_cast<void**>(&g_bind)) ? 1 : 0;
+    CryLogAlways("[SplitScreen] Bind hook %s", hooked ? "installed" : "NOT FOUND");
+}
+
 void HookUdp()
 {
     HMODULE network = GetModuleHandleA("CryNetwork.dll");
@@ -862,6 +889,7 @@ void SplitScreen::Init()
     }
     CryLogAlways("[SplitScreen] Player %d: pad=%d keyboard+mouse=%d rect=%s", g_player, g_pad, g_kbm ? 1 : 0, g_hasRect ? "yes" : "no");
     HookPads();
+    HookBind();
     if (!g_kbm) HookFocus();
 }
 

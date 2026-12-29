@@ -2,7 +2,13 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test139 (not in the game yet)
+## test140 (not in the game yet)
+- **Launcher does less in Windows:** it no longer writes to the registry (display scaling is set only for the game windows it starts) and no longer watches the keyboard. F2 is a normal shortcut, active only while the keyboard player is away. It now has an icon.
+- **Players' windows stay on this PC:** their network sockets no longer listen to other computers.
+- **Pause menu:** arrow keys, Enter and Backspace work for the keyboard player.
+- **Co-op menu:** a stick still held from the main menu no longer moves the selection away from START GAME when the screen opens.
+
+## test139 (tested: start from Steam, first start, 1-4 players, leaving, layout switch)
 - **Start from Steam fixed:** on the Ally, test137 let the normal game start instead of the co-op. The mod waited for a call that the real game never makes at that point.
 
 ## test138 (not in the game yet)

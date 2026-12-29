@@ -22,7 +22,10 @@ class Screen1
 
 static class Native
 {
-    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr window, int id, int modifiers, int key);
+    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr window, int id);
+    [StructLayout(LayoutKind.Sequential)] public struct Message { public IntPtr Window; public int Id; public IntPtr W, L; public int Time, X, Y, Private; }
+    [DllImport("user32.dll")] public static extern bool PeekMessageW(out Message message, IntPtr window, int first, int last, int remove);
     [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr window);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -86,6 +89,7 @@ static class Pads
     static readonly bool[] s_on = new bool[4];
     static int s_joinKey;
     public static bool Watching;
+    public static volatile bool WantKey;   // the keyboard player is away: F2 brings them back
 
     static int Read(int user, byte[] state)
     {
@@ -105,7 +109,8 @@ static class Pads
         var state = new byte[16];
         bool[] down = { true, true, true, true };   // held since before does not count
         var wait = new int[4];
-        bool keyDown = true;
+        bool keyOn = false;
+        int keyWait = 0;
         while (true)
         {
             for (int i = 0; i < 4; ++i)
@@ -119,9 +124,11 @@ static class Pads
                 if (start && !down[i]) Interlocked.Exchange(ref s_started[i], 1);
                 down[i] = start;
             }
-            bool key = (Native.GetAsyncKeyState(0x71) & 0x8000) != 0;   // F2
-            if (key && !keyDown) Interlocked.Exchange(ref s_joinKey, 1);
-            keyDown = key;
+            // F2 as a Windows shortcut, and only while somebody is waited for: no other key is ever looked at.
+            if (keyOn && !WantKey) { Native.UnregisterHotKey(IntPtr.Zero, 1); keyOn = false; }
+            if (!keyOn && WantKey && keyWait-- <= 0) { keyOn = Native.RegisterHotKey(IntPtr.Zero, 1, 0x4000, 0x71); keyWait = 60; }
+            Native.Message message;
+            while (Native.PeekMessageW(out message, IntPtr.Zero, 0x312, 0x312, 1)) Interlocked.Exchange(ref s_joinKey, 1);   // WM_HOTKEY
             Thread.Sleep(15);
         }
     }
@@ -203,13 +210,15 @@ class Splash
                 if (line.Text != Text) line.Text = Text;
                 int wide = (int)(back.Width * Part);
                 if (bar.Width != wide) { bar.Width = wide; back.Visible = wide > 0; }
-                if (Keys && !Normal && (Native.GetAsyncKeyState(0x10) & 0x8000) != 0) Normal = true;
                 string say = Normal ? "The normal Crysis starts." : Keys ? "For the normal Crysis, press SHIFT now, or hold it while you press PLAY." : "";
                 if (hint.Text != say) hint.Text = say;
             };
             timer.Start();
+            form.KeyPreview = true;
+            form.KeyDown += (sender, e) => { if (Keys && e.KeyCode == System.Windows.Forms.Keys.ShiftKey) Normal = true; };
             form.Shown += (sender, e) =>
             {
+                if (Keys) form.Activate();   // it hears SHIFT only as the active window
                 form.Refresh();
                 // The menu's window waits for this before it closes.
                 try { using (EventWaitHandle ready = EventWaitHandle.OpenExisting(@"Local\CrysisSplitScreenReady")) ready.Set(); } catch (Exception) { }

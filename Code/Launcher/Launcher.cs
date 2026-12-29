@@ -220,13 +220,6 @@ class Launcher
             int header = bytes.Length > 0x40 ? BitConverter.ToInt32(bytes, 0x3C) : -1;
             if (header < 0 || header + 6 > bytes.Length || BitConverter.ToUInt16(bytes, header + 4) != 0x8664) throw new Problem("Bin64\\" + name + " is not the right one. Copy everything in the mod's zip into the Crysis folder again.");
         }
-        // Real pixels, not Windows display scaling, for the game's windows.
-        try
-        {
-            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers"))
-                key.SetValue(Path.Combine(m_bin, GameExe), "~ HIGHDPIAWARE");
-        }
-        catch (Exception error) { Say("Display scaling could not be switched off for the game: " + error.Message); }
     }
 
     // Builds the co-op levels from the player's own game files where they are missing or old. False = the
@@ -287,8 +280,12 @@ class Launcher
 
     Process StartExe(string name, IEnumerable<string> arguments)
     {
-        return Process.Start(new ProcessStartInfo(Path.Combine(m_bin, name), string.Join(" ", arguments))
-            { UseShellExecute = false, CreateNoWindow = name == ServerExe, WorkingDirectory = m_root });
+        var info = new ProcessStartInfo(Path.Combine(m_bin, name), string.Join(" ", arguments))
+            { UseShellExecute = false, CreateNoWindow = name == ServerExe, WorkingDirectory = m_root };
+        // Real pixels, not Windows display scaling, for the game's windows; nothing is written to the registry.
+        string layers = info.EnvironmentVariables["__COMPAT_LAYER"] ?? "";
+        if (layers.IndexOf("HighDpiAware", StringComparison.OrdinalIgnoreCase) < 0) info.EnvironmentVariables["__COMPAT_LAYER"] = (layers + " HighDpiAware").Trim();
+        return Process.Start(info);
     }
 
     static bool Running(string exe)
@@ -773,6 +770,7 @@ class Launcher
             if (Pads.Watching)
             {
                 int[] wantIn = Enumerable.Range(0, 4).Where(pad => Pads.TakeStart(pad)).Where(pad => !m_clients.Keys.Any(p => m_padOf[p - 1] == pad)).ToArray();
+                Pads.WantKey = m_keyboard > 0 && !m_clients.ContainsKey(m_keyboard);
                 bool keyIn = Pads.TakeKey() && m_keyboard > 0 && !m_clients.ContainsKey(m_keyboard);
                 // Not once the campaign is over: START skips the credits, and the windows then close one after another.
                 if ((wantIn.Length > 0 || keyIn) && !CampaignComplete())
