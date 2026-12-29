@@ -2,7 +2,13 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test135 (not tested yet)
+## test137 (the start was tried on GitHub with stand-ins for the game, not in the game yet)
+- **Drag and drop:** copy the files into the Crysis folder and press PLAY in Steam. No script to run, no setting of Steam is changed, no file of the game is replaced. Hold SHIFT for the normal Crysis.
+- **First start:** a progress screen shows which chapter is being built and how far it is.
+- **Text at 1440p and 4K:** the skip vote and the waiting message grow with the resolution. Teammate tags are easier to read with four players at 1080p.
+- **Virus scans:** every build is scanned with Windows Defender and ClamAV.
+
+## test135 (replaced: its Steam setup is gone)
 - **Steam sets itself up:** the first start asks once whether PLAY in Steam should start the co-op, and the mod does the rest. Your own launch options are kept. PlaySplitScreen-Steam.cmd switches it off or on again.
 
 ## test134 (not tested yet)

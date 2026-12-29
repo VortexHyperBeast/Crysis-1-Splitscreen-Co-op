@@ -1,0 +1,20 @@
+# Crysis Split-screen Co-op, first public beta (DRAFT)
+
+Play the whole Crysis (2007) campaign with 2 to 4 players on one PC and one screen.
+
+**Install:** drag everything in the zip into your Crysis folder (the one with `Bin32` and `Bin64`) and press PLAY in Steam. The first start builds the co-op levels from your own game files; that takes a few minutes, and a progress screen shows how far it is. For the normal Crysis, hold SHIFT while you press PLAY.
+
+**In it**
+- All 11 chapters, with shared cutscenes, objectives, vehicles and revives
+- Drop in and out with START; swap pads while playing
+- Top/bottom, side by side, 3 views or quarters, at any resolution
+- One pad per player, keyboard and mouse for one player if you like
+
+**Known limits**
+- Needs Crysis 1.2.1 with its 64-bit files
+- One monitor only
+- CONTINUE starts at the beginning of the chapter your team reached
+- Objects and soldiers can't be picked up and thrown
+- Tested by script with virtual pads at 1080p; 1440p and 4K were only checked by calculation. No full playthrough by a group of people yet.
+
+**Credits:** CrysisCoop by Kroniver and contributors; c1-launcher (included with permission) and c1-mod-sdk by ccomrade; Crytek for Crysis and the CryENGINE 2 Mod SDK. Free, non-commercial fan mod. This site is not endorsed by or affiliated with Crytek or Electronic Arts. Trademarks are the property of their respective owners. Game content copyright Crytek.
