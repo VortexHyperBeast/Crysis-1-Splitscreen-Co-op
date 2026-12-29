@@ -72,7 +72,6 @@ bool KbmSkip();
 // A cutscene takes the player's control: one window per monitor shows it full size.
 void SetCinema(bool scene);
 bool CinemaOn();
-bool SkipHeld();                              // this player holds F5 or BACK, read from the devices themselves
 void UpdateBackHold();
 // Server: the text of team.cfg beside progress.cfg = what each player carried into the chapter (CCoopRules::KeepTeamInventory).
 void WriteTeam(const string& text);

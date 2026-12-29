@@ -202,24 +202,7 @@ void CCoopRules::UpdateSkipVote()
                 m_voteId, unsigned(m_voteChannels.size()), unsigned(players.size()), framework->GetServerTime().GetSeconds());
         }
     }
-    if (!gEnv->bServer && gEnv->bClient && SplitScreen::Enabled())
-    {
-        // Split-screen: a window behind the scene's gets its player's key as well. Only a press during the vote counts.
-        const bool down = SplitScreen::SkipHeld();
-        if (down != m_skipWasDown && m_voteActive)
-        {
-            const bool blocked = gEnv->pConsole->GetStatus() || (g_pGame->GetMenu() && g_pGame->GetMenu()->IsActive());
-            CryLogAlways("[SplitScreen] SKIP key %s id=%d voted=%d%s", down ? "down" : "up", m_voteId, m_voted ? 1 : 0, blocked ? " (menu open)" : "");
-            if (!down) m_skipHeldSince = -1;
-            else if (!blocked && m_skipHeldSince < 0)
-            {
-                m_skipHeldSince = gEnv->pTimer->GetCurrTime();
-                m_skipHeldId = m_voteId;
-            }
-        }
-        m_skipWasDown = down;
-    }
-    if (!gEnv->bServer && gEnv->bClient && m_skipHeldSince >= 0)
+    else if (gEnv->bClient && m_skipHeldSince >= 0)
     {
         // A held key, not a stray press, casts the vote or takes it back.
         if (!m_voteActive || m_skipHeldId != m_voteId) m_skipHeldSince = -1;
