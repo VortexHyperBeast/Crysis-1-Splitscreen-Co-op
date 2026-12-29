@@ -2,6 +2,9 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test139 (not in the game yet)
+- **Start from Steam fixed:** on the Ally, test137 let the normal game start instead of the co-op. The mod waited for a call that the real game never makes at that point.
+
 ## test138 (not in the game yet)
 - **One normal program instead of scripts:** the launcher is now CrysisCoopLauncher.exe. No PowerShell and no cmd file any more, so virus scanners have less to complain about, and the start is quicker.
 
