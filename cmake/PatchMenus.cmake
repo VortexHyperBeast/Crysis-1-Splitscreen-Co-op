@@ -148,7 +148,11 @@ coop_replace_menu_fragment(coop_flash_menu_source
 # search for the next one must not move the cursor away again.
 coop_replace_menu_fragment(coop_flash_menu_source
     "\tif(IsActive())\n\t{\n\t\t//handling skip and back stuff\n"
-    "\tif(!SplitScreen::PadPlayer() && static_cast<CCoopGame*>(g_pGame)->SplitMenu().ButtonKey(rInputEvent)) return true;\n\n\tif(IsActive())\n\t{\n\t\t//handling skip and back stuff\n")
+    "\t// Any button ends the videos before the main menu, all of them at once.\n\tif(IsActive() && m_stateEntryMovies < eEMS_Stop && !gEnv->pConsole->GetStatus() && SplitScreen::SkipsVideo(rInputEvent))\n\t{\n\t\tStopVideo();\n\t\tm_stateEntryMovies = eEMS_Stop;\n\t\tCryLogAlways(\"[SplitScreen] Videos before the menu skipped\");\n\t\treturn true;\n\t}\n\tif(!SplitScreen::PadPlayer() && static_cast<CCoopGame*>(g_pGame)->SplitMenu().ButtonKey(rInputEvent)) return true;\n\n\tif(IsActive())\n\t{\n\t\t//handling skip and back stuff\n")
+# Back from a game the videos were seen already.
+coop_replace_menu_fragment(coop_flash_menu_source
+    "\tif(g_pGameCVars->g_skipIntro==1)\n"
+    "\tif(g_pGameCVars->g_skipIntro==1 || SplitScreen::NoVideos())\n")
 # The pause menu in a running split-screen game. The original needs the Windows cursor, which a pad
 # player's window doesn't have, and lists buttons of hidden pages: pad players get CSplitMenu's.
 # The keyboard player gets that one with their pad's BACK; Esc keeps the original (or closes ours), with only the commands that are safe for the team.

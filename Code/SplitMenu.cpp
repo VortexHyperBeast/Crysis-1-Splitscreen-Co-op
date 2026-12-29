@@ -170,7 +170,7 @@ void CSplitMenu::Shutdown()
 bool CSplitMenu::OnMainMenu() const
 {
     CFlashMenuObject* menu = g_pGame ? g_pGame->GetMenu() : nullptr;
-    return m_framework && menu && menu->IsActive() && !m_framework->GetClientActor() &&
+    return m_framework && menu && menu->IsActive() && !SplitScreen::MenuVideo() && !m_framework->GetClientActor() &&
         !m_framework->GetClientChannel() && !m_framework->IsInLevelLoad();
 }
 
@@ -837,6 +837,7 @@ void CSplitMenu::OnPostUpdate(float)
     }
     static float s_nextLog = 0;
     if (!m_inGame && Now() >= s_nextLog) { s_nextLog = Now() + 1; LogScreen("main menu"); }
+    if (!m_inGame && SplitScreen::MenuVideo() && !SplitScreen::NoVideos()) DrawLabel(400, 572, "PRESS ANY BUTTON TO SKIP", 14, 0.7f, 0.75f, 0.72f, 0.8f, true);
     const bool shown = ButtonShown();
     if (shown != m_buttonShown && SplitTest::Enabled())
         CryLogAlways("[SplitTest] BUTTON shown=%d ingame=%d", shown ? 1 : 0, m_inGame ? 1 : 0);

@@ -12,6 +12,7 @@ INSTALL
    local files. No file of the game is replaced.
 2. Press PLAY in Steam. The game starts in its main menu.
    Without Steam, start Crysis as usual.
+   Any button skips the videos before the main menu.
 3. Click the big SPLITSCREEN CO-OP button on the right (or press F2, or
    BACK + START on any pad). Every player presses START on their pad to join
    (X leaves); the mouse can drag pads to other players. Pick the screen

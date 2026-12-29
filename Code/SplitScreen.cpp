@@ -1395,6 +1395,20 @@ void SplitScreen::SetMenuOpen(bool open) { g_menuOpen = open; }
 namespace { bool g_menuVideo = false; }
 void SplitScreen::SetMenuVideo(bool playing) { g_menuVideo = playing; }
 bool SplitScreen::MenuVideo() { return g_menuVideo; }
+bool SplitScreen::NoVideos() { return Flag("split_novideos"); }
+bool SplitScreen::SkipsVideo(const SInputEvent& event)
+{
+    if (event.state != eIS_Pressed) return false;
+    if (event.deviceId == eDI_Keyboard) return true;
+    switch (event.keyId)
+    {
+    case eKI_Mouse1: case eKI_Mouse2: case eKI_Mouse3:
+    case eKI_XI_A: case eKI_XI_B: case eKI_XI_X: case eKI_XI_Y: case eKI_XI_Start: case eKI_XI_Back:
+        return true;
+    default:
+        return false;
+    }
+}
 
 namespace { bool g_lobbyWaiting = false; float g_lobbyEnded = 0; }
 void SplitScreen::SetLobbyWaiting(bool waiting)

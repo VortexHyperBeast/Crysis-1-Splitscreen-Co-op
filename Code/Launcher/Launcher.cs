@@ -202,7 +202,7 @@ class Launcher
 
     void ShowMenu()
     {
-        Process window = StartMenu("");
+        Process window = StartMenu("-split_novideos 1");
         for (int i = 0; i < 120 && !window.HasExited && window.MainWindowHandle == IntPtr.Zero; ++i) { Thread.Sleep(250); window.Refresh(); }
     }
 
@@ -362,7 +362,7 @@ class Launcher
         var arguments = new List<string> { "-root", "\"" + profile + "\"", "-mod", "CrysisCoop", "-dx10", "-userpath", "\"" + profile + "\"", "-logfile", "Menu.log", "-split_menu", "1",
             "+r_Fullscreen", "1", "+r_Width", "" + screen.W, "+r_Height", "" + screen.H, "+g_startFirstTime", "0" };
         if (m_test) arguments.Add("-split_test");
-        if (extra.Length > 0) arguments.Add(extra);
+        if (extra.Length > 0) arguments.Insert(arguments.IndexOf("+r_Fullscreen"), extra);   // before the + commands, which take what follows
         return StartExe(GameExe, arguments);
     }
 

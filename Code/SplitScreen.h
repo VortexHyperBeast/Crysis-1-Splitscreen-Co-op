@@ -13,6 +13,8 @@
 //
 // The server takes -split_players <n>: the lobby starts by itself once that
 // many players have joined, so nobody has to press READY.
+struct SInputEvent;
+
 namespace SplitScreen
 {
 // Called from CreateGame, before the game initializes: installs the input
@@ -108,6 +110,8 @@ EMenuCommand MenuCommand(const char* command);
 // The intro movies are still playing: no menu hint then.
 void SetMenuVideo(bool playing);
 bool MenuVideo();
+bool NoVideos();                               // the menu comes back after a game
+bool SkipsVideo(const SInputEvent& event);     // a key, a mouse button or a pad button went down
 // This window has loaded and waits for the others before the game starts.
 void SetLobbyWaiting(bool waiting);
 bool LobbyWaiting();
