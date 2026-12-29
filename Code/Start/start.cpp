@@ -2,12 +2,14 @@
 // files copied into the Crysis folder: no file of the game and no setting of Steam is changed.
 //
 // CrySystem.dll uses avifil32.dll of Windows, and Windows looks for it beside the game first. This one
-// passes every function on to the real one. In Crysis.exe it also takes the first call the program makes
-// after loading CrySystem.dll (GetProcAddress): nothing of the game is on the screen yet, and unlike in
-// DllMain other libraries and programs can be used. There it runs the launcher and waits:
+// passes every function on to the real one. In the game itself it also takes the first call made after
+// loading CrySystem.dll (GetProcAddress): nothing of the game is on the screen yet, and unlike in DllMain
+// other libraries and programs can be used. That call comes from CryAction.dll: Crysis.exe loads CryGame,
+// that one CryAction, and that one CrySystem. There it runs the launcher and waits:
 //   exit code 0 or 11: played, or the launcher has shown what is wrong -> this Crysis.exe ends
 //   exit code 10:      the player wants the normal game                -> it goes on as if nothing had been
-// Anything unexpected also goes on to the normal game. What happened stands in Start.log.
+// Anything unexpected also goes on to the normal game. What happened stands in Start.log, and that this
+// file was loaded at all in %TEMP%\CrysisCoopStart.txt.
 #include <windows.h>
 #include <shlobj.h>
 #include <string>
@@ -33,8 +35,9 @@ static const char* const Names[Count] =
 #endif
 
 typedef FARPROC (WINAPI *GetProcAddressFunction)(HMODULE, LPCSTR);
-static GetProcAddressFunction* s_slot = nullptr;
-static GetProcAddressFunction s_original = nullptr;
+struct Slot { GetProcAddressFunction* place; GetProcAddressFunction before; };
+static Slot s_slots[3] = {};
+static int s_slotCount = 0;
 static bool s_first = true;
 
 static std::wstring PathOf(HMODULE module)
@@ -116,12 +119,13 @@ static bool NormalGame()
     return true;
 }
 
-static void SetSlot(GetProcAddressFunction value)
+static bool SetSlot(GetProcAddressFunction* place, GetProcAddressFunction value)
 {
     DWORD before = 0;
-    if (!VirtualProtect(s_slot, sizeof(*s_slot), PAGE_READWRITE, &before)) return;
-    *s_slot = value;
-    VirtualProtect(s_slot, sizeof(*s_slot), before, &before);
+    if (!VirtualProtect(place, sizeof(*place), PAGE_READWRITE, &before)) return false;
+    *place = value;
+    VirtualProtect(place, sizeof(*place), before, &before);
+    return true;
 }
 
 static FARPROC WINAPI FirstGetProcAddress(HMODULE module, LPCSTR name)
@@ -129,16 +133,16 @@ static FARPROC WINAPI FirstGetProcAddress(HMODULE module, LPCSTR name)
     if (s_first)
     {
         s_first = false;
-        SetSlot(s_original);
+        for (int i = 0; i < s_slotCount; ++i) SetSlot(s_slots[i].place, s_slots[i].before);
         if (!NormalGame()) TerminateProcess(GetCurrentProcess(), 0);
     }
-    return s_original(module, name);
+    return GetProcAddress(module, name);
 }
 
-// The place in the program's import table where it looks up GetProcAddress.
-static GetProcAddressFunction* FindSlot()
+// The place in a module's import table where it looks up GetProcAddress.
+static GetProcAddressFunction* FindSlot(HMODULE module)
 {
-    BYTE* base = reinterpret_cast<BYTE*>(GetModuleHandleW(nullptr));
+    BYTE* base = reinterpret_cast<BYTE*>(module);
     const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
     const IMAGE_DATA_DIRECTORY& imports = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
     if (!imports.VirtualAddress) return nullptr;
@@ -174,9 +178,28 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID)
     const std::wstring host = PathOf(nullptr);
     const std::wstring name = host.substr(Parent(host).size() + 1);
     if (lstrcmpiW(name.c_str(), L"Crysis.exe") && lstrcmpiW(name.c_str(), L"Crysis64.exe")) return TRUE;
-    s_slot = FindSlot();
-    if (!s_slot) { Log(L"Normal game: " + name + L" has no import to use.", true); return TRUE; }
-    s_original = *s_slot;
-    SetSlot(&FirstGetProcAddress);
+    std::string note = "avifil32.dll of the split-screen co-op is loaded. Waits for a call from:";
+    const char* const callers[] = { nullptr, "CryGame.dll", "CryAction.dll" };   // nullptr = the program itself
+    for (const char* caller : callers)
+    {
+        const HMODULE module = GetModuleHandleA(caller);
+        GetProcAddressFunction* place = module ? FindSlot(module) : nullptr;
+        if (!place) continue;
+        s_slots[s_slotCount] = { place, *place };
+        if (!SetSlot(place, &FirstGetProcAddress)) continue;
+        ++s_slotCount;
+        note += caller ? std::string(" ") + caller : " the program";
+    }
+    // Only plain file calls here: other libraries are not to be used while one is being loaded.
+    char temp[MAX_PATH + 32] = "";
+    GetTempPathA(MAX_PATH, temp);
+    const HANDLE file = CreateFileA((std::string(temp) + "CrysisCoopStart.txt").c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file != INVALID_HANDLE_VALUE)
+    {
+        DWORD written = 0;
+        note += "\r\n";
+        WriteFile(file, note.data(), DWORD(note.size()), &written, nullptr);
+        CloseHandle(file);
+    }
     return TRUE;
 }

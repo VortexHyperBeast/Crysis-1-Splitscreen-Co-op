@@ -15,7 +15,8 @@ try {
     if ($Arch -eq 'x64') { & ml64 /nologo /c /Fo pass64.obj "$source\pass64.asm"; Run 'ml64'; $objects += 'pass64.obj' }
     & cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /LD "$source\start.cpp" @objects "/Fe:$Out\avifil32.dll" /link "/DEF:$source\start.def" kernel32.lib user32.lib shell32.lib; Run 'cl'
 
-    # The test: <root>\Bin\Crysis.exe loads CrySystem.dll, which uses avifil32, then calls GetProcAddress like the game.
+    # The test loads things in the order of the real game (seen on the Ally): Crysis.exe -> CryGame.dll ->
+    # CryAction.dll -> CrySystem.dll, which uses avifil32. Only CryAction calls GetProcAddress after that.
     $root = Join-Path $work 'game folder'
     $bin = Join-Path $root 'Bin'; $mod = Join-Path $root 'Mods\CrysisCoop\Bin64'
     New-Item -ItemType Directory -Path $bin, $mod -Force | Out-Null
@@ -23,7 +24,13 @@ try {
 #include <vfw.h>
 extern "C" __declspec(dllexport) int CreateSystemInterface() { AVIFileInit(); PAVIFILE file = 0; HRESULT r = AVIFileOpenA(&file, "none.avi", OF_READ, 0); AVIFileExit(); return FAILED(r) ? 42 : 1; }'
     Set-Content host.cpp '#include <windows.h>
-int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) { HMODULE m = LoadLibraryA("CrySystem.dll"); if (!m) return 7; FARPROC f = GetProcAddress(m, "CreateSystemInterface"); return f ? (int)f() : 8; }'
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) { HMODULE m = LoadLibraryA("CryGame.dll"); if (!m) return 7; FARPROC f = GetProcAddress(m, "Run"); return f ? (int)f() : 8; }'
+    foreach ($pair in @('game', 'CryAction.dll', 'Run'), @('action', 'CrySystem.dll', 'CreateSystemInterface')) {
+        Set-Content "$($pair[0]).cpp" ('#include <windows.h>
+extern "C" __declspec(dllexport) int Run() { HMODULE m = LoadLibraryA("' + $pair[1] + '"); if (!m) return 9; FARPROC f = GetProcAddress(m, "' + $pair[2] + '"); return f ? (int)f() : 10; }')
+    }
+    & cl /nologo /MT /LD game.cpp "/Fe:$bin\CryGame.dll"; Run 'cl game'
+    & cl /nologo /MT /LD action.cpp "/Fe:$bin\CryAction.dll"; Run 'cl action'
     & cl /nologo /MT /LD system.cpp "/Fe:$bin\CrySystem.dll" /link vfw32.lib; Run 'cl system'
     & cl /nologo /MT host.cpp "/Fe:$bin\Crysis.exe" /link /SUBSYSTEM:WINDOWS user32.lib; Run 'cl host'
     Copy-Item "$bin\Crysis.exe" "$bin\CrysisSplitScreen.exe"

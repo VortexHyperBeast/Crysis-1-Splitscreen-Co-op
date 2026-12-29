@@ -119,6 +119,12 @@ jobs:
           $short = "${{ github.sha }}".Substring(0, 7)
           $name = "CrysisSplitScreen-$env:SPLIT_VERSION-test${{ github.run_number }}"
           Compress-Archive -Path "$stage/*" -DestinationPath "$build/dist/$name.zip"
+          # The same files without the debug symbols: what players get.
+          $public = "$build/dist-public"; New-Item -ItemType Directory $public -Force | Out-Null
+          Copy-Item -Recurse $stage "$public/stage"
+          Remove-Item "$public/stage/Mods/CrysisCoop/Bin64/CrysisCoop.pdb"
+          Compress-Archive -Path "$public/stage/*" -DestinationPath "$public/CrysisSplitScreen-public.zip"
+          Get-ChildItem "$public/stage" -Recurse -File | ForEach-Object { "{0,10}  {1}" -f $_.Length, $_.FullName.Substring((Resolve-Path "$public/stage").Path.Length) }
           "name=$name" >> $env:GITHUB_OUTPUT
           "short=$short" >> $env:GITHUB_OUTPUT
 
@@ -157,7 +163,7 @@ jobs:
           $name = '${{ steps.package.outputs.name }}'
           $notes = "Test build from ${{ github.ref_name }} @ ${{ steps.package.outputs.short }}. Copy everything in the zip into the Crysis folder (the one with Bin64), then press PLAY in Steam. See README-SplitScreen.txt."
           gh release create $name "build/x64-Release/dist/$name.zip" --prerelease --target ${{ github.sha }} --title $name --notes $notes
-          gh release upload $name build/start-x64/first-start.png
+          gh release upload $name build/start-x64/first-start.png build/x64-Release/dist-public/CrysisSplitScreen-public.zip
 
   clamav:
     name: Scan with ClamAV
