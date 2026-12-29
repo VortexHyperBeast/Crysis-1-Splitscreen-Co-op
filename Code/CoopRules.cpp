@@ -599,17 +599,21 @@ void CCoopRules::DrawCutsceneVote()
     if (!m_voteActive || !gEnv->pRenderer) return;
     // Draw2dLabel has letters of a fixed number of pixels: tiny at 4K.
     CSplitMenu& menu = static_cast<CCoopGame*>(g_pGame)->SplitMenu();
+    // Bottom left, on the line above the subtitles (they take the lowest tenth);
+    // above the radar in the scenes that keep the HUD.
+    CHUD* hud = g_pGame->GetHUD();
+    const float y = hud && g_pGameCVars->cl_hud > 0 && !hud->IsInCinematic() ? 425.0f : 520.0f;
     string text;
     if (m_skipHeldSince >= 0)
     {
         const float held = min(1.0f, (gEnv->pTimer->GetCurrTime() - m_skipHeldSince) / SkipHoldTime);
         text.Format(m_voted ? "Withdrawing skip vote... %d%%" : "Voting to skip... %d%%", int(held * 100));
-        menu.DrawMiddle(528, text.c_str(), 16);
+        menu.DrawLeft(y, text.c_str(), 15);
         return;
     }
-    text.Format(m_voted ? "Skip vote: %d/%d - waiting for all players (hold F5 / Back to withdraw)" : "Hold F5 / Back - Vote to skip cutscene (%d/%d)",
+    text.Format(m_voted ? "Skip vote: %d/%d (hold F5 / Back to withdraw)" : "Hold F5 / Back to vote skip (%d/%d)",
         m_voteCount, m_voteEligible);
-    menu.DrawMiddle(528, text.c_str(), 16);
+    menu.DrawLeft(y, text.c_str(), 15);
 }
 
 namespace

@@ -1182,6 +1182,17 @@ void CSplitMenu::DrawMiddle(float y, const char* text, float size) const
     canvas.Label(400, y, text, size, white, 1, true);
 }
 
+void CSplitMenu::DrawLeft(float y, const char* text, float size) const
+{
+    if (!gEnv->pRenderer) return;
+    SMenuCanvas canvas(*this);
+    size = SplitArt::Fit(text, size, 440, canvas.square);
+    const float x = 24 * canvas.square;
+    const SplitArt::Color shadow = {0, 0, 0}, white = {1, 1, 1};
+    canvas.Label(x + canvas.square, y + 1, text, size, shadow, 0.8f, false);
+    canvas.Label(x, y, text, size, white, 1, false);
+}
+
 bool CSplitMenu::DrawCredits(float since) const
 {
     struct Line { float size; const char* text; };

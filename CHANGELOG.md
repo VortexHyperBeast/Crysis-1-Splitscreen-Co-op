@@ -4,6 +4,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 
 ## test146 (not in the game yet)
 - **Startup videos:** any key, mouse click or pad button skips all videos before the main menu at once. They are not shown again when you come back from a game.
+- **Cutscenes:** the "hold F5 / Back to vote skip" line is now at the bottom left, above the subtitles.
 
 ## test145 (Ally check running)
 - **Short presses of START:** a quick press to join no longer gets lost while the picture stops for a moment or right after the pad was plugged in, in the co-op menu and during a game.

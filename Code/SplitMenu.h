@@ -32,6 +32,7 @@ public:
     bool DrawCredits(float since) const;
     // One line in the middle, as high at every resolution (y and size of 600), never wider than the window.
     void DrawMiddle(float y, const char* text, float size) const;
+    void DrawLeft(float y, const char* text, float size) const;
     bool IsOpen() const { return m_open; }
 
     // IGameFrameworkListener
