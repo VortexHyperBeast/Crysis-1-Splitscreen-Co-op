@@ -5,7 +5,7 @@
 
 **Description**
 
-The full Crysis (2007) campaign in local split-screen co-op: all 11 chapters, 2 to 4 players, one Xbox pad each, and keyboard and mouse for one of them if you like. Shared cutscenes, objectives and vehicles, reviving, and dropping in and out with START.
+The full Crysis (2007) campaign in local split-screen co-op: all 11 chapters, 2 to 4 players, one Xbox pad each, and keyboard and mouse for one of them if you like. Shared cutscenes, objectives and vehicles, reviving, and dropping in and out with START. Player 1 is the host: when they leave, the game ends for everyone. Any button skips the videos before the main menu; a cutscene is skipped once every player holds Back (F5 on the keyboard).
 
 *Install:* drag everything in the zip into your Crysis folder (the one with Bin32 and Bin64) and press PLAY in Steam. The first start builds the co-op levels from your own game files. For the normal Crysis, hold SHIFT while you press PLAY.
 
@@ -13,7 +13,7 @@ The full Crysis (2007) campaign in local split-screen co-op: all 11 chapters, 2 
 
 *Needs:* Crysis 1.2.1 with its 64-bit files, Windows 10 or 11, one Xbox-compatible pad per player.
 
-*Known limits:* one monitor; CONTINUE starts at the beginning of a chapter; objects and soldiers can't be picked up and thrown.
+*Known limits:* one monitor; CONTINUE starts at the beginning of a chapter; objects and soldiers can't be picked up and thrown; 1440p and 4K were only checked by calculation, and no group has played the campaign from start to finish yet.
 
 *For virus scanners and the curious:* the source is public and GitHub builds the download from it. avifil32.dll passes everything on to the Windows library of that name and opens the co-op when Crysis starts. The mod does not contact the internet; its server listens on your own PC only.
 

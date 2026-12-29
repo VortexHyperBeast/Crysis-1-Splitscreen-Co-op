@@ -1,4 +1,4 @@
-# Crysis Split-screen Co-op, first public beta (DRAFT)
+# Crysis Split-screen Co-op, first public beta
 
 Play the whole Crysis (2007) campaign with 2 to 4 players on one PC and one screen.
 
@@ -6,7 +6,7 @@ Play the whole Crysis (2007) campaign with 2 to 4 players on one PC and one scre
 
 **In it**
 - All 11 chapters, with shared cutscenes, objectives, vehicles and revives
-- Drop in and out with START; swap pads while playing
+- Start with whoever has joined; drop in and out with START; swap pads while playing
 - Any button skips the videos before the main menu; a cutscene is skipped once every player holds Back (F5 on the keyboard)
 - Player 1 is the host: when they leave, the game ends for everyone
 - Top/bottom, side by side, 3 views or quarters, at any resolution

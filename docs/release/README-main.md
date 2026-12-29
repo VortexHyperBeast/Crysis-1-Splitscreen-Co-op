@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img src="https://img.shields.io/github/v/release/VortexHyperBeast/Crysis-1-Splitscreen-Co-op?include_prereleases&label=download&style=for-the-badge" alt="Download"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/VortexHyperBeast/Crysis-1-Splitscreen-Co-op?label=download&style=for-the-badge" alt="Download"></a>
   <a href="../../actions"><img src="https://img.shields.io/github/actions/workflow/status/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/splitscreen.yml?style=for-the-badge&label=build" alt="Build"></a>
 </p>
 
@@ -47,6 +47,8 @@
   player presses START to join, and you pick the layout, keyboard & mouse,
   chapter, difficulty and subtitles on one screen. It remembers the chapter
   your team reached.
+- **Quick to start**: any button skips the videos before the main menu, and
+  START GAME starts with whoever has joined.
 - **Drop in, drop out**: press START on a free pad in a running game to join.
   Leave from the pause menu; START brings you back with your weapons.
   Player 1 is the host: when they leave, the game ends for everyone.
@@ -71,7 +73,7 @@
 
 ## Install
 
-1. Download the zip from [Releases](../../releases).
+1. Download the zip from the [latest release](../../releases/latest).
 2. Drag everything in it into your Crysis folder, the one that contains `Bin32`
    and `Bin64`. In Steam: right-click Crysis > Manage > Browse local files.
 3. Press **PLAY** in Steam.

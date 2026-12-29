@@ -2,7 +2,7 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test147 (not in the game yet)
+## test147 (release candidate)
 - **Cutscenes:** the skip line stands in the bottom left corner, below the subtitles, and says that the others still have to hold the button once somebody voted.
 
 ## test146
