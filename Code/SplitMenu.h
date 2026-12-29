@@ -58,6 +58,8 @@ private:
     void CloseTeam();
     void UpdateTeam();
     void TeamKey(const SInputEvent& event);
+    void PauseKey(const SInputEvent& event);
+    bool KeyboardWindow() const;
     void DropPad(int slot);
     void SwitchLayout();
     void TeamMessage(const char* text, bool problem, float seconds = 4);
@@ -76,6 +78,8 @@ private:
         unsigned short nav = 0;        // directions to move this frame (with key repeat)
         unsigned short heldDirection = 0;
         float repeatAt = 0;
+        bool waitRest = false;         // moves nothing until it was at rest for a moment
+        float restFrom = 0;
         bool Pressed(unsigned short mask) const { return (buttons & mask) && !(previous & mask); }
     };
 
@@ -107,8 +111,8 @@ private:
     EntityId m_heldVehicle = 0;
     bool m_inGame = false;       // this is the keyboard player's window of a running game, not the main menu
     bool m_team = false;         // the page is open
-    bool m_teamOnly = false;     // opened by itself (button or F2): closing it goes back to the game
-    bool m_teamAsked = false;    // open it once the game's own menu is gone
+    bool m_teamAsked = false;    // open the screen (in the game: the pause menu) once the game's own menu is gone
+    unsigned short m_pauseKeys = 0;   // pressed on the keyboard or mouse since the last frame, as pad buttons
     bool m_mouseShown = false;
     int m_pausePadIndex = -1;    // which pad m_pausePad is
     int m_teamPad = -1;          // this window's pad when the page opened

@@ -187,7 +187,7 @@ void CSplitMenu::Open()
     SplitScreen::SetMenuOpen(true);
     ShowFlashMenu(false);
     // Pads already joined stay; free pads still have to press A.
-    for (int i = 0; i < MaxPlayers; ++i) { m_pads[i].previous = m_pads[i].buttons; m_pads[i].heldDirection = 0xFFFF; }
+    for (int i = 0; i < MaxPlayers; ++i) { m_pads[i].previous = m_pads[i].buttons; m_pads[i].waitRest = true; m_pads[i].restFrom = Now(); }
     CryLogAlways("[SplitScreen] Menu opened");
 }
 
@@ -226,9 +226,8 @@ void CSplitMenu::PollPads()
     }
 }
 
-// D-pad or left stick moves, with key repeat while held. A direction held since before the screen opened
-// (the stick moves the main menu's pointer) counts only after it was let go.
-static const unsigned short kHeldSinceOpen = 0xFFFF;
+// D-pad or left stick moves, with key repeat while held. After the screen opened nothing counts until the
+// stick was at rest for a moment: it moves the main menu's pointer, and may still be held.
 void CSplitMenu::ReadDirections(SPad& pad)
 {
     const float now = Now();
@@ -238,7 +237,12 @@ void CSplitMenu::ReadDirections(SPad& pad)
     if (pad.lx < -0.6f) direction |= Pad_Left;
     if (pad.lx > 0.6f) direction |= Pad_Right;
     pad.nav = 0;
-    if (pad.heldDirection == kHeldSinceOpen && direction) return;
+    if (pad.waitRest)
+    {
+        if (direction) pad.restFrom = now;
+        if (now - pad.restFrom < 0.3f) return;
+        pad.waitRest = false;
+    }
     if (!direction) pad.heldDirection = 0;
     else if (direction != pad.heldDirection) { pad.heldDirection = direction; pad.repeatAt = now + 0.4f; pad.nav = direction; }
     else if (now >= pad.repeatAt) { pad.repeatAt = now + 0.12f; pad.nav = direction; }
@@ -525,7 +529,7 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
     if (!m_framework) return false;
     if (m_inGame)
     {
-        if (m_mouseShown) { TeamKey(event); return true; }
+        if (m_mouseShown) { if (m_team) TeamKey(event); else PauseKey(event); return true; }
         if (event.keyId == eKI_F2 && event.state == eIS_Pressed && !m_paused && m_framework->GetClientActor() && !SplitScreen::CinemaOn() && !SplitScreen::LobbyWaiting())
         {
             m_teamAsked = true;
@@ -1110,8 +1114,9 @@ void CSplitMenu::OpenPause()
         return;
     }
     m_paused = true;
-    m_team = m_teamOnly = false;
+    m_team = false;
     m_leaveAsked = false;
+    m_pauseKeys = 0;
     m_pauseRow = Pause_Resume;
     m_pausePad = SPad();
     m_pausePadIndex = SplitScreen::Pad();
@@ -1123,6 +1128,7 @@ void CSplitMenu::OpenPause()
     m_pauseStick = 0;
     m_pauseStickRest = -1;
     SplitScreen::SetPadPaused(true);
+    if (KeyboardWindow()) SetMouse(true);
     CryLogAlways("[SplitScreen] Pause menu opened");
 }
 
@@ -1130,7 +1136,7 @@ void CSplitMenu::ClosePause()
 {
     if (!m_paused) return;
     m_paused = false;
-    m_team = m_teamOnly = false;
+    m_team = false;
     SetMouse(false);
     HoldVehicle(false);
     SplitScreen::SetPadPaused(false);
@@ -1223,16 +1229,10 @@ void CSplitMenu::UpdatePause()
     SPad& pad = m_pausePad;
     pad.previous = pad.buttons;
     pad.connected = SplitScreen::ReadPad(pad.buttons, pad.lx, pad.ly);
-    // The keyboard player can use the arrow keys, Enter and Backspace on it too, and is not stuck when the pad goes off.
-    DWORD front = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &front);
-    if (!SplitScreen::PadPlayer() && !m_team && front == GetCurrentProcessId())
-    {
-        static const struct { int key; unsigned short button; } s_keys[] =
-            { { VK_UP, Pad_Up }, { VK_DOWN, Pad_Down }, { VK_LEFT, Pad_Left }, { VK_RIGHT, Pad_Right }, { VK_RETURN, Pad_A }, { VK_BACK, Pad_B } };
-        for (const auto& entry : s_keys) if (GetAsyncKeyState(entry.key) & 0x8000) pad.buttons |= entry.button;
-        if (!pad.connected) { pad.lx = pad.ly = 0; }
-    }
+    const unsigned short keys = m_pauseKeys;
+    m_pauseKeys = 0;
+    pad.buttons |= keys;
+    if (keys) pad.previous = static_cast<unsigned short>(pad.previous & ~keys);
     if (SplitScreen::Pad() != m_pausePadIndex)
     {
         // Another pad now: the A that swapped it on somebody's page is not an A on this menu.
@@ -1280,7 +1280,7 @@ void CSplitMenu::UpdatePause()
     else if (back) ClosePause();
     else if (up) m_pauseRow = (m_pauseRow + up + Pause_Count) % Pause_Count;
     else if (accept && m_pauseRow == Pause_Resume) ClosePause();
-    else if (accept && m_pauseRow == Pause_Team) OpenTeam(false);
+    else if (accept && m_pauseRow == Pause_Team) OpenTeam((keys & Pad_A) != 0);
     else if (accept && m_pauseRow == Pause_Leave) m_leaveAsked = true;
     else if (side || accept) ChangePause(side ? side : 1, !side);
     if (!SplitTest::Enabled()) return;
@@ -1292,12 +1292,55 @@ void CSplitMenu::UpdatePause()
     s_logged = state;
 }
 
+namespace
+{
+const float kPauseTop = 112, kPauseStep = 46;
+float PauseWidth(float square) { return min(760.0f, 440.0f * square); }
+}
+
+// Keyboard and mouse on the pause menu; the game hears none of it.
+void CSplitMenu::PauseKey(const SInputEvent& event)
+{
+    if (event.state != eIS_Pressed) return;
+    switch (event.keyId)
+    {
+    case eKI_Up: m_pauseKeys |= Pad_Up; break;
+    case eKI_Down: m_pauseKeys |= Pad_Down; break;
+    case eKI_Left: m_pauseKeys |= Pad_Left; break;
+    case eKI_Right: m_pauseKeys |= Pad_Right; break;
+    case eKI_Enter: case eKI_NP_Enter: case eKI_Space: m_pauseKeys |= Pad_A; break;
+    case eKI_Escape: case eKI_Backspace: case eKI_F2: m_pauseKeys |= Pad_B; break;
+    case eKI_Mouse1:
+    {
+        float x = 0, y = 0;
+        if (!MousePosition(x, y)) break;
+        const float w = PauseWidth(SMenuCanvas(*this).square);
+        if (fabsf(x - 400) > w * 0.5f) break;
+        if (m_leaveAsked)
+        {
+            if (y > kPauseTop + 330 && y < kPauseTop + 376) m_pauseKeys |= x < 400 ? Pad_A : Pad_B;
+            break;
+        }
+        const float at = (y - kPauseTop - 56) / kPauseStep;
+        const int row = at < 0 ? -1 : int(at);
+        if (row < 0 || row >= Pause_Count) break;
+        m_pauseRow = row;
+        // The left third of a setting is its "<".
+        const bool value = row == Pause_LookSpeed || row == Pause_Invert || row == Pause_Tags;
+        m_pauseKeys |= !value ? Pad_A : x < 400 - w / 6 ? Pad_Left : Pad_Right;
+        break;
+    }
+    default: break;
+    }
+}
+
 void CSplitMenu::DrawPause() const
 {
+    const bool keys = KeyboardWindow();
     // The layout is 800x600 whatever the window's shape: keep the panel as wide as its text needs.
     const float width = gEnv->pRenderer->GetWidth() > 0 ? float(gEnv->pRenderer->GetWidth()) : 800.0f;
     const float square = gEnv->pRenderer->GetHeight() * 800.0f / (width * 600.0f);
-    const float w = min(760.0f, 440.0f * square), x = 400 - w * 0.5f, top = 112, step = 46;
+    const float w = PauseWidth(square), x = 400 - w * 0.5f, top = kPauseTop, step = kPauseStep;
     const int index = SplitScreen::Player() - 1;
     const float* c = index >= 0 && index < MaxPlayers ? kPlayerColor[index] : kAccent;
     DrawRect(0, 0, 800, 600, 0, 0, 0, 0.45f);
@@ -1312,8 +1355,8 @@ void CSplitMenu::DrawPause() const
         int others = 0;
         for (int p = 0; p < MaxPlayers; ++p) if (p != index && SplitScreen::CurrentTeam().players[p].in) ++others;
         DrawLabel(400, top + 154, others ? "THE OTHERS PLAY ON." : "NOBODY ELSE IS PLAYING.", 20, 0.8f, 0.83f, 0.8f, 1, true);
-        DrawLabel(400, top + 178, others ? "PRESS START TO COME BACK." : "THIS ENDS THE GAME.", 20, 0.8f, 0.83f, 0.8f, 1, true);
-        DrawLabel(400, top + 344, "A  LEAVE      B  STAY", 19, 0.7f, 0.75f, 0.72f, 1, true);
+        DrawLabel(400, top + 178, others ? keys ? "PRESS F2 TO COME BACK." : "PRESS START TO COME BACK." : "THIS ENDS THE GAME.", 20, 0.8f, 0.83f, 0.8f, 1, true);
+        DrawLabel(400, top + 344, keys ? "ENTER  LEAVE      ESC  STAY" : "A  LEAVE      B  STAY", 19, 0.7f, 0.75f, 0.72f, 1, true);
         return;
     }
     ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController");
@@ -1336,7 +1379,7 @@ void CSplitMenu::DrawPause() const
         DrawLabel(400, y + 8, text.c_str(), 22, 1, 1, 1, 1, true);
     }
     const bool value = m_pauseRow == Pause_LookSpeed || m_pauseRow == Pause_Invert || m_pauseRow == Pause_Tags;
-    DrawLabel(400, top + 344, value ? "LEFT / RIGHT  CHANGE      B  BACK" : "A  SELECT      B  BACK", 19, 0.6f, 0.65f, 0.62f, 1, true);
+    DrawLabel(400, top + 344, keys ? value ? "LEFT / RIGHT  CHANGE      ESC  BACK" : "ARROWS + ENTER, OR CLICK      ESC  BACK" : value ? "LEFT / RIGHT  CHANGE      B  BACK" : "A  SELECT      B  BACK", 19, 0.6f, 0.65f, 0.62f, 1, true);
 }
 
 void CSplitMenu::DrawInGame()
@@ -1369,7 +1412,7 @@ void CSplitMenu::DrawInGame()
     }
 }
 
-// The keyboard player's window, every frame: opens the page after the button or F2.
+// The keyboard player's window, every frame: opens the pause menu after the button or F2.
 void CSplitMenu::UpdateInGame()
 {
     if (!m_teamAsked) return;
@@ -1378,10 +1421,10 @@ void CSplitMenu::UpdateInGame()
     m_teamAsked = false;
     if (m_paused || !m_framework->GetClientActor()) return;
     OpenPause();
-    if (!m_paused) return;
-    OpenTeam(true);
-    m_teamOnly = true;
 }
+
+// The window of the player with keyboard and mouse.
+bool CSplitMenu::KeyboardWindow() const { return m_inGame && m_framework && !SplitScreen::PadPlayer(); }
 
 void CSplitMenu::SetMouse(bool on)
 {
@@ -1428,9 +1471,8 @@ void CSplitMenu::OpenTeam(bool mouse)
 void CSplitMenu::CloseTeam()
 {
     m_team = false;
-    SetMouse(false);
+    SetMouse(KeyboardWindow());   // back on the pause menu
     CryLogAlways("[SplitScreen] Splitscreen page closed");
-    if (m_teamOnly) ClosePause();
 }
 
 void CSplitMenu::TeamMessage(const char* text, bool problem, float seconds)

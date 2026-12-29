@@ -64,15 +64,16 @@ game: the next player joins and the screen rearranges (up to 4 players).
 PlayStation pads need a tool that makes them Xbox pads, such as Steam Input
 or DS4Windows; there START is OPTIONS.
 A player can leave from the pause menu while the others play on; START on
-that pad brings them back. If your controller dies, press START on another
+that pad brings them back (F2 for the keyboard player). The pause menu
+opens with BACK on a pad and with F2 on the keyboard. If your controller dies, press START on another
 one to go on with it. A window that crashes comes back by itself after about
 30 seconds.
 
 CHANGING PADS WHILE PLAYING
 Pause menu > SPLITSCREEN CO-OP shows the monitor with everyone's view. Pick
 up a controller with A, move it to a view, drop it with A: it plays that view
-from now on, and the two players swap. With keyboard and mouse: Esc, then the
-SPLITSCREEN CO-OP button (or just F2), and drag.
+from now on, and the two players swap. With keyboard and mouse: F2 (or Esc and the
+SPLITSCREEN CO-OP button), then SPLITSCREEN CO-OP, and drag.
 Players who come back keep the weapons they had. When the last player leaves
 the game, the main menu opens again.
 

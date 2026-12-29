@@ -2,7 +2,11 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test140 (not in the game yet)
+## test141 (not in the game yet)
+- **Pause menu for keyboard and mouse:** F2, or Esc and the SPLITSCREEN CO-OP button, now opens the same menu as BACK on a pad, with LEAVE GAME. Use the arrow keys, Enter and Esc, or click. The pads page is its second entry.
+- **Co-op menu:** a stick that is held while the screen opens moves nothing until it was let go (test140's fix did not work).
+
+## test140 (tested; the two menu points below failed)
 - **Launcher does less in Windows:** it no longer writes to the registry (display scaling is set only for the game windows it starts) and no longer watches the keyboard. F2 is a normal shortcut, active only while the keyboard player is away. It now has an icon.
 - **Players' windows stay on this PC:** their network sockets no longer listen to other computers.
 - **Pause menu:** arrow keys, Enter and Backspace work for the keyboard player.

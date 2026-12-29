@@ -331,7 +331,7 @@ inline void TeamPage(Canvas& canvas, const TeamView& view)
     }
     else if (view.message && *view.message) line(510, view.message, 21, view.problem ? warning : white, 1);
     char keys[160];
-    if (view.mouse) snprintf(keys, sizeof(keys), "MOUSE  DRAG      %s%sESC  BACK TO THE GAME", view.layout ? "L  " : "", view.layout ? view.layout : "");
+    if (view.mouse) snprintf(keys, sizeof(keys), "MOUSE  DRAG      %s%sESC  BACK", view.layout ? "L  " : "", view.layout ? view.layout : "");
     else if (view.held >= 0) snprintf(keys, sizeof(keys), "STICK  CHOOSE A VIEW      A  DROP HERE      B  PUT BACK");
     else snprintf(keys, sizeof(keys), "A  PICK UP      %s%sB  BACK", view.layout ? "Y  " : "", view.layout ? view.layout : "");
     line(564, keys, 20, soft, 1);
