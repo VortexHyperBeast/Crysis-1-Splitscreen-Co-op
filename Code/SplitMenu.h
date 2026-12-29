@@ -161,6 +161,7 @@ private:
     // Saved settings
     int m_players = 2;
     int m_layout = 0;           // 0 top/bottom, 1 side by side, 2 one per monitor
+    int Joined() const;                  // players with a pad or the keyboard
     int m_padOf[MaxPlayers] = {-1, -1, -1, -1};
     int m_keyboardPlayer = 1;   // 0 = nobody
     int m_chapter = 0;

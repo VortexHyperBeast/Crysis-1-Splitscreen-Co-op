@@ -503,15 +503,37 @@ void CSplitMenu::LeavePad(int pad)
         }
 }
 
+int CSplitMenu::Joined() const
+{
+    int joined = 0;
+    for (int p = 0; p < m_players; ++p) if (m_padOf[p] >= 0 || m_keyboardPlayer == p + 1) ++joined;
+    return joined;
+}
+
 void CSplitMenu::Start()
 {
-    for (int p = 0; p < m_players; ++p)
-        if (m_padOf[p] < 0 && m_keyboardPlayer != p + 1)
+    const int joined = Joined();
+    if (!joined)
+    {
+        m_message = "NOBODY HAS JOINED YET: PRESS START ON A CONTROLLER";
+        m_messageUntil = Now() + 4;
+        return;
+    }
+    // Free places are left out: the game starts with those who joined, the others can join later.
+    if (joined < m_players)
+    {
+        int next = 0, keyboard = 0;
+        for (int p = 0; p < m_players; ++p)
         {
-            m_message.Format("PLAYER %d HAS NO CONTROLLER: PRESS START ON A FREE PAD", p + 1);
-            m_messageUntil = Now() + 4;
-            return;
+            if (m_padOf[p] < 0 && m_keyboardPlayer != p + 1) continue;
+            if (m_keyboardPlayer == p + 1) keyboard = next + 1;
+            m_padOf[next++] = m_padOf[p];
         }
+        for (int p = next; p < MaxPlayers; ++p) m_padOf[p] = -1;
+        CryLogAlways("[SplitScreen] Menu: %d of %d players joined, starting with them", joined, m_players);
+        m_players = joined;
+        m_keyboardPlayer = keyboard;
+    }
     // A saved pad that is off: say so once; START again goes on (it can be switched on later).
     for (int p = 0; p < m_players; ++p)
         if (m_padOf[p] >= 0 && !m_pads[m_padOf[p]].connected && m_keyboardPlayer != p + 1 && Now() > m_padWarnUntil)
@@ -1994,6 +2016,7 @@ void CSplitMenu::Draw()
     case Row_Difficulty: help = "THE SAME FOR ALL PLAYERS"; break;
     case Row_Subtitles: help = "FOR ALL VIEWS"; break;
     case Row_Sound: help = "WHOSE GAME IS HEARD: ALL VIEWS TOGETHER, OR ONLY PLAYER 1'S"; break;
+    case Row_Start: if (Joined() > 0 && Joined() < m_players) help = "STARTS WITH THE PLAYERS WHO JOINED. MORE CAN JOIN WHILE YOU PLAY"; break;
     case Row_Tags: help = "NAMES OVER TEAMMATES. EVERY PLAYER CAN CHANGE THIS WHILE PLAYING"; break;
     }
     DrawLabel(400, 420, help, 18, 0.72f, 0.77f, 0.74f, 1, true);
