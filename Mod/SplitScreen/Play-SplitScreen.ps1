@@ -21,14 +21,12 @@ param(
     [switch]$Menu,
     # Started from the in-game screen: wait for that game window to close first.
     [int]$WaitForPid = 0,
-    # Started by Steam's PLAY button (PlaySplitScreen-Steam.cmd): no console, and it stays until the game is over,
-    # so that Steam shows Crysis as running all the time.
+    # Started by Steam's PLAY button: no console, and it stays until the game is over, so that Steam shows
+    # Crysis as running all the time.
     [switch]$Steam,
     # Started by the game's own Crysis.exe (Code/Start): exit code 10 = go on with the normal game,
     # 11 = something was wrong and the player has been told.
     [switch]$FromGame,
-    # Switches the start through Steam's PLAY button on or off (PlaySplitScreen-Steam.cmd, double-clicked).
-    [switch]$SteamSetup,
     # Monitor index for Horizontal/Vertical layouts (0 = primary).
     [int]$Monitor = 0,
     # Play audio only in player 1's window.
@@ -71,10 +69,18 @@ $chapters = @(
 # author's permission: Crysis.exe as CrysisSplitScreen.exe, so the Steam one stays untouched.
 # The level builder (CrysisCoop) writes UTF-8 text in Turkish; keep it in a log
 # and show only our own English lines, so nothing appears garbled.
+# Starts one of our programs in Bin64 directly, not through the Windows shell.
+function Start-Exe([string]$Name, [string[]]$Arguments, [switch]$NoWindow) {
+    $info = New-Object System.Diagnostics.ProcessStartInfo (Join-Path $bin $Name), ($Arguments -join ' ')
+    $info.UseShellExecute = $false
+    $info.WorkingDirectory = $gameRoot
+    $info.CreateNoWindow = [bool]$NoWindow
+    return [System.Diagnostics.Process]::Start($info)
+}
 function Test-NormalWanted { return $script:splash -and $script:splash.Normal }
 function Invoke-LevelBuilder {
     New-Item -ItemType Directory -Path $dataRoot -Force | Out-Null
-    $log = Join-Path $dataRoot 'Levels.log'
+    $levelsLog = Join-Path $dataRoot 'Levels.log'
     $ErrorActionPreference = 'Continue'  # stderr lines arrive as error records in Windows PowerShell
     $previous = [Console]::OutputEncoding
     try {
@@ -94,17 +100,17 @@ function Invoke-LevelBuilder {
             # The next start builds what is missing.
             if (Test-NormalWanted) { Get-Process -Name CrysisCoopLevels -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
             $line
-        } | Out-File -LiteralPath $log -Encoding utf8
+        } | Out-File -LiteralPath $levelsLog -Encoding utf8
         if (Test-NormalWanted) { return }
         $code = $LASTEXITCODE
         if ($code -eq 4) {
             # Asks for administrator rights by itself, without progress lines.
             Say 'Windows asks for permission to write into the Crysis folder. Building the co-op levels takes a few minutes...'
-            & $builder --game $gameRoot 2>&1 | ForEach-Object { "$_" } | Out-File -LiteralPath $log -Encoding utf8 -Append
+            & $builder --game $gameRoot 2>&1 | ForEach-Object { "$_" } | Out-File -LiteralPath $levelsLog -Encoding utf8 -Append
             $code = $LASTEXITCODE
         }
     } finally { [Console]::OutputEncoding = $previous; if ($script:splash) { $script:splash.Part = 0 } }
-    if ($code -ne 0) { throw "Building the co-op levels failed (code $code). Details: $log" }
+    if ($code -ne 0) { throw "Building the co-op levels failed (code $code). Details: $levelsLog" }
     Say 'Co-op levels ready.' 'Green'
 }
 
@@ -116,170 +122,6 @@ function Test-C1Launcher {
         $bytes = [IO.File]::ReadAllBytes($path); $pe = [BitConverter]::ToInt32($bytes, 0x3C)
         if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw "Bin64\$name is not the 64-bit one. Extract the mod zip into the Crysis folder again." }
     }
-}
-
-# Steam's PLAY button starts the mod once the launch options of Crysis hold the line of PlaySplitScreen-Steam.cmd.
-# They live in Steam's localconfig.vdf, which Steam writes anew when it closes: it has to be closed for a change.
-# Only that one value is touched. What stood there before is kept in steam.cfg and comes back when it is switched off.
-$steamConfig = Join-Path $dataRoot 'steam.cfg'
-$steamLine = '"' + (Join-Path $gameRoot 'PlaySplitScreen-Steam.cmd') + '" %command%'
-if ($null -eq ('SplitVdf' -as [type])) {
-    Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Text.RegularExpressions;
-public static class SplitVdf
-{
-    static readonly string[] Apps = { "UserLocalConfigStore", "Software", "Valve", "Steam", "apps" };
-    static string Unescape(string s) { return Regex.Replace(s, @"\\(.)", "$1", RegexOptions.Singleline); }
-    static string Escape(string s) { return s.Replace("\\", "\\\\").Replace("\"", "\\\""); }
-    // Where the launch options of the app are: valueStart/Length (inside the quotes), or where they can be put in.
-    static bool Find(string text, string app, out int valueStart, out int valueLength, out int appInside, out int appsInside)
-    {
-        valueStart = valueLength = appInside = appsInside = -1;
-        List<string> path = new List<string>();
-        string key = null;
-        int end = 0;
-        foreach (Match m in Regex.Matches(text, "\"((?:[^\"\\\\]|\\\\.)*)\"|[{}]", RegexOptions.Singleline))
-        {
-            // Anything but white space between the pieces: not a file we understand.
-            if (text.Substring(end, m.Index - end).Trim().Length > 0) return false;
-            end = m.Index + m.Length;
-            if (m.Value == "{")
-            {
-                if (key == null) return false;
-                path.Add(key); key = null;
-                if (Is(path, null)) appsInside = end;
-                else if (Is(path, app)) appInside = end;
-            }
-            else if (m.Value == "}")
-            {
-                if (key != null || path.Count == 0) return false;
-                path.RemoveAt(path.Count - 1);
-            }
-            else if (key == null) key = Unescape(m.Groups[1].Value);
-            else
-            {
-                if (Is(path, app) && key.Equals("LaunchOptions", StringComparison.OrdinalIgnoreCase)) { valueStart = m.Groups[1].Index; valueLength = m.Groups[1].Length; }
-                key = null;
-            }
-        }
-        return path.Count == 0 && key == null && text.Substring(end).Trim().Length == 0 && appsInside >= 0;
-    }
-    static bool Is(List<string> path, string app)
-    {
-        if (path.Count != Apps.Length + (app == null ? 0 : 1)) return false;
-        for (int i = 0; i < Apps.Length; ++i) if (!path[i].Equals(Apps[i], StringComparison.OrdinalIgnoreCase)) return false;
-        return app == null || path[Apps.Length] == app;
-    }
-    // The launch options now, "" for none, null for a file that is not understood.
-    public static string Get(string text, string app)
-    {
-        int value, length, inApp, inApps;
-        if (!Find(text, app, out value, out length, out inApp, out inApps)) return null;
-        return value < 0 ? "" : Unescape(text.Substring(value, length));
-    }
-    // The file with other launch options, everything else as it was.
-    public static string Set(string text, string app, string options)
-    {
-        int value, length, inApp, inApps;
-        if (!Find(text, app, out value, out length, out inApp, out inApps)) return null;
-        string pair = "\n\t\t\t\t\t\t\"LaunchOptions\"\t\t\"" + Escape(options) + "\"";
-        if (value >= 0) return text.Substring(0, value) + Escape(options) + text.Substring(value + length);
-        if (inApp >= 0) return text.Insert(inApp, pair);
-        return text.Insert(inApps, "\n\t\t\t\t\t\"" + app + "\"\n\t\t\t\t\t{" + pair + "\n\t\t\t\t\t}");
-    }
-}
-'@
-}
-
-# Steam's settings file of whoever is signed in there, or nothing if this Crysis is not in a Steam library.
-function Get-SteamFiles {
-    if ($gameRoot -notmatch '\\steamapps\\common\\') { return $null }
-    $steam = Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue
-    if (-not $steam -or -not $steam.SteamPath) { return $null }
-    $root = $steam.SteamPath -replace '/', '\'
-    $user = 0
-    $active = Get-ItemProperty 'HKCU:\Software\Valve\Steam\ActiveProcess' -ErrorAction SilentlyContinue
-    if ($active -and $active.ActiveUser) { $user = [long]$active.ActiveUser }
-    if (-not $user) {
-        # Steam is closed: the last one who signed in.
-        $logins = Join-Path $root 'config\loginusers.vdf'
-        if (Test-Path -LiteralPath $logins) {
-            foreach ($match in [regex]::Matches([IO.File]::ReadAllText($logins), '"(7656\d{13})"\s*\{([^}]*)\}')) {
-                if ($match.Groups[2].Value -match '(?i)"MostRecent"\s*"1"') { $user = [long]$match.Groups[1].Value - 76561197960265728 }
-            }
-        }
-    }
-    if (-not $user) { return $null }
-    $config = Join-Path $root "userdata\$user\config\localconfig.vdf"
-    if (-not (Test-Path -LiteralPath $config)) { return $null }
-    return [pscustomobject]@{ User = $user; Config = $config; Exe = (Join-Path $root 'steam.exe') }
-}
-# One byte = one character, so that nothing else in the file can change; our own text goes in as UTF-8.
-$steamBytes = [Text.Encoding]::GetEncoding(28591)
-function Get-SteamOptions($Files) {
-    $value = [SplitVdf]::Get([IO.File]::ReadAllText($Files.Config, $steamBytes), '17300')
-    if ($null -eq $value) { return $null }
-    return [Text.Encoding]::UTF8.GetString($steamBytes.GetBytes($value))
-}
-function Test-SteamStart($Files) { $now = Get-SteamOptions $Files; return $now -and $now -eq $steamLine }
-
-# Switches the start through Steam on or off. Steam is closed for it and opened again if it was running.
-# Throws with the reason if it cannot be done; the file is then as it was.
-function Set-SteamStart($Files, [bool]$On) {
-    $running = [bool](Get-Process -Name steam -ErrorAction SilentlyContinue)
-    if ($running) {
-        $steam = Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue
-        if ($steam.RunningAppID) { throw 'Steam is running a game. Close it first.' }
-        Say 'Closing Steam for a moment...'
-        Start-Process -FilePath $Files.Exe -ArgumentList '-shutdown'
-        for ($i = 0; $i -lt 60 -and (Get-Process -Name steam -ErrorAction SilentlyContinue); ++$i) { Start-Sleep -Seconds 1 }
-        if (Get-Process -Name steam -ErrorAction SilentlyContinue) { throw 'Steam did not close.' }
-        Start-Sleep -Seconds 1
-    }
-    try {
-        $now = Get-SteamOptions $Files
-        if ($null -eq $now) { throw 'The settings file of Steam is not laid out as expected.' }
-        $kept = @{}
-        if (Test-Path -LiteralPath $steamConfig) { foreach ($line in [IO.File]::ReadAllLines($steamConfig)) { if ($line -match '^before (\d+) (.*)$') { $kept[$Matches[1]] = $Matches[2] } } }
-        $ours = $now -match 'PlaySplitScreen-Steam\.cmd'
-        if ($On) {
-            if (-not $ours) { $kept["$($Files.User)"] = $now }
-            $wanted = $steamLine
-        } else {
-            if (-not $ours) { return }   # somebody wrote something else there meanwhile: theirs
-            $wanted = "$($kept["$($Files.User)"])"
-        }
-        [IO.File]::WriteAllLines($steamConfig, [string[]](@('asked 1') + @($kept.Keys | ForEach-Object { "before $_ $($kept[$_])" })))
-        if ($wanted -eq $now) { return }
-        $text = [SplitVdf]::Set([IO.File]::ReadAllText($Files.Config, $steamBytes), '17300', $steamBytes.GetString([Text.Encoding]::UTF8.GetBytes($wanted)))
-        $new = "$($Files.Config).crysis-coop-new"
-        [IO.File]::WriteAllText($new, $text, $steamBytes)
-        # The file as it was stays beside it.
-        [IO.File]::Replace($new, $Files.Config, "$($Files.Config).crysis-coop-backup")
-        if ((Get-SteamOptions $Files) -ne $wanted) { throw 'The settings file of Steam could not be changed.' }
-        Say "Steam's PLAY button: split-screen co-op $(if ($On) { 'on' } else { 'off' })." 'Green'
-    } finally { if ($running) { Start-Process -FilePath $Files.Exe -ArgumentList '-silent' } }
-}
-function Ask-Steam([string]$Text) {
-    Add-Type -AssemblyName System.Windows.Forms
-    return [System.Windows.Forms.MessageBox]::Show($Text, 'Crysis split-screen co-op', 'YesNo', 'Question', 'Button1', 'DefaultDesktopOnly') -eq 'Yes'
-}
-if ($SteamSetup) {
-    Add-Type -AssemblyName System.Windows.Forms
-    $say = { param($text, $icon) [void][System.Windows.Forms.MessageBox]::Show($text, 'Crysis split-screen co-op', 'OK', $icon, 'Button1', 'DefaultDesktopOnly') }
-    try {
-        $files = Get-SteamFiles
-        if (-not $files) { throw 'This Crysis is not in a Steam library, or nobody has signed in to Steam yet.' }
-        $on = Test-SteamStart $files
-        $question = if ($on) { "PLAY in Steam starts the split-screen co-op.`n`nSwitch it off, so that it starts the normal game again?" } else { 'Start the split-screen co-op with the PLAY button in Steam?' }
-        if (Ask-Steam "$question`n`nSteam closes and opens once for it.") {
-            Set-SteamStart $files (-not $on)
-            & $say $(if ($on) { 'Done. PLAY in Steam starts the normal game again.' } else { 'Done. PLAY in Steam now starts the split-screen co-op.' }) 'Information'
-        }
-        exit 0
-    } catch { & $say "Nothing was changed: $($_.Exception.Message)" 'Warning'; exit 1 }
 }
 
 # Real pixels, not Windows display scaling: this script and the game windows.
@@ -468,7 +310,7 @@ function Start-MenuWindow([string]$Extra) {
         '+r_Fullscreen', '1', '+r_Width', "$($b.Width)", '+r_Height', "$($b.Height)", '+g_startFirstTime', '0')
     if ($TestHelpers) { $menuArgs += '-split_test' }
     if ($Extra) { $menuArgs += ($Extra -split ' ') }
-    Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $menuArgs -WorkingDirectory $gameRoot -PassThru
+    Start-Exe 'CrysisSplitScreen.exe' $menuArgs
 }
 
 # Steam counts Crysis as running for as long as what it started runs: stay until the menu, the launcher
@@ -695,11 +537,6 @@ function Test-JoinButtons([int]$Pad) {
     return ($script:xinput::XInputGetState($Pad, $state) -eq 0) -and (($state[4] -band 0x30) -eq 0x30)
 }
 
-# Files from a downloaded zip carry a mark, and Windows would ask about each program that has it.
-try {
-    @(Get-ChildItem -LiteralPath (Join-Path $gameRoot 'Mods\CrysisCoop\Bin64'), $PSScriptRoot -File) + @(Get-Item (Join-Path $bin 'CrysisSplitScreen.exe'), (Join-Path $bin 'CrysisHeadlessServer.exe')) | Unblock-File
-} catch { }
-
 $server = $null
 $toMenu = $false
 Show-Splash
@@ -852,7 +689,7 @@ try {
     if ($TestHelpers) { $serverArgs = @('-split_test', '-devmode') + $serverArgs }
     if ($ServerExtraArgs) { $serverArgs = @($ServerExtraArgs -split ' ') + $serverArgs }
     Say "Starting the server: $($start[0]) ($($start[1]))..." 'Cyan'
-    $script:server = Start-Process -FilePath (Join-Path $bin 'CrysisHeadlessServer.exe') -ArgumentList $serverArgs -WorkingDirectory $gameRoot -WindowStyle Hidden -PassThru
+    $script:server = Start-Exe 'CrysisHeadlessServer.exe' $serverArgs -NoWindow
     $deadline = [DateTime]::UtcNow.AddSeconds(240)
     $ready = $false
     while (-not $ready) {
@@ -899,7 +736,7 @@ try {
         $launchArgs += @('+name', "Player$player")   # named before joining: no "Nomad connected"
         $launchArgs += @('+connect', '127.0.0.1', "$Port")
         Say ("Player {0}: pad {1}{2}, region {3}" -f $player, $pad, $(if ($player -eq $KeyboardPlayer) { ' + keyboard/mouse' } else { '' }), ($r -join ','))
-        $process = Start-Process -FilePath (Join-Path $bin 'CrysisSplitScreen.exe') -ArgumentList $launchArgs -WorkingDirectory $gameRoot -PassThru
+        $process = Start-Exe 'CrysisSplitScreen.exe' $launchArgs
         $null = $process.Handle   # keeps the exit code readable after it closes
         $born[$player] = [DateTime]::UtcNow
         $gone.Remove($player); $frozen.Remove($player)

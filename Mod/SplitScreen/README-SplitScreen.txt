@@ -85,10 +85,8 @@ profile under Documents\My Games\Crysis SplitScreen.
 UNINSTALL
 Delete Mods\CrysisCoop, Bin32\avifil32.dll, Bin64\avifil32.dll,
 Bin64\CrysisSplitScreen.exe, Bin64\CrysisHeadlessServer.exe,
-PlaySplitScreen.cmd, PlaySplitScreen-Steam.cmd and README-SplitScreen.txt.
+PlaySplitScreen.cmd and README-SplitScreen.txt.
 Players' settings are in Documents\My Games\Crysis SplitScreen.
-(Only if you used PlaySplitScreen-Steam.cmd of test135: double-click it first
-to switch it off.)
 
 CREDITS
 - CrysisCoop by Kroniver and contributors (MIT) - the networked

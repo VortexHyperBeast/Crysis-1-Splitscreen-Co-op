@@ -77,7 +77,7 @@ int main() {
         Copy-Item "$bin\*" $bin64 -Force
         foreach ($name in "$bin64\CrysisSplitScreen.exe", "$bin64\CrysisHeadlessServer.exe", "$modBin\CrysisCoopLevels.exe") {
             Copy-Item fake.exe $name -Force
-            Set-Content -LiteralPath $name -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"   # as from a downloaded zip
+            Set-Content -LiteralPath $name -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"   # as from a downloaded zip: no question may stop the start
         }
         Copy-Item (Join-Path $PSScriptRoot '..\Mod\SplitScreen\Play-SplitScreen.ps1') $script -Force
         $process = Start-Process "$bin64\Crysis.exe" -PassThru -WorkingDirectory $root
@@ -95,7 +95,6 @@ int main() {
         if (-not $done) { $process.Kill(); throw 'The real launcher did not come to an end.' }
         if ($process.ExitCode -ne 0) { throw "With the real launcher: exit code $($process.ExitCode)." }
         foreach ($text in 'Recovery, 2 of 3', 'Game started', 'The game is over') { if (-not (Select-String -Path $launcherLog -Pattern $text -Quiet)) { throw "Launcher.log does not say '$text'." } }
-        if (Get-Item -LiteralPath "$bin64\CrysisSplitScreen.exe" -Stream Zone.Identifier -ErrorAction SilentlyContinue) { throw 'The download mark is still there.' }
         Write-Host 'OK  x64  first start with the real launcher'
     }
 } finally { Pop-Location }

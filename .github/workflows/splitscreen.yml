@@ -107,7 +107,6 @@ jobs:
           Copy-Item -Recurse "$build/package/CrysisCoop" "$stage/Mods/CrysisCoop"
           Copy-Item "$build/symbols/CrysisCoop.pdb" "$stage/Mods/CrysisCoop/Bin64/"
           Copy-Item 'Mod/SplitScreen/PlaySplitScreen.cmd' $stage
-          Copy-Item 'Mod/SplitScreen/PlaySplitScreen-Steam.cmd' $stage
           Copy-Item 'Mod/SplitScreen/README-SplitScreen.txt' $stage
           Copy-Item -Recurse 'build/c1-launcher/Bin64' "$stage/Bin64"
           New-Item -ItemType Directory "$stage/Bin32" -Force | Out-Null
@@ -129,6 +128,27 @@ jobs:
           name: ${{ steps.package.outputs.name }}
           path: build/x64-Release/dist/*.zip
 
+      # What a player's virus scanner would say about the finished download, extracted.
+      - name: Scan with Windows Defender
+        shell: pwsh
+        run: |
+          $stage = (Resolve-Path 'build/x64-Release/dist/stage').Path
+          $tool = @(Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending) + @(Get-Item "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue) | Select-Object -First 1
+          if (-not $tool) { Write-Host '::warning::Windows Defender is not on this machine: nothing was scanned.'; exit 0 }
+          & $tool.FullName -SignatureUpdate | Select-Object -Last 2
+          $status = Get-MpComputerStatus -ErrorAction SilentlyContinue
+          Write-Host "Signatures: $($status.AntivirusSignatureVersion) of $($status.AntivirusSignatureLastUpdated)"
+          # The test file every scanner must find: a scan that misses it says nothing about the mod.
+          $check = "$env:RUNNER_TEMP\eicar"; New-Item -ItemType Directory $check -Force | Out-Null
+          [IO.File]::WriteAllText("$check\eicar.txt", ('X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'))
+          & $tool.FullName -Scan -ScanType 3 -File $check -DisableRemediation | Out-Host
+          $works = $LASTEXITCODE -eq 2
+          & $tool.FullName -Scan -ScanType 3 -File $stage -DisableRemediation | Out-Host
+          $code = $LASTEXITCODE
+          Write-Host "DEFENDER works=$works result=$code (0 = nothing found, 2 = something found)"
+          if ($code -eq 2) { throw 'Windows Defender flags the download.' }
+          exit 0
+
       - name: Publish test pre-release
         shell: pwsh
         env:
@@ -137,3 +157,20 @@ jobs:
           $name = '${{ steps.package.outputs.name }}'
           $notes = "Test build from ${{ github.ref_name }} @ ${{ steps.package.outputs.short }}. Copy everything in the zip into the Crysis folder (the one with Bin64), then press PLAY in Steam or run PlaySplitScreen.cmd. See README-SplitScreen.txt."
           gh release create $name "build/x64-Release/dist/$name.zip" --prerelease --target ${{ github.sha }} --title $name --notes $notes
+
+  clamav:
+    name: Scan with ClamAV
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: download
+      - name: Scan
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq clamav > /dev/null
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --quiet || sudo freshclam
+          clamscan --version
+          mkdir x && for z in download/*/*.zip; do unzip -q "$z" -d x; done
+          clamscan -r --max-filesize=200M --max-scansize=400M --alert-encrypted=yes x
