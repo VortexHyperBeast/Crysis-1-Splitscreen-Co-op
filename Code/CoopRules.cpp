@@ -3833,6 +3833,19 @@ CCoopRules::SavedPlayer CCoopRules::SaveInventory(CActor* actor) const
     return saved;
 }
 
+// One line per player, the same form when the weapons are stored, read again and given: they can be compared.
+void CCoopRules::LogInventory(const char* what, const char* name, const SavedPlayer& saved)
+{
+    std::map<string, int> items;
+    for (const string& item : saved.items) ++items[item];
+    string text, part;
+    for (const auto& item : items) { part.Format(" %sx%d", item.first.c_str(), item.second); text += part; }
+    text += " |";
+    for (const auto& ammo : saved.ammo)
+        if (ammo.second > 0) { part.Format(" %s=%d", ammo.first.c_str(), ammo.second); text += part; }
+    CryLogAlways("[SplitScreen] WEAPONS %s %s hands=%s items:%s", what, name, saved.current.c_str(), text.c_str());
+}
+
 void CCoopRules::StoreTeamInventory()
 {
     if (!m_coop || !gEnv->bServer) return;
@@ -3855,6 +3868,7 @@ void CCoopRules::StoreTeamInventory()
         CryLogAlways("[CrysisCoop] COOP inventory stored channel=%d items=%u current=%s", channel, unsigned(saved.items.size()),
             saved.current.c_str());
     }
+    for (const auto& carried : s_carried) LogInventory("stored", carried.second.name.c_str(), carried.second);
     CryLogAlways("[CrysisCoop] COOP inventory stored players=%u", unsigned(s_carried.size()));
 }
 
@@ -3910,6 +3924,7 @@ void CCoopRules::LoadTeamInventory()
         else if (!strcmp(key, "ammo")) player->ammo[value] = count;
     }
     if (here) s_carried.swap(team);
+    for (const auto& carried : s_carried) LogInventory("read", carried.second.name.c_str(), carried.second);
     CryLogAlways("[SplitScreen] team weapons of the last session: level=%s fits=%d players=%u", name, here ? 1 : 0, unsigned(s_carried.size()));
 }
 
@@ -4651,6 +4666,7 @@ void CCoopRules::RestoreSavedInventory(CActor* actor)
     }
     CryLogAlways("[CrysisCoop] COOP save inventory restored channel=%u items=%u given=%d current=%s hands=%s",
         actor->GetChannelId(), unsigned(saved->second.items.size()), given, saved->second.current.c_str(), hands.c_str());
+    LogInventory("given", actor->GetEntity()->GetName(), SaveInventory(actor));
 }
 
 namespace

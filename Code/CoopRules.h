@@ -380,6 +380,7 @@ private:
     bool AwaitsName(CActor* actor);
     std::map<EntityId, float> m_nameWaits;
     SavedPlayer SaveInventory(CActor* actor) const;
+    static void LogInventory(const char* what, const char* name, const SavedPlayer& saved);
     void Equip(CActor* actor);
     // The weapons the level lays out (items.xml), spawned by the server.
     void SpawnPlacedItems();

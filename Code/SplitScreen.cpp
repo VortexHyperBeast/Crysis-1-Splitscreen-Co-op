@@ -371,8 +371,22 @@ void HookFocus()
     CryLogAlways("[SplitScreen] Focus hook: %d imports", hooked);
 }
 
+// A window that was closed goes, also when the game is in the middle of loading or joining.
+DWORD WINAPI CloseForSure(void*)
+{
+    Sleep(12000);
+    TerminateProcess(GetCurrentProcess(), 0);
+    return 0;
+}
+
 LRESULT CALLBACK SplitWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
+    if (message == WM_SYSKEYDOWN && wparam == VK_F4)
+    {
+        CryLogAlways("[SplitScreen] Alt+F4");
+        PostMessage(window, WM_CLOSE, 0, 0);
+        return 0;
+    }
     if (g_kbm && message != WM_CLOSE) return CallWindowProc(g_previousProc, window, message, wparam, lparam);
     switch (message)
     {
@@ -388,6 +402,12 @@ LRESULT CALLBACK SplitWindowProc(HWND window, UINT message, WPARAM wparam, LPARA
         return MA_NOACTIVATE;
     case WM_CLOSE:
         SplitScreen::OnClosing();
+        {
+            static bool s_closing = false;
+            HANDLE thread = s_closing ? nullptr : CreateThread(nullptr, 0, &CloseForSure, nullptr, 0, nullptr);
+            s_closing = true;
+            if (thread) CloseHandle(thread);
+        }
         // Say goodbye: without it the server keeps this player for its 30 s timeout.
         if (gEnv->pConsole && g_pGame && g_pGame->GetIGameFramework()->GetClientChannel())
         {
@@ -891,6 +911,9 @@ void SplitScreen::Init()
     HookPads();
     HookBind();
     if (!g_kbm) HookFocus();
+    // While a level loads, Windows would put a "not responding" copy over this window, and that copy
+    // takes the keys: Alt+F4 pressed then would be lost. Without it the key waits for the game.
+    DisableProcessWindowsGhosting();
 }
 
 namespace
