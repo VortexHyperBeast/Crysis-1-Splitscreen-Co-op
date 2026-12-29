@@ -3,6 +3,7 @@
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
 ## test145 (not in the game yet)
+- **Short presses of START:** a quick press to join no longer gets lost while the picture stops for a moment or right after the pad was plugged in, in the co-op menu and during a game.
 - **Back to the main menu:** the menu opened as a window with a title bar after player 1 left the game. The dark screen now stays until the menu is there, and the menu takes off a title bar if it still gets one.
 
 ## test144 (Ally check running; test143 did not compile)

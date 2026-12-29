@@ -109,21 +109,30 @@ static class Pads
         var state = new byte[16];
         bool[] down = { true, true, true, true };   // held since before does not count
         var wait = new int[4];
+        bool first = true;
         bool keyOn = false;
         int keyWait = 0;
         while (true)
         {
             for (int i = 0; i < 4; ++i)
             {
-                // Asking for a pad that is not there takes long: twice a second is enough.
+                // Asking for a pad that is not there takes long: a few times a second is enough.
                 if (!s_on[i] && wait[i]-- > 0) continue;
-                if (Read(i, state) != 0) { s_on[i] = false; down[i] = true; wait[i] = 30; continue; }
+                if (Read(i, state) != 0)
+                {
+                    s_on[i] = false;
+                    // START that is already down when a pad comes on is a press: somebody turned it on to join.
+                    down[i] = first;
+                    wait[i] = 12;
+                    continue;
+                }
                 s_on[i] = true;
                 Interlocked.Exchange(ref s_lastSeen[i], DateTime.UtcNow.Ticks);
                 bool start = (state[4] & 0x10) != 0;
                 if (start && !down[i]) Interlocked.Exchange(ref s_started[i], 1);
                 down[i] = start;
             }
+            first = false;
             // F2 as a Windows shortcut, and only while somebody is waited for: no other key is ever looked at.
             if (keyOn && !WantKey) { Native.UnregisterHotKey(IntPtr.Zero, 1); keyOn = false; }
             if (!keyOn && WantKey && keyWait-- <= 0) { keyOn = Native.RegisterHotKey(IntPtr.Zero, 1, 0x4000, 0x71); keyWait = 60; }

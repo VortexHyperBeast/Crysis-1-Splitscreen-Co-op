@@ -174,10 +174,51 @@ bool CSplitMenu::OnMainMenu() const
         !m_framework->GetClientChannel() && !m_framework->IsInLevelLoad();
 }
 
+namespace
+{
+// A short press can fall between two frames when the picture stops for a moment, as when a pad is plugged in.
+// While the screen is open, a thread of its own notes every press for the next frame.
+volatile LONG g_tapRun = 0;        // goes up when the screen opens and closes; a thread ends when it is not its own any more
+volatile LONG g_taps[CSplitMenu::MaxPlayers] = {};
+XInputGetStateFn g_tapState = nullptr;
+
+DWORD WINAPI WatchTaps(void* run)
+{
+    bool first = true;
+    WORD last[CSplitMenu::MaxPlayers] = {};
+    int wait[CSplitMenu::MaxPlayers] = {};
+    while (g_tapRun == LONG(reinterpret_cast<LONG_PTR>(run)))
+    {
+        for (int i = 0; i < CSplitMenu::MaxPlayers; ++i)
+        {
+            if (wait[i] > 0) { --wait[i]; continue; }
+            SXInputState state = {};
+            if (g_tapState(DWORD(i), &state) != ERROR_SUCCESS) { last[i] = 0; wait[i] = 20; continue; }   // asking for a missing pad is slow
+            const WORD fresh = first ? 0 : WORD(state.buttons & ~last[i]);
+            if (fresh) InterlockedOr(&g_taps[i], fresh);
+            last[i] = state.buttons;
+        }
+        first = false;
+        Sleep(10);
+    }
+    return 0;
+}
+
+void StartTaps()
+{
+    const LONG run = InterlockedIncrement(&g_tapRun);
+    for (volatile LONG& taps : g_taps) InterlockedExchange(&taps, 0);
+    g_tapState = XInput();
+    if (!g_tapState) return;
+    if (HANDLE thread = CreateThread(nullptr, 0, &WatchTaps, reinterpret_cast<void*>(LONG_PTR(run)), 0, nullptr)) CloseHandle(thread);
+}
+}
+
 void CSplitMenu::Open()
 {
     if (m_open) return;
     m_open = true;
+    StartTaps();
     m_dragPad = -1;
     m_row = Row_Start;
     m_openedAt = Now();
@@ -239,6 +280,7 @@ void CSplitMenu::Close()
 {
     if (!m_open) return;
     m_open = false;
+    InterlockedIncrement(&g_tapRun);
     if (gEnv->pInput && gEnv->pInput->GetExclusiveListener() == this) gEnv->pInput->SetExclusiveListener(m_previousExclusive);
     m_previousExclusive = nullptr;
     SplitScreen::SetMenuOpen(false);
@@ -257,6 +299,8 @@ void CSplitMenu::PollPads()
         SXInputState state = {};
         pad.connected = getState && getState(DWORD(i), &state) == ERROR_SUCCESS;
         pad.buttons = pad.connected ? state.buttons : 0;
+        const LONG taps = InterlockedExchange(&g_taps[i], 0);
+        if (m_open && pad.connected) pad.buttons = static_cast<unsigned short>(pad.buttons | (taps & (Pad_Start | Pad_A | Pad_B | Pad_X | Pad_Y)));   // pressed and let go since the last frame
         pad.lx = pad.connected ? state.lx / 32767.0f : 0;
         pad.ly = pad.connected ? state.ly / 32767.0f : 0;
         const bool waited = pad.waitRest;
