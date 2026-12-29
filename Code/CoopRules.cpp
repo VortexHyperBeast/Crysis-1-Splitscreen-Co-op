@@ -633,7 +633,7 @@ void CCoopRules::DrawCutsceneVote()
     }
     // One view for all players: "withdraw" would be read by those who still have to vote.
     if (SplitScreen::CinemaOn() && m_voteCount > 0)
-        text.Format("Skip vote: %d/%d (every player holds F5 / Back)", m_voteCount, m_voteEligible);
+        text.Format("Skip vote: %d/%d - waiting for the others (hold F5 / Back)", m_voteCount, m_voteEligible);
     else text.Format(m_voted ? "Skip vote: %d/%d (hold F5 / Back to withdraw)" : "Hold F5 / Back to vote skip (%d/%d)",
         m_voteCount, m_voteEligible);
     menu.DrawLeft(y, text.c_str(), 15);
