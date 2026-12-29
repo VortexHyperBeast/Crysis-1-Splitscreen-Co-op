@@ -11,7 +11,7 @@ INSTALL
    contains Bin32 and Bin64). In Steam: right-click Crysis > Manage > Browse
    local files. No file of the game is replaced.
 2. Press PLAY in Steam. The game starts in its main menu.
-   Without Steam, start Crysis.exe as usual, or run PlaySplitScreen.cmd.
+   Without Steam, start Crysis as usual.
 3. Click the big SPLITSCREEN CO-OP button on the right (or press F2, or
    BACK + START on any pad). Every player presses START on their pad to join
    (X leaves); the mouse can drag pads to other players. Pick the screen
@@ -26,7 +26,7 @@ THE NORMAL CRYSIS
 Hold SHIFT while you press PLAY, until the game starts. The dark start screen
 takes SHIFT too, as long as it says so.
 To switch the co-op start off for good, delete avifil32.dll from Bin32 and
-Bin64; PlaySplitScreen.cmd still starts the co-op then.
+Bin64. Mods\CrysisCoop\Bin64\CrysisCoopLauncher.exe still starts the co-op.
 
 RESOLUTION
 The views take the resolution Windows is set to, on any screen shape. Change it
@@ -35,7 +35,8 @@ views are side by side from the start; on an upright one they lie in rows.
 Text and HUD grow with the resolution: 1080p, 1440p and 4K look the same,
 only sharper.
 
-QUICK START WITHOUT THE MENU (add options after PlaySplitScreen.cmd)
+QUICK START WITHOUT THE MENU
+(a shortcut to Mods\CrysisCoop\Bin64\CrysisCoopLauncher.exe with these options)
   -Players 2|3|4             number of players (default 2)
   -Layout Horizontal         top/bottom (default)
   -Layout Vertical           side by side
@@ -84,8 +85,8 @@ profile under Documents\My Games\Crysis SplitScreen.
 
 UNINSTALL
 Delete Mods\CrysisCoop, Bin32\avifil32.dll, Bin64\avifil32.dll,
-Bin64\CrysisSplitScreen.exe, Bin64\CrysisHeadlessServer.exe,
-PlaySplitScreen.cmd and README-SplitScreen.txt.
+Bin64\CrysisSplitScreen.exe, Bin64\CrysisHeadlessServer.exe and
+README-SplitScreen.txt.
 Players' settings are in Documents\My Games\Crysis SplitScreen.
 
 CREDITS

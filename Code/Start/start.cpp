@@ -88,22 +88,16 @@ static bool NormalGame()
     const std::wstring host = PathOf(nullptr);
     Log(L"Started: " + std::wstring(GetCommandLineW()), true);
     const std::wstring root = Parent(Parent(host));
-    const std::wstring script = root + L"\\Mods\\CrysisCoop\\SplitScreen\\Play-SplitScreen.ps1";
-    if (!Exists(script)) { Log(L"Normal game: the co-op mod is not there."); return true; }
+    const std::wstring launcher = root + L"\\Mods\\CrysisCoop\\Bin64\\CrysisCoopLauncher.exe";
+    if (!Exists(launcher)) { Log(L"Normal game: the co-op mod is not there."); return true; }
     if (SpecialCommandLine()) { Log(L"Normal game: asked for on the command line."); return true; }
     if (GetAsyncKeyState(VK_SHIFT) & 0x8000) { Log(L"Normal game: SHIFT is held."); return true; }
 
-    wchar_t windows[MAX_PATH] = L"";
-    GetWindowsDirectoryW(windows, MAX_PATH);
-    // The 32-bit game sees the 64-bit PowerShell under Sysnative only.
-    BOOL wow = FALSE;
-    IsWow64Process(GetCurrentProcess(), &wow);
-    const std::wstring shell = std::wstring(windows) + (wow ? L"\\Sysnative" : L"\\System32") + L"\\WindowsPowerShell\\v1.0\\powershell.exe";
-    std::wstring command = L"\"" + shell + L"\" -NoProfile -ExecutionPolicy Bypass -File \"" + script + L"\" -Steam -FromGame";
+    std::wstring command = L"\"" + launcher + L"\" -FromGame";
     STARTUPINFOW startup = {};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process = {};
-    if (!CreateProcessW(shell.c_str(), &command[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, root.c_str(), &startup, &process))
+    if (!CreateProcessW(launcher.c_str(), &command[0], nullptr, nullptr, FALSE, 0, nullptr, root.c_str(), &startup, &process))
     {
         Log(L"Normal game: the launcher did not start, error " + std::to_wstring(GetLastError()) + L".");
         return true;

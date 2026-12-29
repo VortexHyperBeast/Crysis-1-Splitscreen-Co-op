@@ -2,7 +2,7 @@
 
 class CCoopRules;
 
-// Automatic test helpers, only with -split_test on the command line (Play-SplitScreen.ps1 -TestHelpers).
+// Automatic test helpers, only with -split_test on the command line (CrysisCoopLauncher.exe -TestHelpers).
 // Without it nothing here is registered or runs. On the server they are console commands, written to
 // Documents\My Games\Crysis SplitScreen\Server\commands.txt; answers go to the server log as [SplitTest]:
 //

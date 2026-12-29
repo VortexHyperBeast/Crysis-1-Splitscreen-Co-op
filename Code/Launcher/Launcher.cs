@@ -1,0 +1,905 @@
+// The launcher of the split-screen co-op. Without options it opens the game's main menu; the SPLITSCREEN
+// CO-OP screen there starts it again with the players' choices. Then it starts the co-op server in the
+// background and one borderless game window per player in its own part of the screen, each tied to its own
+// pad (and one of them to the keyboard and mouse), and looks after them until the last one is closed:
+// drop in and out, crashes, a lost server, another resolution.
+//
+// Started by the game's own Crysis.exe (Code/Start): -Steam -FromGame. Exit codes for it: 0 = played,
+// 10 = go on with the normal game, 11 = something was wrong and the player has been told.
+// Based on scripts/play.ps1 of CrysisCoop (MIT, Kroniver and CrysisCoop contributors).
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net.NetworkInformation;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Forms;
+
+class Problem : Exception { public Problem(string text) : base(text) { } }
+
+class Chapter
+{
+    public string Name, Level, Switches;
+    public Chapter(string name, string level, string switches) { Name = name; Level = level; Switches = switches; }
+}
+
+class Launcher
+{
+    static readonly Chapter[] Chapters =
+    {
+        new Chapter("Contact", "CoopIntro", "-coop_island -coop_intro"), new Chapter("Recovery", "CoopVillage", "-coop_village"),
+        new Chapter("Relic", "CoopRescue", "-coop_rescue"), new Chapter("Assault", "CoopHarbor", "-coop_harbor"),
+        new Chapter("Onslaught", "CoopTank", "-coop_tank"), new Chapter("Awakening", "CoopMine", "-coop_mine"),
+        new Chapter("Core", "CoopCore", "-coop_core"), new Chapter("Paradise", "CoopIce", "-coop_ice"),
+        new Chapter("Exodus", "CoopSphere", "-coop_sphere"), new Chapter("Ascension", "CoopAscension", "-coop_ascension"),
+        new Chapter("Reckoning", "CoopFleet", "-coop_fleet"),
+    };
+    static readonly string[] Layouts = { "Horizontal", "Vertical", "Monitors" };
+    const string GameExe = "CrysisSplitScreen.exe", ServerExe = "CrysisHeadlessServer.exe";
+    // One view per monitor is switched off until it can be tested on real monitors (kSeveralMonitors in
+    // SplitMenu.cpp is the other half).
+    static readonly bool SeveralMonitors = false;
+
+    // Options, as -Name value.
+    int m_players = 2, m_difficulty = 2, m_keyboard = 1, m_waitForPid, m_monitor, m_subtitles = 1, m_port = 64087;
+    string m_layout = "Horizontal", m_chapter = "Contact", m_pads = "", m_testRects = "", m_extraArgs = "", m_serverExtraArgs = "";
+    bool m_menu, m_steam, m_fromGame, m_sound1, m_tags, m_test, m_layoutGiven;
+
+    readonly string m_root, m_bin, m_mod, m_data, m_log;
+    readonly int m_pid = Process.GetCurrentProcess().Id;
+    Splash m_splash;
+    Backdrop m_backdrop;
+
+    // The running game. Players are 1 to 4; pads are 0 to 3, -1 = none.
+    Process m_server;
+    readonly Dictionary<int, Process> m_clients = new Dictionary<int, Process>();
+    readonly Dictionary<int, DateTime> m_born = new Dictionary<int, DateTime>(), m_gone = new Dictionary<int, DateTime>(), m_frozen = new Dictionary<int, DateTime>();
+    readonly Dictionary<int, DateTime> m_joining = new Dictionary<int, DateTime>();   // windows being opened in a running game, until when to wait
+    readonly Dictionary<int, int> m_returns = new Dictionary<int, int>(), m_held = new Dictionary<int, int>();
+    readonly Dictionary<int, View> m_placed = new Dictionary<int, View>();
+    int[] m_starting = new int[0];   // everyone, while the first windows are being opened
+    readonly int[] m_padOf = { -1, -1, -1, -1 };
+    int m_start, m_sequence, m_padsSince;
+    string m_lastPads = "", m_lastSignature = "", m_serverLog;
+    bool m_toMenu;
+
+    [STAThread]
+    static int Main(string[] args) { return new Launcher().Run(args); }
+
+    Launcher()
+    {
+        // <game>\Mods\CrysisCoop\Bin64\CrysisCoopLauncher.exe
+        string here = Path.GetDirectoryName(Path.GetFullPath(typeof(Launcher).Assembly.Location));
+        m_mod = Path.GetDirectoryName(here);
+        m_root = Path.GetDirectoryName(Path.GetDirectoryName(m_mod));
+        m_bin = Path.Combine(m_root, "Bin64");
+        m_data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", "Crysis SplitScreen");
+        m_log = Path.Combine(m_data, "Launcher.log");
+    }
+
+    void Say(string text)
+    {
+        if (m_splash != null) m_splash.Text = text;
+        try { File.AppendAllText(m_log, DateTime.Now.ToString("HH:mm:ss ") + text + "\r\n"); } catch (Exception) { }
+    }
+    static bool Quiet { get { return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SPLIT_NOPAUSE")); } }
+    string DataFile(string name) { return Path.Combine(m_data, name); }
+    string PlayerFile(int player, string name) { return Path.Combine(m_data, "Player" + player, name); }
+
+    static int Number(string name, string text, int least, int most)
+    {
+        int value;
+        if (!int.TryParse(text, out value) || value < least || value > most) throw new Problem("-" + name + " must be a number from " + least + " to " + most + ", not '" + text + "'.");
+        return value;
+    }
+
+    void Read(string[] args)
+    {
+        bool plain = true;   // nothing that asks for a game: the menu
+        for (int i = 0; i < args.Length; ++i)
+        {
+            string name = args[i].TrimStart('-', '/').ToLowerInvariant();
+            switch (name)
+            {
+            case "steam": m_steam = true; continue;
+            case "fromgame": m_fromGame = m_steam = true; continue;
+            case "testhelpers": m_test = true; continue;
+            }
+            plain = false;
+            switch (name)
+            {
+            case "menu": m_menu = true; continue;
+            case "soundplayer1only": m_sound1 = true; continue;
+            case "teammatetags": m_tags = true; continue;
+            }
+            if (i + 1 >= args.Length) throw new Problem("Unknown option or missing value: " + args[i]);
+            string value = args[++i];
+            switch (name)
+            {
+            case "players": m_players = Number("Players", value, 1, 4); break;
+            case "difficulty": m_difficulty = Number("Difficulty", value, 1, 4); break;
+            case "keyboardplayer": m_keyboard = Number("KeyboardPlayer", value, 0, 4); break;
+            case "subtitles": m_subtitles = Number("Subtitles", value, 0, 2); break;
+            case "monitor": m_monitor = Number("Monitor", value, 0, 15); break;
+            case "port": m_port = Number("Port", value, 1024, 65533); break;
+            case "waitforpid": m_waitForPid = Number("WaitForPid", value, 0, int.MaxValue); break;
+            case "layout":
+                m_layout = Layouts.FirstOrDefault(l => l.Equals(value, StringComparison.OrdinalIgnoreCase));
+                if (m_layout == null) throw new Problem("Unknown layout '" + value + "'. Use Horizontal or Vertical.");
+                m_layoutGiven = true;
+                break;
+            case "chapter": m_chapter = value; break;
+            case "pads": m_pads = value; break;
+            case "testrects": m_testRects = value; break;
+            case "extraargs": m_extraArgs = value; break;
+            case "serverextraargs": m_serverExtraArgs = value; break;
+            default: throw new Problem("Unknown option: " + args[i - 1]);
+            }
+        }
+        if (plain) m_menu = true;
+        if (m_layout == "Monitors" && !SeveralMonitors) { m_layout = "Horizontal"; Say("Several monitors are switched off for now: all views share one monitor."); }
+    }
+
+    int Run(string[] args)
+    {
+        Directory.CreateDirectory(m_data);
+        int result = 0;
+        try
+        {
+            Read(args);
+            ShowSplash();
+            if (m_waitForPid != 0) { try { Process.GetProcessById(m_waitForPid).WaitForExit(60000); } catch (Exception) { } }
+            if (m_menu) return RunMenu();
+            RunGame();
+        }
+        catch (Exception error)
+        {
+            Say("ERROR: " + (error is Problem ? error.Message : error.ToString()));
+            HideSplash();
+            if (!Quiet)
+            {
+                MessageBox.Show(error.Message, "Split-screen co-op could not start", MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly);
+                m_toMenu = m_waitForPid != 0;   // from the menu: back to it
+            }
+            result = m_fromGame ? 11 : 1;
+        }
+        finally { CleanUp(); }
+        return result;
+    }
+
+    void CleanUp()
+    {
+        // No window may stay behind without its server (it would block the next start).
+        foreach (Process process in m_clients.Values) Kill(process, false);
+        Kill(m_server, true);
+        HideSplash();
+        if (m_backdrop != null) m_backdrop.Close();
+        try
+        {
+            // The campaign is over and the credits have rolled: back to the main menu.
+            if (CampaignComplete())
+            {
+                Say("Campaign complete. Back to the menu.");
+                // The next campaign begins at the beginning, not at the last chapter.
+                try { File.WriteAllText(DataFile("progress.cfg"), "chapter 0\nlevel CoopIntro\n"); } catch (Exception) { }
+                StartMenu("");
+            }
+            else if (m_toMenu)
+            {
+                Say("Back to the menu.");
+                StartMenu("");
+            }
+        }
+        catch (Exception error) { Say("The menu did not open: " + error.Message); }
+    }
+
+    static void Kill(Process process, bool wait)
+    {
+        try { if (process != null && !process.HasExited) { process.Kill(); if (wait) process.WaitForExit(10000); } } catch (Exception) { }
+    }
+
+    void ShowSplash() { if (m_splash == null) m_splash = new Splash(m_fromGame && m_menu); }
+    void HideSplash() { if (m_splash != null) { m_splash.Close(); m_splash = null; } }
+
+    // ---- The files of the mod and of the game
+
+    // c1-launcher (ccomrade, https://github.com/ccomrade/c1-launcher) runs several copies of the game and
+    // provides the headless server. Its two files come in the mod's zip, with its author's permission.
+    void CheckFiles()
+    {
+        if (!File.Exists(Path.Combine(m_bin, "CrySystem.dll")))
+            throw new Problem("This Crysis has no 64-bit part (Bin64\\CrySystem.dll is missing). The co-op needs Crysis 1.2.1 with its Bin64 folder. Let Steam check the game files, and make sure the mod was copied into the Crysis folder itself.");
+        foreach (string name in new[] { GameExe, ServerExe })
+        {
+            string path = Path.Combine(m_bin, name);
+            if (!File.Exists(path)) throw new Problem("Bin64\\" + name + " is missing. Copy everything in the mod's zip into the Crysis folder again; if it disappears once more, your virus scanner removed it.");
+            byte[] bytes = File.ReadAllBytes(path);
+            int header = bytes.Length > 0x40 ? BitConverter.ToInt32(bytes, 0x3C) : -1;
+            if (header < 0 || header + 6 > bytes.Length || BitConverter.ToUInt16(bytes, header + 4) != 0x8664) throw new Problem("Bin64\\" + name + " is not the right one. Copy everything in the mod's zip into the Crysis folder again.");
+        }
+        // Real pixels, not Windows display scaling, for the game's windows.
+        try
+        {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers"))
+                key.SetValue(Path.Combine(m_bin, GameExe), "~ HIGHDPIAWARE");
+        }
+        catch (Exception error) { Say("Display scaling could not be switched off for the game: " + error.Message); }
+    }
+
+    // Builds the co-op levels from the player's own game files where they are missing or old. False = the
+    // player would rather have the normal game. Its lines: EmitProgress in Code/Levels/CoopLevels.cpp.
+    bool BuildLevels()
+    {
+        Say("Checking the co-op levels...");
+        string levelsLog = DataFile("Levels.log"), last = "";
+        try { File.Delete(levelsLog); } catch (Exception) { }
+        int code = 0;
+        foreach (string mode in new[] { " --progress", "" })
+        {
+            var info = new ProcessStartInfo(Path.Combine(m_mod, "Bin64", "CrysisCoopLevels.exe"), "--game \"" + m_root + "\"" + mode)
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8, WorkingDirectory = m_root };
+            using (Process builder = Process.Start(info))
+            {
+                var lines = new Queue<string>();
+                bool ended = false;
+                var reader = new Thread(() =>
+                {
+                    string line;
+                    while ((line = builder.StandardOutput.ReadLine()) != null) lock (lines) lines.Enqueue(line);
+                    lock (lines) ended = true;
+                }) { IsBackground = true };
+                reader.Start();
+                while (true)
+                {
+                    if (m_splash != null && m_splash.Normal) { Kill(builder, true); return false; }   // the next start builds what is missing
+                    string line = null;
+                    lock (lines) { if (lines.Count > 0) line = lines.Dequeue(); else if (ended) break; }
+                    if (line == null) { Thread.Sleep(50); continue; }
+                    try { File.AppendAllText(levelsLog, line + "\r\n"); } catch (Exception) { }
+                    if (line.StartsWith("ERROR ")) last = line.Substring(6);
+                    Match start = Regex.Match(line, @"^MAP_START (\d+) (\d+) (\w+)"), stage = Regex.Match(line, @"^MAP_STAGE (\d+) (\d+) \w+ (\d)");
+                    if (start.Success)
+                    {
+                        int step = int.Parse(start.Groups[1].Value), total = int.Parse(start.Groups[2].Value);
+                        string level = start.Groups[3].Value;
+                        Chapter chapter = Chapters.FirstOrDefault(c => c.Level == level);
+                        if (m_splash != null) m_splash.Part = (step - 1f) / total;
+                        Say("First start: building the co-op levels from your own game files. " + (chapter != null ? chapter.Name : level) + ", " + step + " of " + total + ". This happens only once.");
+                    }
+                    else if (stage.Success && m_splash != null)
+                        m_splash.Part = (int.Parse(stage.Groups[1].Value) - 1 + int.Parse(stage.Groups[3].Value) / 4f) / int.Parse(stage.Groups[2].Value);
+                }
+                builder.WaitForExit();
+                code = builder.ExitCode;
+            }
+            if (code != 4) break;
+            // Once more without progress lines: it asks for administrator rights by itself.
+            Say("Windows asks for permission to write into the Crysis folder. Building the co-op levels takes a few minutes...");
+        }
+        if (m_splash != null) m_splash.Part = 0;
+        if (code != 0) throw new Problem("Building the co-op levels failed (code " + code + ")." + (last.Length > 0 ? " " + last : "") + "\n\nDetails: " + levelsLog);
+        Say("Co-op levels ready.");
+        return true;
+    }
+
+    Process StartExe(string name, IEnumerable<string> arguments)
+    {
+        return Process.Start(new ProcessStartInfo(Path.Combine(m_bin, name), string.Join(" ", arguments))
+            { UseShellExecute = false, CreateNoWindow = name == ServerExe, WorkingDirectory = m_root });
+    }
+
+    static bool Running(string exe)
+    {
+        Process[] found = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe));
+        foreach (Process process in found) process.Dispose();
+        return found.Length > 0;
+    }
+
+    // ---- The main menu
+
+    int RunMenu()
+    {
+        CheckFiles();
+        if (!BuildLevels() || (m_splash != null && m_splash.Normal)) { Say("The normal Crysis was asked for."); return 10; }
+        if (m_splash != null) m_splash.Keys = false;
+        Process window = StartMenu(m_extraArgs);
+        Say("Game started. SPLITSCREEN CO-OP is the big button on the right of the main menu (or F2, or BACK + START).");
+        for (int i = 0; i < 60 && !window.HasExited && window.MainWindowHandle == IntPtr.Zero; ++i) { Thread.Sleep(500); window.Refresh(); }
+        HideSplash();
+        if (m_steam)
+        {
+            // Steam counts Crysis as running for as long as what it started runs: stay until the menu, the
+            // launcher that the menu starts and all game windows are gone.
+            for (int quiet = 0; quiet < 3;)
+            {
+                Thread.Sleep(3000);
+                quiet = Running(GameExe) || Running(ServerExe) || Process.GetProcessesByName("CrysisCoopLauncher").Any(p => p.Id != m_pid) ? 0 : quiet + 1;
+            }
+            Say("The game is over.");
+        }
+        return 0;
+    }
+
+    // Full screen, in player 1's profile.
+    Process StartMenu(string extra)
+    {
+        Screen1 screen = Native.Screens()[0];
+        Say("Main menu at " + screen.W + "x" + screen.H + ".");
+        string profile = Path.Combine(m_data, "Player1");
+        Directory.CreateDirectory(profile);
+        // The players run windowed in the same profile and save r_Fullscreen = 0; a fullscreen menu start on top of that crashes the game.
+        string cfg = Path.Combine(profile, "game.cfg");
+        if (File.Exists(cfg))
+        {
+            string text = File.ReadAllText(cfg), changed = Regex.Replace(text, @"^(\s*r_Fullscreen\s*=\s*)0", "${1}1", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+            if (changed != text) File.WriteAllText(cfg, changed);
+        }
+        var arguments = new List<string> { "-root", "\"" + profile + "\"", "-mod", "CrysisCoop", "-dx10", "-userpath", "\"" + profile + "\"", "-logfile", "Menu.log",
+            "+r_Fullscreen", "1", "+r_Width", "" + screen.W, "+r_Height", "" + screen.H, "+g_startFirstTime", "0" };
+        if (m_test) arguments.Add("-split_test");
+        if (extra.Length > 0) arguments.Add(extra);
+        return StartExe(GameExe, arguments);
+    }
+
+    // ---- Where everybody plays
+
+    // The one monitor that all views share.
+    Screen1 SharedScreen()
+    {
+        List<Screen1> screens = Native.Screens();
+        return screens[m_monitor > 0 && m_monitor < screens.Count ? m_monitor : 0];
+    }
+    string ScreenKey() { Screen1 s = SharedScreen(); return s.W + "x" + s.H + " at " + s.X + "," + s.Y; }
+
+    // One view for each of the players who are in, in order.
+    List<View> Regions(int players)
+    {
+        if (m_layout == "Monitors") return RegionsAcross(Native.Screens(), players);
+        return Regions(SharedScreen(), players, m_layout == "Vertical");
+    }
+
+    // The shape of the monitor decides (CSplitMenu::PlayerRect draws the same).
+    public static List<View> Regions(Screen1 s, int players, bool sideBySide)
+    {
+        var views = new List<View>();
+        int w = s.W / 2, h = s.H / 2;
+        if (players == 1) views.Add(new View(s.X, s.Y, s.W, s.H));
+        else if (s.Upright)   // rows only
+            for (int i = 0; i < players; ++i) { int top = s.H * i / players; views.Add(new View(s.X, s.Y + top, s.W, s.H * (i + 1) / players - top)); }
+        else if (players == 3 && s.W >= 3 * s.H)   // very wide (32:9): three in a row
+            for (int i = 0; i < 3; ++i) { int left = s.W * i / 3; views.Add(new View(s.X + left, s.Y, s.W * (i + 1) / 3 - left, s.H)); }
+        else if (players == 2 && sideBySide) { views.Add(new View(s.X, s.Y, w, s.H)); views.Add(new View(s.X + w, s.Y, s.W - w, s.H)); }
+        else if (players == 2) { views.Add(new View(s.X, s.Y, s.W, h)); views.Add(new View(s.X, s.Y + h, s.W, s.H - h)); }
+        else
+        {
+            if (players == 3) views.Add(new View(s.X, s.Y, s.W, h));
+            else { views.Add(new View(s.X, s.Y, w, h)); views.Add(new View(s.X + w, s.Y, s.W - w, h)); }
+            views.Add(new View(s.X, s.Y + h, w, s.H - h));
+            views.Add(new View(s.X + w, s.Y + h, s.W - w, s.H - h));
+        }
+        return views;
+    }
+
+    // One monitor each; more players than monitors share the first ones, top and bottom.
+    public static List<View> RegionsAcross(List<Screen1> screens, int players)
+    {
+        if (screens.Count < Math.Min(2, players)) throw new Problem("Layout Monitors needs at least 2 monitors; found " + screens.Count + ".");
+        List<Screen1> ordered = screens.OrderBy(s => !s.Primary).ThenBy(s => s.Upright).ThenBy(s => s.X).ToList();   // upright monitors last
+        int used = Math.Min(screens.Count, players);
+        // Upright ones are shared first (two good views, one above the other).
+        var sharing = Enumerable.Range(0, used).OrderBy(i => !ordered[i].Upright).ThenBy(i => i).Take(players % used).ToList();
+        var views = new List<View>();
+        for (int i = 0; i < used; ++i)
+        {
+            Screen1 s = ordered[i];
+            int share = players / used + (sharing.Contains(i) ? 1 : 0);
+            if (share == 1 && s.Upright)
+            {
+                // Alone on an upright monitor: the HUD grows with the height and would run off the sides
+                // of a view this narrow. The view keeps a 9:8 shape in the middle, black around it.
+                int h = Math.Min(s.H, s.W * 8 / 9);
+                views.Add(new View(s.X, s.Y + (s.H - h) / 2, s.W, h));
+                continue;
+            }
+            for (int n = 0; n < share; ++n) { int top = s.H * n / share; views.Add(new View(s.X, s.Y + top, s.W, s.H * (n + 1) / share - top)); }
+        }
+        return views;
+    }
+
+    // The part of the screen of each of these players.
+    Dictionary<int, View> Views(IEnumerable<int> team)
+    {
+        int[] players = team.Distinct().OrderBy(p => p).ToArray();
+        List<View> regions = Regions(players.Length);
+        var views = new Dictionary<int, View>();
+        for (int i = 0; i < players.Length; ++i) views[players[i]] = m_placed.ContainsKey(players[i]) ? m_placed[players[i]] : regions[i];
+        return views;
+    }
+
+    // Cutscenes play once per monitor: the first player on each monitor covers it while the scene runs (the
+    // others stay behind), then the split comes back. Not on an upright monitor: a view that high and
+    // narrow would show only the middle third of the scene. Null for a player who does not cover one.
+    static View? Cinema(int player, Dictionary<int, View> views)
+    {
+        List<Screen1> screens = Native.Screens();
+        Func<View, int> monitorOf = r =>
+        {
+            int x = r.X + r.W / 2, y = r.Y + r.H / 2;
+            return Math.Max(0, screens.FindIndex(s => x >= s.X && x < s.X + s.W && y >= s.Y && y < s.Y + s.H));
+        };
+        View view = views[player];
+        int index = monitorOf(view);
+        Screen1 screen = screens[index];
+        if (views.Any(other => other.Key < player && monitorOf(other.Value) == index)) return null;
+        if (screen.Upright || (screen.W == view.W && screen.H == view.H)) return null;
+        return new View(screen.X, screen.Y, screen.W, screen.H);
+    }
+
+    // session.cfg tells the running windows and the server who plays where with which pad
+    // (UpdateTeam in Code/SplitScreen.cpp reads it five times a second).
+    void WriteSession(Dictionary<int, View> views, int joining)
+    {
+        ++m_sequence;
+        string pads = string.Join(",", m_padOf);
+        if (pads != m_lastPads) { m_lastPads = pads; m_padsSince = m_sequence; }
+        int connected = 0;
+        if (Pads.Watching) for (int pad = 0; pad < 4; ++pad) if (Pads.IsOn(pad)) connected |= 1 << pad;
+        var text = new StringBuilder();
+        text.Append("session " + m_pid + "\nseq " + m_sequence + "\nkeyboard " + m_keyboard + "\nlayout " + Array.IndexOf(Layouts, m_layout) + "\njoining " + joining +
+            "\nsound " + (m_sound1 && views.Count > 0 ? views.Keys.Min() : 0) + "\nconnected " + connected + "\n");
+        for (int player = 1; player <= 4; ++player)
+        {
+            if (!views.ContainsKey(player)) { text.Append("p" + player + " 0 -1 0 0 0 0 0 0 0 0\n"); continue; }
+            View cinema = Cinema(player, views) ?? new View(0, 0, 0, 0);
+            text.Append("p" + player + " 1 " + m_padOf[player - 1] + " " + views[player].Text(" ") + " " + cinema.Text(" ") + "\n");
+        }
+        text.Append("end " + m_sequence + "\n");
+        for (int i = 0; i < 20; ++i)
+            try { File.WriteAllText(DataFile("session.cfg"), text.ToString()); return; } catch (Exception) { Thread.Sleep(25); }
+        Say("session.cfg could not be written.");
+    }
+
+    // What a window asked for on its SPLITSCREEN CO-OP page: other pads, or the other two-player layout.
+    // A refused one is followed by a new session file, so that the page shows how things are now.
+    void ReadRequest(int player, int[] team)
+    {
+        string file = PlayerFile(player, "request.txt"), text;
+        if (!File.Exists(file)) return;
+        try { text = File.ReadAllText(file).Trim(); } catch (Exception) { return; }
+        if (!text.EndsWith(" end")) return;   // still being written
+        try { File.Delete(file); } catch (Exception) { }
+        Match layout = Regex.Match(text, "^layout (Horizontal|Vertical) end$");
+        if (layout.Success)
+        {
+            if (m_layout != "Monitors") { m_layout = layout.Groups[1].Value; Say("Player " + player + " changed the screen to " + m_layout + "."); }
+            return;
+        }
+        Match pads = Regex.Match(text, @"^pads ([0-3x]) ([0-3x]) ([0-3x]) ([0-3x]) seq (\d+) end$");
+        if (!pads.Success) { Say("Player " + player + ": request not understood: " + text); return; }
+        // Made on a page that did not know the latest change yet (somebody joined, took over a pad or swapped
+        // at the same moment): it would undo that change.
+        bool stale = long.Parse(pads.Groups[5].Value) < m_padsSince || string.Join(",", m_padOf) != m_lastPads;
+        int[] wanted = Enumerable.Range(1, 4).Select(i => pads.Groups[i].Value == "x" ? -1 : int.Parse(pads.Groups[i].Value)).ToArray();
+        int[] given = team.Select(p => wanted[p - 1]).Where(pad => pad >= 0).ToArray();
+        // Everyone who plays keeps something to play with, and no pad plays two views.
+        bool bare = team.Any(p => wanted[p - 1] < 0 && p != m_keyboard && m_padOf[p - 1] >= 0);
+        // The pad of a player whose window is just opening is not free, although nobody shows it yet.
+        bool coming = m_joining.Keys.Any(p => given.Contains(m_padOf[p - 1]));
+        if (stale || bare || coming || given.Distinct().Count() != given.Length)
+        {
+            Say("Player " + player + ": request refused" + (stale ? " (the pads had just changed)" : "") + ": " + text);
+            m_lastSignature = "";
+            return;
+        }
+        for (int other = 1; other <= 4; ++other)
+        {
+            if (team.Contains(other)) m_padOf[other - 1] = wanted[other - 1];
+            else if (given.Contains(m_padOf[other - 1])) m_padOf[other - 1] = -1;
+        }
+        Say("Player " + player + " moved the pads: " + string.Join(",", m_padOf));
+    }
+
+    // ---- The server and the players' windows
+
+    // The game starts its log anew each time: the last five of each stay in the folder "Old logs", with the time they ended.
+    void KeepLog(string path)
+    {
+        if (!File.Exists(path)) return;
+        try
+        {
+            string folder = DataFile("Old logs"), name = Path.GetFileNameWithoutExtension(path);
+            Directory.CreateDirectory(folder);
+            string kept = Path.Combine(folder, name + " " + File.GetLastWriteTime(path).ToString("yyyy-MM-dd_HH-mm-ss") + ".log");
+            File.Delete(kept);
+            File.Move(path, kept);
+            foreach (string old in Directory.GetFiles(folder, name + " *.log").OrderByDescending(f => f).Skip(5)) File.Delete(old);
+        }
+        catch (Exception) { }
+    }
+
+    static string ReadShared(string path)
+    {
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var reader = new StreamReader(stream)) return reader.ReadToEnd();
+    }
+
+    long m_completeRead;
+    bool m_complete;
+    // Said once in the server's log, which can grow large: only what is new is read.
+    bool CampaignComplete()
+    {
+        if (m_complete || m_serverLog == null || !File.Exists(m_serverLog)) return m_complete;
+        const string line = "COOP campaign complete";
+        try
+        {
+            using (var stream = new FileStream(m_serverLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                if (stream.Length < m_completeRead) m_completeRead = 0;
+                stream.Position = m_completeRead;
+                string text = new StreamReader(stream).ReadToEnd();
+                m_complete = text.Contains(line);
+                m_completeRead = Math.Max(0, stream.Length - line.Length);
+            }
+        }
+        catch (Exception) { }
+        return m_complete;
+    }
+
+    // A server left behind (the launcher was killed) keeps the port and the exe busy with nothing on screen
+    // to close: end it, but only the very process that we started.
+    void StopOrphanServer()
+    {
+        string note = DataFile("server.txt");
+        if (!File.Exists(note)) return;
+        try
+        {
+            string[] parts = File.ReadAllText(note).Split(' ');
+            Process server = Process.GetProcessById(int.Parse(parts[0]));
+            if (server.ProcessName == Path.GetFileNameWithoutExtension(ServerExe) && server.StartTime.Ticks == long.Parse(parts[1]) && !Running(GameExe))
+            {
+                Say("Closing a co-op server left over from an earlier session.");
+                Kill(server, true);
+                Thread.Sleep(1000);
+            }
+        }
+        catch (Exception) { }
+        try { File.Delete(note); } catch (Exception) { }
+    }
+
+    void StartServer()
+    {
+        string root = Path.Combine(m_data, "Server");
+        Directory.CreateDirectory(root);
+        m_serverLog = Path.Combine(root, "CoopServer.log");
+        KeepLog(m_serverLog);
+        try { File.Delete(m_serverLog); } catch (Exception) { }
+        m_completeRead = 0;
+        Chapter chapter = Chapters[m_start];
+        var arguments = new List<string>();
+        if (m_serverExtraArgs.Length > 0) arguments.Add(m_serverExtraArgs);
+        if (m_test) arguments.Add("-split_test -devmode");
+        arguments.AddRange(new[] { "-root", "\"" + root + "\"", "-mod", "CrysisCoop", "-coop_ai", "-coop_quietlog", chapter.Switches,
+            "-coop_lobby", "" + m_start, "-coop_difficulty", "" + m_difficulty, "-split_players", "" + m_players, "-split_session", "" + m_pid, "-userpath", "\"" + root + "\"", "-logfile", "CoopServer.log",
+            "+con_restricted", "0", "+g_startFirstTime", "0", "+sv_port", "" + m_port, "+sv_bind", "127.0.0.1", "+sv_lanonly", "1", "+sv_cheatprotection", "0",
+            "+sv_gamerules", "InstantAction", "+sv_maxplayers", "4", "+g_timelimit", "0", "+coop_upnp", "0", "+coop_nat", "0",
+            "+map", "\"" + chapter.Level + " x\"" });
+        Say("Starting the server: " + chapter.Name + " (" + chapter.Level + ")...");
+        m_server = StartExe(ServerExe, arguments);
+        try { File.WriteAllText(DataFile("server.txt"), m_server.Id + " " + m_server.StartTime.Ticks); } catch (Exception) { }
+        DateTime deadline = DateTime.UtcNow.AddSeconds(240);
+        while (true)
+        {
+            if (m_server.HasExited) throw new Problem("The server closed. Log: " + m_serverLog);
+            if (DateTime.UtcNow > deadline) throw new Problem("The server was not ready in 4 minutes. Log: " + m_serverLog);
+            Thread.Sleep(2000);
+            try { if (File.Exists(m_serverLog) && ReadShared(m_serverLog).Contains("AI level ready role=0 server=1")) return; } catch (IOException) { }
+        }
+    }
+
+    // The graphics levels chosen in the menu are saved in player 1's profile only; every window gets the same ones.
+    IEnumerable<string> MenuGraphics()
+    {
+        string cfg = PlayerFile(1, "game.cfg");
+        if (!File.Exists(cfg)) yield break;
+        foreach (Match match in Regex.Matches(File.ReadAllText(cfg), "^\\s*(sys_spec_[a-z]+)\\s*=\\s*\"?([1-4])\"?\\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline))
+            if (!match.Groups[1].Value.Equals("sys_spec_Full", StringComparison.OrdinalIgnoreCase)) { yield return "+" + match.Groups[1].Value; yield return match.Groups[2].Value; }
+    }
+
+    // Opens one player's window.
+    Process StartPlayer(int player)
+    {
+        int[] team = m_clients.Keys.Concat(m_starting).Concat(new[] { player }).Distinct().ToArray();
+        Dictionary<int, View> views = Views(team);
+        View view = views[player];
+        int pad = m_padOf[player - 1];
+        string profile = Path.Combine(m_data, "Player" + player);
+        Directory.CreateDirectory(profile);
+        KeepLog(Path.Combine(profile, "Player" + player + ".log"));
+        // The r in front of a rectangle: a monitor left of the main one starts at a negative x, and the game
+        // would take "-1440,..." for the next switch. -root puts the player's log and settings in their own folder.
+        var arguments = new List<string> { "-root", "\"" + profile + "\"", "-mod", "CrysisCoop", "-dx10", "-userpath", "\"" + profile + "\"", "-logfile", "Player" + player + ".log",
+            "-split_player", "" + player, "-split_session", "" + m_pid, "-split_rect", "r" + view.Text(",") };
+        if (pad >= 0) arguments.Add("-split_pad " + pad);
+        arguments.Add("-split_subtitles " + m_subtitles);
+        if (m_tags) arguments.Add("-split_tags 1");
+        foreach (string note in new[] { "rejoin.txt", "left.txt", "request.txt" }) File.Delete(Path.Combine(profile, note));
+        View? cinema = Cinema(player, views);
+        if (cinema != null) arguments.Add("-split_cinema r" + cinema.Value.Text(","));
+        if (player == m_keyboard) arguments.Add("-split_kbm 1");
+        if (m_sound1 && player != team.Min()) arguments.Add("-split_mute 1");
+        arguments.Add("+r_Fullscreen 0 +r_Width " + view.W + " +r_Height " + view.H + " +g_startFirstTime 0");
+        if (player != 1) arguments.AddRange(MenuGraphics());
+        // Four copies of the game fill 12 GB: medium textures (each view is a quarter of the screen) save memory.
+        if (team.Length >= 4) arguments.Add("+sys_spec_Texture 2");
+        // A server in dev mode does not answer clients that are not.
+        if (m_test) arguments.Add("-split_test");
+        if (m_test || m_serverExtraArgs.Split(' ').Contains("-devmode")) arguments.Add("-devmode");
+        if (m_extraArgs.Length > 0) arguments.Add(m_extraArgs);
+        arguments.Add("+name Player" + player);   // named before joining: no "Nomad connected"
+        arguments.Add("+connect 127.0.0.1 " + m_port);
+        Say("Player " + player + ": pad " + pad + (player == m_keyboard ? " + keyboard/mouse" : "") + ", region " + view.Text(","));
+        Process process = StartExe(GameExe, arguments);
+        m_born[player] = DateTime.UtcNow;
+        m_gone.Remove(player); m_frozen.Remove(player);
+        return process;
+    }
+
+    // A window that stopped answering Windows. Loading a level can look the same for a while.
+    static bool IsFrozen(Process process)
+    {
+        try
+        {
+            if (process.MainWindowHandle == IntPtr.Zero) { process.Refresh(); return false; }
+            return Native.IsHungAppWindow(process.MainWindowHandle);
+        }
+        catch (Exception) { return false; }
+    }
+
+    // Opens a window for one more player. The others make room once it is there (end of the main loop).
+    void AddPlayer(int player)
+    {
+        m_returns[player] = 0; m_held[player] = 0;
+        // A window that cannot be opened must not end the game for the others.
+        try { m_clients[player] = StartPlayer(player); }
+        catch (Exception error) { Say("Player " + player + " could not join: " + error.Message); return; }
+        m_joining[player] = DateTime.UtcNow.AddSeconds(30);
+    }
+
+    void FreePad(int pad) { for (int i = 0; i < 4; ++i) if (m_padOf[i] == pad) m_padOf[i] = -1; }
+
+    // START on a pad that nobody plays with: a player whose own pad is gone gets it, else a new player joins.
+    void JoinPad(int pad)
+    {
+        if (m_clients.Keys.Any(p => m_padOf[p - 1] == pad)) return;
+        foreach (int player in m_clients.Keys.OrderBy(p => p).ToArray())
+        {
+            int own = m_padOf[player - 1];
+            if (player == m_keyboard || m_joining.ContainsKey(player) || (own >= 0 && Pads.SecondsOff(own) <= 2)) continue;
+            FreePad(pad);
+            m_padOf[player - 1] = pad;
+            Say("Pad " + (pad + 1) + " takes over player " + player + ", whose own pad is off.");
+            return;
+        }
+        // Their old place first, then one that nobody had yet, then the lowest one; the keyboard player's last.
+        int[] free = Enumerable.Range(1, 4).Where(p => !m_clients.ContainsKey(p))
+            .OrderBy(p => m_padOf[p - 1] != pad).ThenBy(p => p == m_keyboard).ThenBy(p => m_returns.ContainsKey(p)).ThenBy(p => p).ToArray();
+        if (free.Length == 0) return;
+        FreePad(pad);
+        m_padOf[free[0] - 1] = pad;
+        Say("Pad " + (pad + 1) + " pressed START: player " + free[0] + " joins.");
+        AddPlayer(free[0]);
+    }
+
+    // The keyboard player starts last so their window ends up in front.
+    int[] StartOrder(IEnumerable<int> players) { return players.OrderBy(p => p == m_keyboard).ThenBy(p => p).ToArray(); }
+
+    void Prepare()
+    {
+        // On a very wide monitor two views side by side have the better shape, unless a layout was asked for.
+        Screen1 shared = SharedScreen();
+        if (!m_layoutGiven && shared.W >= 2.1 * shared.H) m_layout = "Vertical";
+        Say("Screen: " + shared.W + "x" + shared.H);
+        Say("Crysis split-screen co-op: " + m_players + " players, layout " + m_layout + ", chapter " + m_chapter);
+        StopOrphanServer();
+        if (Running(GameExe) || Running(ServerExe)) throw new Problem("A split-screen game is already running. Close it first.");
+        if (IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners().Any(e => e.Port == m_port)) throw new Problem("UDP port " + m_port + " is in use.");
+        m_start = Array.FindIndex(Chapters, c => c.Name.Equals(m_chapter, StringComparison.OrdinalIgnoreCase) || c.Level.Equals(m_chapter, StringComparison.OrdinalIgnoreCase));
+        int number;
+        if (m_start < 0 && int.TryParse(m_chapter, out number) && number >= 1 && number <= Chapters.Length) m_start = number - 1;
+        if (m_start < 0) throw new Problem("Unknown chapter '" + m_chapter + "'. Use 1-11 or a name like Contact.");
+        if (m_layout == "Monitors" && m_players == 1 && Native.Screens().Count < 2) m_layout = "Horizontal";
+        // One entry for each of the four possible players, -1 = no pad. Without -Pads player N gets pad N-1.
+        string[] pads = m_pads.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < 4; ++i)
+        {
+            int pad = -1;
+            if (pads.Length == 0) pad = i;
+            else if (i >= pads.Length || !int.TryParse(pads[i], out pad) || pad < 0 || pad > 3) pad = -1;
+            m_padOf[i] = i < m_players ? pad : -1;
+        }
+        foreach (string entry in m_testRects.Split(';').Where(e => e.Trim().Length > 0))
+        {
+            Match m = Regex.Match(entry, @"^\s*([1-4])=(-?\d+),(-?\d+),(\d+),(\d+)\s*$");
+            if (!m.Success) throw new Problem("TestRects: '" + entry + "' is not player=x,y,width,height.");
+            m_placed[int.Parse(m.Groups[1].Value)] = new View(int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value));
+        }
+        CheckFiles();
+        BuildLevels();
+    }
+
+    void ShowBackdrop(ICollection<View> views)
+    {
+        if (m_layout != "Monitors" || m_backdrop != null) return;
+        Screen1 bare = Native.Screens().FirstOrDefault(s => s.Upright && views.Count(v => v.X == s.X && v.Y > s.Y && v.Y < s.Y + s.H) == 1 && !views.Any(v => v.X == s.X && v.Y == s.Y));
+        if (bare != null) m_backdrop = new Backdrop(bare);
+    }
+
+    void RunGame()
+    {
+        Prepare();
+        Pads.Start();
+        int[] everyone = Enumerable.Range(1, m_players).ToArray();
+        WriteSession(Views(everyone), 0);
+        StartServer();
+        Say("Server ready, starting the players...");
+        ShowBackdrop(Views(everyone).Values);
+        m_starting = everyone;
+        foreach (int player in StartOrder(everyone))
+        {
+            m_clients[player] = StartPlayer(player);
+            m_returns[player] = 0; m_held[player] = 0;
+            Thread.Sleep(3000);
+        }
+        m_starting = new int[0];
+        Say("All players started. The chapter begins once everyone has loaded.");
+        int recoveries = 0;
+        DateTime recoveredAt = DateTime.UtcNow;
+        // The resolution the views are cut for, and one that was just seen for the first time.
+        string screenNow = ScreenKey(), screenSeen = screenNow;
+        while (true)
+        {
+            if (m_server.HasExited)
+            {
+                if (!RecoverServer(ref recoveries, ref recoveredAt)) break;
+                continue;
+            }
+            for (int player = 1; player <= 4; ++player)
+                if (m_clients.ContainsKey(player) && !LookAfter(player)) break;
+            if (m_clients.Count == 0) break;
+            // Drop in while the others play on: START on a free pad, F2 for a keyboard player who left.
+            if (Pads.Watching)
+            {
+                int[] wantIn = Enumerable.Range(0, 4).Where(pad => Pads.TakeStart(pad)).Where(pad => !m_clients.Keys.Any(p => m_padOf[p - 1] == pad)).ToArray();
+                bool keyIn = Pads.TakeKey() && m_keyboard > 0 && !m_clients.ContainsKey(m_keyboard);
+                // Not once the campaign is over: START skips the credits, and the windows then close one after another.
+                if ((wantIn.Length > 0 || keyIn) && !CampaignComplete())
+                {
+                    foreach (int pad in wantIn) JoinPad(pad);
+                    if (keyIn && !m_clients.ContainsKey(m_keyboard)) { Say("F2: player " + m_keyboard + " joins again."); AddPlayer(m_keyboard); }
+                }
+            }
+            // A new window counts once it is on the screen; until then the others keep their views.
+            foreach (int player in m_joining.Keys.ToArray())
+            {
+                Process process;
+                m_clients.TryGetValue(player, out process);
+                if (process != null) process.Refresh();
+                if (process == null || process.HasExited || process.MainWindowHandle != IntPtr.Zero || DateTime.UtcNow > m_joining[player]) m_joining.Remove(player);
+            }
+            int[] team = m_clients.Keys.Where(p => !m_joining.ContainsKey(p)).OrderBy(p => p).ToArray();
+            foreach (int player in team) ReadRequest(player, team);
+            // Another resolution, a turned or a different monitor: new views, once it has stayed that way for a moment.
+            string key = ScreenKey();
+            if (key != screenNow && key == screenSeen) { screenNow = key; Say("The screen changed: " + key + ". The views are cut anew."); }
+            screenSeen = key;
+            // Anything new for the windows: players, pads, layout, a pad switched on or off, the screen.
+            int coming = m_joining.Count > 0 ? m_joining.Keys.Min() : 0;
+            string signature = string.Join(" ", team) + "|" + coming + "|" + string.Join(",", m_padOf) + "|" + m_layout + "|" + screenNow + "|" +
+                (Pads.Watching ? string.Join(",", Enumerable.Range(0, 4).Select(pad => Pads.IsOn(pad))) : "");
+            if (team.Length > 0 && signature != m_lastSignature)
+            {
+                m_lastSignature = signature;
+                WriteSession(Views(team), coming);
+            }
+            Thread.Sleep(250);
+        }
+        try { File.Delete(DataFile("server.txt")); } catch (Exception) { }
+    }
+
+    // The server stopped under the players: start it again at the chapter they had reached.
+    // A long session may lose the server now and then; twice within 10 minutes of a start is a real fault.
+    bool RecoverServer(ref int recoveries, ref DateTime recoveredAt)
+    {
+        if ((DateTime.UtcNow - recoveredAt).TotalMinutes >= 10) recoveries = 0;
+        if (recoveries >= 2 || m_clients.Count == 0 || CampaignComplete()) { Say("The server closed."); return false; }
+        ++recoveries;
+        recoveredAt = DateTime.UtcNow;
+        ShowSplash();
+        Say("The server stopped (code " + m_server.ExitCode + "). Starting it again...");
+        // Who chose to leave in the same moment stays out.
+        foreach (int player in m_clients.Keys.ToArray())
+            if (m_clients[player].HasExited && File.Exists(PlayerFile(player, "left.txt"))) m_clients.Remove(player);
+        if (m_clients.Count == 0) { Say("The server closed."); return false; }
+        int[] playing = StartOrder(m_clients.Keys);
+        foreach (int player in playing) Kill(m_clients[player], true);
+        try
+        {
+            Match reached = Regex.Match(File.ReadAllText(DataFile("progress.cfg")), @"^chapter (\d+)", RegexOptions.Multiline);
+            if (reached.Success && int.Parse(reached.Groups[1].Value) < Chapters.Length) m_start = int.Parse(reached.Groups[1].Value);
+        }
+        catch (IOException) { }
+        // The lobby waits for the players who are still in, not for one who left.
+        m_players = playing.Length;
+        m_joining.Clear();
+        WriteSession(Views(playing), 0);
+        StartServer();
+        foreach (int player in playing) { m_returns[player] = 0; m_clients[player] = StartPlayer(player); Thread.Sleep(3000); }
+        return true;
+    }
+
+    // One player's window: frozen, crashed, lost its server, or closed. False = the server was given up.
+    bool LookAfter(int player)
+    {
+        Process process = m_clients[player];
+        DateTime now = DateTime.UtcNow;
+        if (!process.HasExited)
+        {
+            // Frozen: closed after 5 minutes, or after 30 seconds if the player holds BACK + START.
+            if (!IsFrozen(process)) { m_frozen.Remove(player); return true; }
+            if (!m_frozen.ContainsKey(player)) { m_frozen[player] = now; m_held[player] = 0; }
+            m_held[player] = Pads.JoinButtons(m_padOf[player - 1]) ? m_held[player] + 1 : 0;
+            double stuck = (now - m_frozen[player]).TotalSeconds;
+            if (stuck >= 300 || (stuck >= 30 && m_held[player] >= 8))
+            {
+                Say("Player " + player + "'s window has not answered for " + (int)stuck + " seconds: closing it.");
+                m_held[player] = 0;
+                Kill(process, true);
+            }
+            return true;
+        }
+        // The game leaves left.txt when it was closed on purpose and rejoin.txt when it lost the
+        // server. A crash, a hang or a killed process leaves neither.
+        string left = PlayerFile(player, "left.txt"), rejoin = PlayerFile(player, "rejoin.txt");
+        bool lost = File.Exists(rejoin);
+        if ((lost || (process.ExitCode != 0 && !File.Exists(left))) && !CampaignComplete())
+        {
+            if (!m_gone.ContainsKey(player))
+            {
+                m_gone[player] = now;
+                if ((now - m_born[player]).TotalMinutes >= 10) m_returns[player] = 0;
+                if (m_returns[player] < 3) Say("Player " + player + " dropped out (code " + process.ExitCode + "). Bringing them back...");
+                // Never got in, and nobody else has been in for a while either: the server does not answer.
+                bool othersPlay = m_clients.Any(c => !c.Value.HasExited && (now - m_born[c.Key]).TotalSeconds > 180);
+                if (lost && !othersPlay && Contains(rejoin, "connected 0"))
+                {
+                    Say("The server does not answer.");
+                    Kill(m_server, true);
+                    return false;
+                }
+            }
+            if (m_returns[player] < 3)
+            {
+                // The server keeps a crashed player's place for 30 seconds; a second copy would not fit in.
+                if ((now - m_gone[player]).TotalSeconds < (lost ? 5 : 30)) return true;
+                ++m_returns[player];
+                // As in AddPlayer: the others play on. Tried again after another wait.
+                try { m_clients[player] = StartPlayer(player); }
+                catch (Exception error) { m_gone[player] = now; Say("Player " + player + " could not come back: " + error.Message); }
+                return true;
+            }
+            m_clients.Remove(player);
+            Say("Player " + player + " dropped out too often. START on their pad tries again.");
+            return true;
+        }
+        m_clients.Remove(player);
+        // The last one took "leave game": back to the main menu. Closing the window or quitting ends it all.
+        m_toMenu = m_waitForPid != 0 && m_clients.Count == 0 && Contains(left, "menu 1");
+        Say("Player " + player + " left. " + (m_padOf[player - 1] >= 0 ? "START on their pad" : "F2") + " joins again.");
+        return true;
+    }
+
+    static bool Contains(string file, string text) { try { return File.Exists(file) && File.ReadAllText(file).Contains(text); } catch (IOException) { return false; } }
+}

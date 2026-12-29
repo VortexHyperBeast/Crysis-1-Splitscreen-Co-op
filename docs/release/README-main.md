@@ -85,8 +85,8 @@ No file of the game is replaced and nothing is downloaded.
 ### Uninstall
 
 Delete `Mods\CrysisCoop`, `Bin32\avifil32.dll`, `Bin64\avifil32.dll`,
-`Bin64\CrysisSplitScreen.exe`, `Bin64\CrysisHeadlessServer.exe`,
-`PlaySplitScreen.cmd` and `README-SplitScreen.txt`. Player profiles are in
+`Bin64\CrysisSplitScreen.exe`, `Bin64\CrysisHeadlessServer.exe` and
+`README-SplitScreen.txt`. Player profiles are in
 `Documents\My Games\Crysis SplitScreen`.
 
 ## Known limits
@@ -116,7 +116,7 @@ the keyboard focus.
 The campaign co-op itself comes from [CrysisCoop](https://github.com/Kroniver/CrysisCoop).
 This project adds the split-screen layer on top: `Code/SplitScreen.cpp`
 (window regions, per-pad input, focus handling, lobby auto-start) and the
-launcher in `Mod/SplitScreen/`.
+launcher in `Code/Launcher/`.
 
 ## Building
 

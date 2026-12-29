@@ -17,7 +17,7 @@ try {
 
     # The test: <root>\Bin\Crysis.exe loads CrySystem.dll, which uses avifil32, then calls GetProcAddress like the game.
     $root = Join-Path $work 'game folder'
-    $bin = Join-Path $root 'Bin'; $mod = Join-Path $root 'Mods\CrysisCoop\SplitScreen'
+    $bin = Join-Path $root 'Bin'; $mod = Join-Path $root 'Mods\CrysisCoop\Bin64'
     New-Item -ItemType Directory -Path $bin, $mod -Force | Out-Null
     Set-Content system.cpp '#include <windows.h>
 #include <vfw.h>
@@ -28,10 +28,13 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) { HMODULE m = LoadLibraryA(
     & cl /nologo /MT host.cpp "/Fe:$bin\Crysis.exe" /link /SUBSYSTEM:WINDOWS user32.lib; Run 'cl host'
     Copy-Item "$bin\Crysis.exe" "$bin\CrysisSplitScreen.exe"
     Copy-Item "$Out\avifil32.dll" $bin
-    $script = Join-Path $mod 'Play-SplitScreen.ps1'
+    # Stands in for the launcher: notes how it was started and ends with the code in code.txt.
+    Set-Content standin.cs 'using System; using System.IO; class StandIn { static int Main(string[] a) { File.WriteAllText("ran.txt", string.Join(" ", a) + " " + Environment.CurrentDirectory); return int.Parse(File.ReadAllText("code.txt")); } }'
+    & csc /nologo /target:winexe /out:standin.exe standin.cs; Run 'csc'
+    $launcher = Join-Path $mod 'CrysisCoopLauncher.exe'
     function Try-Start([string]$What, [string]$Exe, [string[]]$Arguments, $LauncherCode, [int]$Expected, [bool]$LauncherRuns) {
-        Remove-Item "$root\ran.txt", $script -ErrorAction SilentlyContinue
-        if ($null -ne $LauncherCode) { Set-Content $script "param([switch]`$Steam, [switch]`$FromGame)`nSet-Content '$root\ran.txt' `"`$Steam `$FromGame `$([IntPtr]::Size) `$PWD`"`nexit $LauncherCode" }
+        Remove-Item "$root\ran.txt", $launcher -ErrorAction SilentlyContinue
+        if ($null -ne $LauncherCode) { Copy-Item standin.exe $launcher; Set-Content "$root\code.txt" $LauncherCode }
         $start = @{ FilePath = "$bin\$Exe"; PassThru = $true; WorkingDirectory = $root }
         if ($Arguments) { $start.ArgumentList = $Arguments }
         $process = Start-Process @start
@@ -39,7 +42,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) { HMODULE m = LoadLibraryA(
         if (-not $process.WaitForExit(60000)) { $process.Kill(); throw "${What}: it hangs." }
         $ran = Test-Path "$root\ran.txt"
         if ($process.ExitCode -ne $Expected -or $ran -ne $LauncherRuns) { throw "${What}: exit code $($process.ExitCode) (expected $Expected), launcher ran: $ran (expected $LauncherRuns)" }
-        if ($ran) { $line = Get-Content "$root\ran.txt"; if ($line -notlike 'True True 8 *game folder') { throw "${What}: launcher started wrongly: $line" } }
+        if ($ran) { $line = Get-Content "$root\ran.txt"; if ($line -notlike '-FromGame *game folder') { throw "${What}: launcher started wrongly: $line" } }
         Write-Host "OK  $Arch  $What"
     }
     # 42 = the normal game went on and avifil32's functions reached the real library.
@@ -56,8 +59,17 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) { HMODULE m = LoadLibraryA(
     Set-Content fake.cpp '#include <windows.h>
 #include <cstdio>
 #include <cstring>
-int main() {
+#include <cstdlib>
+#include <string>
+static void Put(const std::string& file, const char* text) { if (FILE* f = fopen(file.c_str(), "wb")) { fputs(text, f); fclose(f); } }
+static bool Is(const std::string& file) { return GetFileAttributesA(file.c_str()) != INVALID_FILE_ATTRIBUTES; }
+int main(int count, char** args) {
     char path[1024]; GetModuleFileNameA(0, path, 1024);
+    std::string root; int player = 0;
+    for (int i = 1; i + 1 < count; ++i) { if (!strcmp(args[i], "-root")) root = args[i + 1]; if (!strcmp(args[i], "-split_player")) player = atoi(args[i + 1]); }
+    if (strstr(path, "Headless")) { Put(root + "\\CoopServer.log", "AI level ready role=0 server=1\n"); Sleep(120000); return 0; }
+    if (player == 2 && !Is(root + "\\crashed.txt")) { Put(root + "\\crashed.txt", "1"); Sleep(4000); return 5; }   // crashes once
+    if (player) { Sleep(player == 2 ? 5000 : 50000); Put(root + "\\left.txt", "1"); return 0; }
     if (strstr(path, "CoopLevels")) {
         const char* maps[] = {"CoopIntro", "CoopVillage", "CoopRescue"};
         printf("PLAN 3 11\n"); fflush(stdout);
@@ -79,7 +91,10 @@ int main() {
             Copy-Item fake.exe $name -Force
             Set-Content -LiteralPath $name -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"   # as from a downloaded zip: no question may stop the start
         }
-        Copy-Item (Join-Path $PSScriptRoot '..\Mod\SplitScreen\Play-SplitScreen.ps1') $script -Force
+        $code = (Resolve-Path (Join-Path $PSScriptRoot '..\Code\Launcher')).Path
+        & csc /nologo /target:winexe /platform:x64 /optimize+ /warn:4 "/win32manifest:$code\app.manifest" "/out:$Out\CrysisCoopLauncher.exe" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "$code\*.cs"; Run 'csc launcher'
+        Copy-Item "$Out\CrysisCoopLauncher.exe" $launcher -Force
+        Remove-Item (Join-Path (Split-Path $log) 'Launcher.log') -ErrorAction SilentlyContinue
         $process = Start-Process "$bin64\Crysis.exe" -PassThru -WorkingDirectory $root
         $null = $process.Handle
         $launcherLog = Join-Path (Split-Path $log) 'Launcher.log'
@@ -96,5 +111,19 @@ int main() {
         if ($process.ExitCode -ne 0) { throw "With the real launcher: exit code $($process.ExitCode)." }
         foreach ($text in 'Recovery, 2 of 3', 'Game started', 'The game is over') { if (-not (Select-String -Path $launcherLog -Pattern $text -Quiet)) { throw "Launcher.log does not say '$text'." } }
         Write-Host 'OK  x64  first start with the real launcher'
+
+        # A whole game with four stand-in windows: one crashes and comes back, then everybody leaves.
+        $data = Split-Path $log
+        Get-ChildItem $data -Recurse -Include crashed.txt, left.txt | Remove-Item
+        Remove-Item $launcherLog
+        $process = Start-Process $launcher -PassThru -ArgumentList '-Players 4 -Chapter 2 -Pads 0,1,x,2 -KeyboardPlayer 3 -Difficulty 3'
+        $null = $process.Handle
+        $done = $process.WaitForExit(110000)
+        Get-Content $launcherLog, "$data\session.cfg"
+        if (-not $done) { $process.Kill(); throw 'The game with four stand-ins did not come to an end.' }
+        if ($process.ExitCode -ne 0) { throw "The game with four stand-ins: exit code $($process.ExitCode)." }
+        foreach ($text in 'Recovery \(CoopVillage\)', 'Player 2 dropped out \(code 5\)', 'Player 3: pad -1 \+ keyboard/mouse', 'Player 4: pad 2', 'Player 2 left', 'Player 4 left') { if (-not (Select-String -Path $launcherLog -Pattern $text -Quiet)) { throw "Launcher.log does not say '$text'." } }
+        if (Get-Process CrysisHeadlessServer, CrysisSplitScreen -ErrorAction SilentlyContinue) { throw 'A program was left running.' }
+        Write-Host 'OK  x64  four players: crash, return, leave'
     }
 } finally { Pop-Location }

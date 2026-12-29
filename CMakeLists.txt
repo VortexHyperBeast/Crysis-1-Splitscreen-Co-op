@@ -134,8 +134,7 @@ configure_file(Mod/Game/Scripts/AI/Behaviors/Personalities/FollowerNPC/FollowerN
 configure_file("${crysis_sdk_SOURCE_DIR}/LICENSE.txt" "${mod_package}/LICENSE-CryENGINE2-SDK.txt" COPYONLY)
 configure_file(LICENSE "${mod_package}/LICENSE.txt" COPYONLY)
 
-# Split-screen launcher and debug symbols (the test builds ship the PDB).
-configure_file(Mod/SplitScreen/Play-SplitScreen.ps1 "${mod_package}/SplitScreen/Play-SplitScreen.ps1" COPYONLY)
+# Debug symbols (the test builds ship the PDB). The launcher is built by scripts/build-start.ps1.
 target_compile_options(CrysisCoop PRIVATE /Zi /FS)
 target_link_options(CrysisCoop PRIVATE /DEBUG /OPT:REF /OPT:ICF)
 set_target_properties(CrysisCoop PROPERTIES PDB_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/symbols")

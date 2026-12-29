@@ -1,7 +1,7 @@
 #pragma once
 
 // Local split-screen: each player runs one client window of the co-op mod on
-// the same PC. The launcher (Mod/SplitScreen/Play-SplitScreen.ps1) starts the
+// the same PC. The launcher (Code/Launcher) starts the
 // headless server and one client per player, and tells each client on its
 // command line which screen region and which input devices are its own:
 //
@@ -31,7 +31,7 @@ int Pad();
 // players drop in and out.
 int AutoStartPlayers();
 // Who plays which part of the screen with which pad, right now. The launcher keeps it in
-// session.cfg (Write-Session in Play-SplitScreen.ps1) and changes it when somebody drops in or
+// session.cfg (WriteSession in Code/Launcher) and changes it when somebody drops in or
 // out, or when a window asks for it; every window and the server follow it while they run.
 struct TeamPlayer { bool in = false; int pad = -1; int x = 0, y = 0, w = 0, h = 0; };
 struct Team

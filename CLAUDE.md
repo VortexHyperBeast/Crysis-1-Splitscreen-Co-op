@@ -23,7 +23,7 @@ fed by its own pad.
 - `Code/SplitArt.h`: drawing and geometry of the pad icons, main menu button and pads page; no engine types, so it compiles and renders outside the game.
 - `cmake/Patch*.cmake` + `cmake/snippets/SplitPad*.inc`: source patches applied to SDK game code at build
   (PatchSplitScreen = PlayerInput aspect/sticks, HUD bars, pad layout; PatchMenus; PatchObjectives).
-- `Mod/SplitScreen/`: `PlaySplitScreen.cmd`, `Play-SplitScreen.ps1` (launcher), README-SplitScreen.txt. `Code/Start/`: the start from the game's own exe.
+- `Code/Launcher/` (C#, .NET Framework 4) = `Mods\CrysisCoop\Bin64\CrysisCoopLauncher.exe`, the launcher; same options as the old Play-SplitScreen.ps1 (removed after test137, see git). `Code/Start/`: the start from the game's own exe. Both built and tested by `scripts/build-start.ps1`. `Mod/SplitScreen/README-SplitScreen.txt`.
 - `Code/Coop*.cpp`, `Code/Levels/`: CrysisCoop (rules, revive, AI, co-op level generator). `Docs/`: upstream docs
   (Architecture, KnownIssues, Troubleshooting...). `scripts/`: upstream build/test PowerShell.
 - Args: client `-split_player N -split_pad P -split_rect x,y,w,h -split_kbm 1 -split_mute 1 -split_subtitles N -split_cinema x,y,w,h`;
@@ -47,13 +47,14 @@ fed by its own pad.
 
 ## Current state (2026-12-29)
 - Goal now: a public drag-and-drop build (GitHub release, maybe Nexus Mods). Don't publish the official release until the owner has seen it and says so. Drafts: `docs/release/` (README for main, release notes).
-- **Start from Steam** (test137, tried on GitHub with stand-ins, NOT yet with the real game): `Code/Start` = `avifil32.dll` in Bin32 and Bin64. Steam's PLAY runs `Bin32\Crysis.exe` (seen on the Ally); it loads CrySystem.dll, which imports AVIFIL32, and Windows takes ours first. It passes every function on, and in Crysis.exe/Crysis64.exe takes the first GetProcAddress call to run `Play-SplitScreen.ps1 -Steam -FromGame` and wait. Exit code 0/11 = end, 10 = go on as the normal game. SHIFT, `-mod`, `-normal`, `+map`, `+connect` or no Mods\CrysisCoop = normal game. Log: `Documents\My Games\Crysis SplitScreen\Start.log`. Test: `scripts/build-start.ps1` (runs in every build). The code that changed Steam's launch options (test135) is removed.
+- **Start from Steam** (test137, tried on GitHub with stand-ins, NOT yet with the real game): `Code/Start` = `avifil32.dll` in Bin32 and Bin64. Steam's PLAY runs `Bin32\Crysis.exe` (seen on the Ally); it loads CrySystem.dll, which imports AVIFIL32, and Windows takes ours first. It passes every function on, and in Crysis.exe/Crysis64.exe takes the first GetProcAddress call to run `CrysisCoopLauncher.exe -FromGame` and wait. Exit code 0/11 = end, 10 = go on as the normal game. SHIFT, `-mod`, `-normal`, `+map`, `+connect` or no Mods\CrysisCoop = normal game. Log: `Documents\My Games\Crysis SplitScreen\Start.log`. Test: `scripts/build-start.ps1` (runs in every build). The code that changed Steam's launch options (test135) is removed.
 - First start: the launcher reads the level builder's `--progress` lines and shows chapter and bar on the dark start screen.
 - Virus scans: every build is scanned by Windows Defender (step in the build) and ClamAV (own job). Nexus Mods uses VirusTotal, which is not part of the build. Keep it plain: no downloads, no removing of download marks, no hidden windows by switches. The programs are started directly (`Start-Exe`), so the download mark brings up no question.
 - Text sizes: our own texts are in 800x600 units, so they grow with the view. `CSplitMenu::DrawMiddle` replaced Draw2dLabel (fixed pixels, tiny at 4K). Teammate tags have at least about 13 pixels. 1440p and 4K only by calculation (the Ally is 1080p).
+- Next step: Ally round 1 on test137 (PowerShell launcher) checks the Steam start; round 2 on the build after it checks the C# launcher (2-4 players, join/leave, crash recovery, layout switch, pads page, back to the menu). Then the release draft for the owner.
 - Resolution and scaling changes during a game (test133) are still untested.
 - Everything learned per build up to test135 (logs, test commands, chapter details, limits): `docs/HISTORY.md`. Grep it, don't read it whole.
-- Test helpers: `-TestHelpers`, commands in `Code/SplitTest.h`. CONTINUE starts a chapter from its beginning. Several monitors are switched off (`kSeveralMonitors`, `$severalMonitors`).
+- Test helpers: `-TestHelpers`, commands in `Code/SplitTest.h`. CONTINUE starts a chapter from its beginning. Several monitors are switched off (`kSeveralMonitors`, `SeveralMonitors` in Launcher.cs).
 
 ## Known bugs (unfixed)
 - Server thinks a bare-handed player holds a pistol; spare ammo can differ server vs client.

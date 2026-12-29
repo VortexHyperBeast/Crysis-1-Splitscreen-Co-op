@@ -106,13 +106,13 @@ jobs:
           New-Item -ItemType Directory -Path "$stage/Mods" -Force | Out-Null
           Copy-Item -Recurse "$build/package/CrysisCoop" "$stage/Mods/CrysisCoop"
           Copy-Item "$build/symbols/CrysisCoop.pdb" "$stage/Mods/CrysisCoop/Bin64/"
-          Copy-Item 'Mod/SplitScreen/PlaySplitScreen.cmd' $stage
           Copy-Item 'Mod/SplitScreen/README-SplitScreen.txt' $stage
           Copy-Item -Recurse 'build/c1-launcher/Bin64' "$stage/Bin64"
           New-Item -ItemType Directory "$stage/Bin32" -Force | Out-Null
           Copy-Item 'build/start-x86/avifil32.dll' "$stage/Bin32"
           Copy-Item 'build/start-x64/avifil32.dll' "$stage/Bin64"
-          foreach ($f in 'Bin64/CrysisCoop.dll','Bin64/CrysisCoop.pdb','Bin64/CrysisCoopLevels.exe','SplitScreen/Play-SplitScreen.ps1','LICENSE-CryENGINE2-SDK.txt') {
+          Copy-Item 'build/start-x64/CrysisCoopLauncher.exe' "$stage/Mods/CrysisCoop/Bin64"
+          foreach ($f in 'Bin64/CrysisCoop.dll','Bin64/CrysisCoop.pdb','Bin64/CrysisCoopLevels.exe','Bin64/CrysisCoopLauncher.exe','LICENSE-CryENGINE2-SDK.txt') {
             if (-not (Test-Path "$stage/Mods/CrysisCoop/$f")) { throw "Missing $f" }
           }
           if (Get-ChildItem -Recurse $stage -Include *.pak,*.gfx,*.swf) { throw 'Game files must not be packaged.' }
@@ -155,8 +155,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $name = '${{ steps.package.outputs.name }}'
-          $notes = "Test build from ${{ github.ref_name }} @ ${{ steps.package.outputs.short }}. Copy everything in the zip into the Crysis folder (the one with Bin64), then press PLAY in Steam or run PlaySplitScreen.cmd. See README-SplitScreen.txt."
+          $notes = "Test build from ${{ github.ref_name }} @ ${{ steps.package.outputs.short }}. Copy everything in the zip into the Crysis folder (the one with Bin64), then press PLAY in Steam. See README-SplitScreen.txt."
           gh release create $name "build/x64-Release/dist/$name.zip" --prerelease --target ${{ github.sha }} --title $name --notes $notes
+          gh release upload $name build/start-x64/first-start.png
 
   clamav:
     name: Scan with ClamAV

@@ -27,7 +27,7 @@ const float kRowX = 30, kRowY = 80, kRowW = 300, kRowH = 34, kRowStep = 40;
 const float kMonX = 360, kMonY = 84, kMonW = 410, kMonH = 250;
 const float kTrayY = 356, kChipW = 92, kChipH = 30, kChipStep = 102;
 
-// Which monitors stand upright, in the order Get-Regions in Play-SplitScreen.ps1 fills them.
+// Which monitors stand upright, in the order Regions in Code/Launcher/Launcher.cs fills them.
 struct MonitorShape { bool primary; bool upright; LONG x; };
 BOOL CALLBACK AddMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM param)
 {
@@ -64,7 +64,7 @@ const char* const kDifficulties[] = {"", "EASY", "NORMAL", "HARD", "DELTA"};
 const char* const kLayouts[] = {"TOP / BOTTOM", "SIDE BY SIDE", "ACROSS MONITORS"};
 const char* const kLayoutIds[] = {"Horizontal", "Vertical", "Monitors"};
 // ACROSS MONITORS is switched off until it can be tested on real monitors. To bring it back: true here
-// and $severalMonitors in Play-SplitScreen.ps1.
+// and SeveralMonitors in Code/Launcher/Launcher.cs.
 const bool kSeveralMonitors = false;
 
 // XInput, read directly: the menu needs to know which pad pressed a button.
@@ -436,7 +436,7 @@ void CSplitMenu::Start()
     string pads;
     for (int p = 0; p < m_players; ++p) 
     {
-        // "x" for no pad: a value that starts with "-" would reach the script as an option of its own.
+        // "x" for no pad.
         if (p) pads += ",";
         if (m_padOf[p] < 0) { pads += "x"; continue; }
         char value[8];
@@ -444,7 +444,7 @@ void CSplitMenu::Start()
         pads += value;
     }
     string command;
-    command.Format("powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File \"%s\\Mods\\CrysisCoop\\SplitScreen\\Play-SplitScreen.ps1\" "
+    command.Format("\"%s\\Mods\\CrysisCoop\\Bin64\\CrysisCoopLauncher.exe\" "
         "-Players %d -Layout %s -Chapter %s -Difficulty %d -KeyboardPlayer %d -Pads %s -Subtitles %d -WaitForPid %lu%s%s",
         root.c_str(), m_players, kLayoutIds[m_layout], kChapterIds[m_chapter], m_difficulty, m_keyboardPlayer, pads.c_str(), m_subtitles,
         GetCurrentProcessId(), m_soundPlayer1Only ? " -SoundPlayer1Only" : "", m_tags ? " -TeammateTags" : "");
@@ -454,7 +454,7 @@ void CSplitMenu::Start()
     PROCESS_INFORMATION process = {};
     std::vector<char> line(command.begin(), command.end());
     line.push_back(0);
-    if (!CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE, nullptr, root.c_str(), &startup, &process))
+    if (!CreateProcessA(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, root.c_str(), &startup, &process))
     {
         m_message.Format("COULD NOT START THE LAUNCHER (ERROR %lu)", GetLastError());
         m_messageUntil = Now() + 5;
@@ -631,8 +631,8 @@ void CSplitMenu::PlayerRect(int player, float& x, float& y, float& w, float& h) 
     if (m_layout == 2 || m_players == 1)
     {
         // Across monitors: small monitors in a row. With more players than monitors the first
-        // ones are shared, top and bottom, upright ones before the others (as Get-Regions in
-        // Play-SplitScreen.ps1).
+        // ones are shared, top and bottom, upright ones before the others (as RegionsAcross in
+        // Launcher.cs).
         if (m_players == 1) { x = sx; w = sw; h = sh; y = sy; return; }
         std::vector<MonitorShape> shapes;
         EnumDisplayMonitors(nullptr, nullptr, &AddMonitor, reinterpret_cast<LPARAM>(&shapes));
@@ -661,7 +661,7 @@ void CSplitMenu::PlayerRect(int player, float& x, float& y, float& w, float& h) 
         if (upright && counts[monitor] == 1) { h = w * 8 / 9; y = sy + (sh - h) * 0.5f; }   // the view does not fill it
         return;
     }
-    // As Get-Regions in Play-SplitScreen.ps1: rows only on an upright monitor, three in a row on a very wide one.
+    // As Regions in Code/Launcher/Launcher.cs: rows only on an upright monitor, three in a row on a very wide one.
     if (ScreenShape() < 1) { w = sw; h = sh / m_players; x = sx; y = sy + player * h; return; }
     if (m_players == 3 && ScreenShape() >= 3) { w = sw / 3; h = sh; x = sx + player * w; y = sy; return; }
     if (m_players == 2)

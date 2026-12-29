@@ -2,6 +2,9 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test138 (not in the game yet)
+- **One normal program instead of scripts:** the launcher is now CrysisCoopLauncher.exe. No PowerShell and no cmd file any more, so virus scanners have less to complain about, and the start is quicker.
+
 ## test137 (the start was tried on GitHub with stand-ins for the game, not in the game yet)
 - **Drag and drop:** copy the files into the Crysis folder and press PLAY in Steam. No script to run, no setting of Steam is changed, no file of the game is replaced. Hold SHIFT for the normal Crysis.
 - **First start:** a progress screen shows which chapter is being built and how far it is.
