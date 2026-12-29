@@ -160,7 +160,9 @@ foreach(unit HUD/HUD HUD/HUDRadar HUD/HUDMissionObjectiveSystem HUD/HUDTextEvent
         # Split-screen: Back also votes to skip cutscenes; a tap on it during or
         # just after a skip vote must not open the menu.
         coop_objective_replace(source "if(m_fBackPressedTime && (now-m_fBackPressedTime)<0.2f)"
-            "if(m_fBackPressedTime && (now-m_fBackPressedTime)<0.2f && !SplitScreen::BackReserved())")
+            "if(m_fBackPressedTime && (now-m_fBackPressedTime)<0.3f && !SplitScreen::BackReserved())")
+        # 0.3 s instead of 0.2 s for a tap: at 30 fps a normal press could already count as held.
+        coop_objective_replace(source "if((now.GetSeconds()-m_fBackPressedTime)>0.2f)" "if((now.GetSeconds()-m_fBackPressedTime)>0.3f)")
         # Nor may a hold that began with the vote open the objectives once the scene is over.
         coop_objective_replace(source "\t\t\tm_fBackPressedTime = 0.0f;\n\t\t\tOnAction(g_pGame->Actions().hud_show_multiplayer_scoreboard, eIS_Pressed, 1);"
             "\t\t\tm_fBackPressedTime = 0.0f;\n\t\t\tif(!SplitScreen::BackReserved())\n\t\t\t\tOnAction(g_pGame->Actions().hud_show_multiplayer_scoreboard, eIS_Pressed, 1);")

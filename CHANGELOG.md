@@ -2,7 +2,11 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test141 (not in the game yet)
+## test142 (not in the game yet)
+- **Co-op menu opened with the mouse:** the click on the big button also pressed the setting under the pointer, which changed it and took the selection off START GAME. Clicks now count from 0.3 s after the screen opened, in the pause menu too.
+- **BACK on a pad:** a press of up to 0.3 s (before 0.2 s) opens the pause menu, a longer one the map. With the map open, a short press closes the map first.
+
+## test141 (tested: pause menu by keyboard and mouse, leaving and coming back; the co-op menu point failed)
 - **Pause menu for keyboard and mouse:** F2, or Esc and the SPLITSCREEN CO-OP button, now opens the same menu as BACK on a pad, with LEAVE GAME. Use the arrow keys, Enter and Esc, or click. The pads page is its second entry.
 - **Co-op menu:** a stick that is held while the screen opens moves nothing until it was let go (test140's fix did not work).
 

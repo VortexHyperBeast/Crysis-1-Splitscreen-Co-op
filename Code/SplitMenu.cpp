@@ -180,6 +180,7 @@ void CSplitMenu::Open()
     m_open = true;
     m_dragPad = -1;
     m_row = Row_Start;
+    m_mouseFrom = Now() + 0.3f;
     m_message.clear();
     // Nothing else hears the keyboard and mouse while the screen is open.
     m_previousExclusive = gEnv->pInput ? gEnv->pInput->GetExclusiveListener() : nullptr;
@@ -524,9 +525,21 @@ void CSplitMenu::Save() const
     fclose(file);
 }
 
+// The click on our menu button reaches us twice: from Windows' messages, which open the screen, and a
+// moment later from the input system, where it would press whatever lies under the pointer by then.
+bool CSplitMenu::StrayClick(const SInputEvent& event) const
+{
+    return Now() < m_mouseFrom && (event.keyId == eKI_Mouse1 || event.keyId == eKI_Mouse2);
+}
+
 bool CSplitMenu::OnInputEvent(const SInputEvent& event)
 {
     if (!m_framework) return false;
+    if ((m_open || m_mouseShown) && StrayClick(event))
+    {
+        if (SplitTest::Enabled()) CryLogAlways("[SplitTest] MENU click of the opening button ignored");
+        return true;
+    }
     if (m_inGame)
     {
         if (m_mouseShown) { if (m_team) TeamKey(event); else PauseKey(event); return true; }
@@ -1117,6 +1130,7 @@ void CSplitMenu::OpenPause()
     m_team = false;
     m_leaveAsked = false;
     m_pauseKeys = 0;
+    m_mouseFrom = Now() + 0.3f;
     m_pauseRow = Pause_Resume;
     m_pausePad = SPad();
     m_pausePadIndex = SplitScreen::Pad();
