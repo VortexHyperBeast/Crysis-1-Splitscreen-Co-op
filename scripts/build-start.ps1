@@ -104,6 +104,10 @@ int main(int count, char** args) {
         & csc /nologo /target:winexe /platform:x64 /optimize+ /warn:4 "/win32manifest:$code\app.manifest" "/win32icon:$code\launcher.ico" "/out:$Out\CrysisCoopLauncher.exe" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "$code\*.cs"; Run 'csc launcher'
         Copy-Item "$Out\CrysisCoopLauncher.exe" $launcher -Force
         Remove-Item (Join-Path (Split-Path $log) 'Launcher.log') -ErrorAction SilentlyContinue
+        # Left behind by a player's window: the menu must not start on it.
+        $savedCfg = Join-Path (Split-Path $log) 'Player1\game.cfg'
+        New-Item -ItemType Directory -Path (Split-Path $savedCfg) -Force | Out-Null
+        Set-Content $savedCfg "r_Fullscreen = 0`r`nr_Width = 1920`r`nr_Height = 540`r`nr_Gamma = 1.05"
         $process = Start-Process "$bin64\Crysis.exe" -PassThru -WorkingDirectory $root
         $null = $process.Handle
         $launcherLog = Join-Path (Split-Path $log) 'Launcher.log'
@@ -119,6 +123,8 @@ int main(int count, char** args) {
         if (-not $done) { $process.Kill(); throw 'The real launcher did not come to an end.' }
         if ($process.ExitCode -ne 0) { throw "With the real launcher: exit code $($process.ExitCode)." }
         foreach ($text in 'Recovery, 2 of 3', 'Game started', 'The game is over') { if (-not (Select-String -Path $launcherLog -Pattern $text -Quiet)) { throw "Launcher.log does not say '$text'." } }
+        $saved = Get-Content $savedCfg
+        if ($saved -notcontains 'r_Fullscreen = 1' -or $saved -contains 'r_Height = 540' -or $saved -notcontains 'r_Gamma = 1.05') { throw "game.cfg was not set for the menu: $saved" }
         Write-Host 'OK  x64  first start with the real launcher'
 
         # A whole game with four stand-in windows: one crashes and comes back, then everybody leaves.

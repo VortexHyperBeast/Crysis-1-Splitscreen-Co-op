@@ -320,6 +320,27 @@ class Launcher
         return 0;
     }
 
+    // The game reads its saved size first and the one on the command line later. The menu and player 1 share a
+    // profile: a menu that starts on a saved r_Fullscreen = 0 crashes, and on the saved size of half a screen it
+    // most likely keeps that size for texts and Flash (all of it twice as high on the Ally, test142).
+    void SetScreen(string profile, int width, int height, bool full)
+    {
+        string cfg = Path.Combine(profile, "game.cfg");
+        try
+        {
+            if (!File.Exists(cfg)) return;
+            string text = File.ReadAllText(cfg), changed = text;
+            foreach (var pair in new Dictionary<string, int> { { "r_Fullscreen", full ? 1 : 0 }, { "r_Width", width }, { "r_Height", height } })
+            {
+                Match old = Regex.Match(changed, @"^\s*" + pair.Key + @"\s*=\s*(\d+)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                if (old.Success && old.Groups[1].Value != "" + pair.Value) Say(Path.GetFileName(profile) + ": saved " + pair.Key + " " + old.Groups[1].Value + " -> " + pair.Value);
+                changed = Regex.Replace(changed, @"^(\s*" + pair.Key + @"\s*=\s*)\d+", "${1}" + pair.Value, RegexOptions.IgnoreCase | RegexOptions.Multiline);
+            }
+            if (changed != text) File.WriteAllText(cfg, changed);
+        }
+        catch (Exception error) { Say("The saved screen size could not be changed: " + error.Message); }
+    }
+
     // Full screen, in player 1's profile.
     Process StartMenu(string extra)
     {
@@ -327,13 +348,7 @@ class Launcher
         Say("Main menu at " + screen.W + "x" + screen.H + ".");
         string profile = Path.Combine(m_data, "Player1");
         Directory.CreateDirectory(profile);
-        // The players run windowed in the same profile and save r_Fullscreen = 0; a fullscreen menu start on top of that crashes the game.
-        string cfg = Path.Combine(profile, "game.cfg");
-        if (File.Exists(cfg))
-        {
-            string text = File.ReadAllText(cfg), changed = Regex.Replace(text, @"^(\s*r_Fullscreen\s*=\s*)0", "${1}1", RegexOptions.IgnoreCase | RegexOptions.Multiline);
-            if (changed != text) File.WriteAllText(cfg, changed);
-        }
+        SetScreen(profile, screen.W, screen.H, true);
         var arguments = new List<string> { "-root", "\"" + profile + "\"", "-mod", "CrysisCoop", "-dx10", "-userpath", "\"" + profile + "\"", "-logfile", "Menu.log",
             "+r_Fullscreen", "1", "+r_Width", "" + screen.W, "+r_Height", "" + screen.H, "+g_startFirstTime", "0" };
         if (m_test) arguments.Add("-split_test");
@@ -614,6 +629,7 @@ class Launcher
         int pad = m_padOf[player - 1];
         string profile = Path.Combine(m_data, "Player" + player);
         Directory.CreateDirectory(profile);
+        SetScreen(profile, view.W, view.H, false);
         KeepLog(Path.Combine(profile, "Player" + player + ".log"));
         // The r in front of a rectangle: a monitor left of the main one starts at a negative x, and the game
         // would take "-1440,..." for the next switch. -root puts the player's log and settings in their own folder.

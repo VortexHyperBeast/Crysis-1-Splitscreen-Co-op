@@ -190,13 +190,13 @@ void CSplitMenu::Open()
     SplitScreen::SetMenuOpen(true);
     ShowFlashMenu(false);
     // Pads already joined stay; free pads still have to press A.
-    for (int i = 0; i < MaxPlayers; ++i) { m_pads[i].previous = m_pads[i].buttons; m_pads[i].waitRest = true; m_pads[i].restFrom = Now(); }
+    for (int i = 0; i < MaxPlayers; ++i) { m_pads[i].previous = m_pads[i].buttons; m_pads[i].waitRest = true; m_pads[i].lastLogged = -1; m_pads[i].restFrom = Now(); }
     CryLogAlways("[SplitScreen] Menu opened");
     LogScreen("opened");
 }
 
-// What the renderer, its window and the text drawing take for the size of the screen. On test142 the texts came out
-// too big on the Ally while the boxes were right (cause not known): one line whenever something in it changes.
+// What the renderer, its window and the text drawing take for the size of the screen: one line whenever something in
+// it changes. On test142 all texts were sometimes drawn twice as high (see SetScreen in Launcher.cs).
 void CSplitMenu::LogScreen(const char* when)
 {
     IRenderer* renderer = gEnv->pRenderer;
@@ -257,7 +257,16 @@ void CSplitMenu::PollPads()
         pad.buttons = pad.connected ? state.buttons : 0;
         pad.lx = pad.connected ? state.lx / 32767.0f : 0;
         pad.ly = pad.connected ? state.ly / 32767.0f : 0;
+        const bool waited = pad.waitRest;
         ReadDirections(pad);
+        // What a pad does while the screen opens, for a stick that is still held.
+        if (m_open && Now() - m_openedAt < 3 && m_navLogs < 20 && (pad.lastLogged != pad.nowLogged() || waited != pad.waitRest))
+        {
+            ++m_navLogs;
+            pad.lastLogged = pad.nowLogged();
+            CryLogAlways("[SplitScreen] Menu: pad %d %s %.2f s after opening, stick %.2f,%.2f buttons %04x waits %d", i + 1, pad.connected ? "on" : "off",
+                Now() - m_openedAt, pad.lx, pad.ly, int(pad.buttons), pad.waitRest ? 1 : 0);
+        }
     }
 }
 
@@ -348,7 +357,7 @@ void CSplitMenu::Update()
             m_messageUntil = Now() + 4;
             continue;
         }
-        if ((up || side || pad.Pressed(Pad_A)) && m_navLogs++ < 20)
+        if ((up || side || pad.Pressed(Pad_A)) && m_navLogs++ < 40)
             CryLogAlways("[SplitScreen] Menu: pad %d moves %d,%d A=%d %.2f s after opening (stick %.2f,%.2f buttons %04x)", i + 1, side, up, pad.Pressed(Pad_A) ? 1 : 0,
                 Now() - m_openedAt, pad.lx, pad.ly, int(pad.buttons));
         Navigate(up, side, pad.Pressed(Pad_A), pad.Pressed(Pad_B));
@@ -614,7 +623,7 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
         return true;
     }
     if (event.state != eIS_Pressed) return true;
-    if (m_navLogs++ < 20) CryLogAlways("[SplitScreen] Menu: key %d (%s) %.2f s after opening", int(event.keyId), event.keyName.c_str(), Now() - m_openedAt);
+    if (m_navLogs++ < 40) CryLogAlways("[SplitScreen] Menu: key %d (%s) %.2f s after opening", int(event.keyId), event.keyName.c_str(), Now() - m_openedAt);
     switch (event.keyId)
     {
     case eKI_Up: Navigate(-1, 0, false, false); break;
@@ -757,11 +766,8 @@ void CSplitMenu::DrawLabelWide(float x, float y, const char* text, float size, f
     IFFont* font = gEnv->pCryFont ? gEnv->pCryFont->GetFont("default") : nullptr;
     if (!font) return;
     font->Reset();
-    // Text takes its scale from the renderer; where that does not fit the picture, it is worked out here.
-    const float wide = gEnv->pRenderer->GetWidth() / 800.0f, high = gEnv->pRenderer->GetHeight() / 600.0f;
-    const bool own = wide > 0 && high > 0 && (fabsf(gEnv->pRenderer->ScaleCoordX(800) - wide * 800) > 2 || fabsf(gEnv->pRenderer->ScaleCoordY(600) - high * 600) > 2);
-    font->UseRealPixels(own);
-    font->SetSize(own ? vector2f(size * sx * wide, size * high) : vector2f(size * sx, size));
+    font->UseRealPixels(false);
+    font->SetSize(vector2f(size * sx, size));
     font->SetSameSize(false);
     font->SetColor(ColorF(r, g, b, a));
     if (center)
@@ -771,8 +777,7 @@ void CSplitMenu::DrawLabelWide(float x, float y, const char* text, float size, f
         if (gEnv->pRenderer->GetWidth() > 0) width *= 800.0f / gEnv->pRenderer->GetWidth();
         x -= width * 0.5f;
     }
-    if (own) font->DrawString(x * wide, y * high, text);
-    else font->DrawString(x, y, text);
+    font->DrawString(x, y, text);
 }
 
 void CSplitMenu::OnPostUpdate(float)
@@ -780,12 +785,12 @@ void CSplitMenu::OnPostUpdate(float)
     if (!m_framework || !gEnv->pRenderer) return;
     if (m_open)
     {
-        LogScreen("open");
-        // The menu's film, hidden behind this screen, may have left its own part of the window set.
-        gEnv->pRenderer->SetViewport(0, 0, gEnv->pRenderer->GetWidth(), gEnv->pRenderer->GetHeight());
+        LogScreen("co-op menu");
         Draw();
         return;
     }
+    static float s_nextLog = 0;
+    if (!m_inGame && Now() >= s_nextLog) { s_nextLog = Now() + 1; LogScreen("main menu"); }
     const bool shown = ButtonShown();
     if (shown != m_buttonShown && SplitTest::Enabled())
         CryLogAlways("[SplitTest] BUTTON shown=%d ingame=%d", shown ? 1 : 0, m_inGame ? 1 : 0);

@@ -2,7 +2,11 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test142 (not in the game yet)
+## test143 (not in the game yet)
+- **Main menu drawn twice as high:** this happened at some starts from Steam. The likely cause: the menu read the size of player 1's half of the screen, saved by the game before. The launcher now sets the saved size to the whole screen first.
+- **For testing:** the log says which screen sizes the menu uses, and what pads and keys do while the co-op menu opens.
+
+## test142 (tested: opening by mouse, Esc menu button, BACK tap; the menu was sometimes drawn too big)
 - **Co-op menu opened with the mouse:** the click on the big button also pressed the setting under the pointer, which changed it and took the selection off START GAME. Clicks now count from 0.3 s after the screen opened, in the pause menu too.
 - **BACK on a pad:** a press of up to 0.3 s (before 0.2 s) opens the pause menu, a longer one the map. With the map open, a short press closes the map first.
 

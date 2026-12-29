@@ -80,6 +80,9 @@ private:
         float repeatAt = 0;
         bool waitRest = false;         // moves nothing until it was at rest for a moment
         float restFrom = 0;
+        int lastLogged = -1;
+        // On or off, the buttons, and the stick in the middle or not.
+        int nowLogged() const { return (connected ? 1 : 0) | (lx * lx + ly * ly > 0.36f ? 2 : 0) | (int(buttons) << 2); }
         bool Pressed(unsigned short mask) const { return (buttons & mask) && !(previous & mask); }
     };
 
