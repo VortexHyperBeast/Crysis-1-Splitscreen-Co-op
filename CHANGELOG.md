@@ -2,9 +2,12 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test146 (not in the game yet)
+## test147 (not in the game yet)
+- **Cutscenes:** the skip line stands in the bottom left corner, below the subtitles, and says that every player has to hold the button once somebody voted. F5 also counts when another player's window has the keyboard.
+
+## test146
 - **Startup videos:** any key, mouse click or pad button skips all videos before the main menu at once. They are not shown again when you come back from a game.
-- **Cutscenes:** the "hold F5 / Back to vote skip" line is now at the bottom left, above the subtitles.
+- **Cutscenes:** the "hold F5 / Back to vote skip" line is now on the left.
 - **Co-op menu:** START GAME starts with the players who joined, also when PLAYERS is set higher. The others can join while you play.
 - **Closing a window:** Alt+F4 also works while a window loads or joins, and a window that was closed is gone after 12 seconds at the latest.
 

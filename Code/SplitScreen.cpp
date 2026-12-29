@@ -1361,6 +1361,19 @@ void SplitScreen::SetCinema(bool scene)
     CryLogAlways("[SplitScreen] Cutscene view %s (%s)", scene ? "on" : "off", g_hasCinema ? "covers the monitor" : "behind");
 }
 bool SplitScreen::CinemaOn() { return g_cinemaOn; }
+// In a scene the focus may be with another player's window (it is not taken back then), so the engine
+// would not get the keyboard player's F5.
+bool SplitScreen::SkipHeld()
+{
+    if (!g_player) return false;
+    if (g_kbm && (GetAsyncKeyState(VK_F5) & 0x8000))
+    {
+        DWORD pid = 0;
+        if (HWND front = GetForegroundWindow()) GetWindowThreadProcessId(front, &pid);
+        if (pid && (pid == GetCurrentProcessId() || SameGameProcess(pid))) return true;
+    }
+    return PadButtonDown(0x0020) || (g_pad >= 0 && TestBackDown());
+}
 void SplitScreen::TestHoldBack(float after, float hold)
 {
     g_testBackAt = GetTickCount() + DWORD(after * 1000);

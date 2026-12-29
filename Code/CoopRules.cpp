@@ -202,7 +202,24 @@ void CCoopRules::UpdateSkipVote()
                 m_voteId, unsigned(m_voteChannels.size()), unsigned(players.size()), framework->GetServerTime().GetSeconds());
         }
     }
-    else if (gEnv->bClient && m_skipHeldSince >= 0)
+    if (!gEnv->bServer && gEnv->bClient && SplitScreen::Enabled())
+    {
+        // Split-screen: a window behind the scene's gets its player's key as well. Only a press during the vote counts.
+        const bool down = SplitScreen::SkipHeld();
+        if (down != m_skipWasDown && m_voteActive)
+        {
+            const bool blocked = gEnv->pConsole->GetStatus() || (g_pGame->GetMenu() && g_pGame->GetMenu()->IsActive());
+            CryLogAlways("[SplitScreen] SKIP key %s id=%d voted=%d%s", down ? "down" : "up", m_voteId, m_voted ? 1 : 0, blocked ? " (menu open)" : "");
+            if (!down) m_skipHeldSince = -1;
+            else if (!blocked && m_skipHeldSince < 0)
+            {
+                m_skipHeldSince = gEnv->pTimer->GetCurrTime();
+                m_skipHeldId = m_voteId;
+            }
+        }
+        m_skipWasDown = down;
+    }
+    if (!gEnv->bServer && gEnv->bClient && m_skipHeldSince >= 0)
     {
         // A held key, not a stray press, casts the vote or takes it back.
         if (!m_voteActive || m_skipHeldId != m_voteId) m_skipHeldSince = -1;
@@ -600,10 +617,12 @@ void CCoopRules::DrawCutsceneVote()
     if (!m_voteActive || !gEnv->pRenderer) return;
     // Draw2dLabel has letters of a fixed number of pixels: tiny at 4K.
     CSplitMenu& menu = static_cast<CCoopGame*>(g_pGame)->SplitMenu();
-    // Bottom left, on the line above the subtitles (they take the lowest tenth);
+    // The bottom left corner, below the subtitles (they stand at 80% of the height);
     // above the radar in the scenes that keep the HUD.
     CHUD* hud = g_pGame->GetHUD();
-    const float y = hud && g_pGameCVars->cl_hud > 0 && !hud->IsInCinematic() ? 425.0f : 520.0f;
+    const bool scene = SplitScreen::CinemaOn() || static_cast<CCoopGame*>(g_pGame)->Intro().BlocksGameplay() ||
+        g_pGame->GetIGameFramework()->GetIViewSystem()->IsPlayingCutScene();
+    const float y = !scene && hud && g_pGameCVars->cl_hud > 0 && !hud->IsInCinematic() ? 425.0f : 560.0f;
     string text;
     if (m_skipHeldSince >= 0)
     {
@@ -612,7 +631,10 @@ void CCoopRules::DrawCutsceneVote()
         menu.DrawLeft(y, text.c_str(), 15);
         return;
     }
-    text.Format(m_voted ? "Skip vote: %d/%d (hold F5 / Back to withdraw)" : "Hold F5 / Back to vote skip (%d/%d)",
+    // One view for all players: "withdraw" would be read by those who still have to vote.
+    if (SplitScreen::CinemaOn() && m_voteCount > 0)
+        text.Format("Skip vote: %d/%d (every player holds F5 / Back)", m_voteCount, m_voteEligible);
+    else text.Format(m_voted ? "Skip vote: %d/%d (hold F5 / Back to withdraw)" : "Hold F5 / Back to vote skip (%d/%d)",
         m_voteCount, m_voteEligible);
     menu.DrawLeft(y, text.c_str(), 15);
 }

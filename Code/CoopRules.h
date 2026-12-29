@@ -491,6 +491,7 @@ private:
     float m_skipFallTestAt = -1;
     // F5 held since then casts or withdraws this client's vote (-1: not held).
     float m_skipHeldSince = -1;
+    bool m_skipWasDown = false;
     int m_skipHeldId = 0;
     // Visible frames a pending HUD break has waited (-1: none pending).
     int m_hudBreakFrames = -1;
