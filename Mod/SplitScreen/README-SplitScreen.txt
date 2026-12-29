@@ -52,7 +52,7 @@ PLAYING WITH A PAD
   Tap BACK                   pause menu, only in your part of the screen:
                              SPLITSCREEN CO-OP (who plays which view), look
                              speed, invert look, teammate tags, leave game.
-                             The others play on. Kept for each player.
+                             Settings are kept for each player.
   Hold BACK                  map and objectives; votes to skip a cutscene
   X at a vehicle             get in. With teammates in it: any free seat
   X at a downed teammate     hold it to revive them
@@ -63,7 +63,8 @@ Press START on a controller nobody plays with, at any time in a running
 game: the next player joins and the screen rearranges (up to 4 players).
 PlayStation pads need a tool that makes them Xbox pads, such as Steam Input
 or DS4Windows; there START is OPTIONS.
-A player can leave from the pause menu while the others play on; START on
+Player 1 is the host: when player 1 leaves the game, it ends for everyone.
+Players 2 to 4 can leave from the pause menu while the others play on; START on
 that pad brings them back (F2 for the keyboard player). The pause menu
 opens with BACK on a pad and with F2 on the keyboard. If your controller dies, press START on another
 one to go on with it. A window that crashes comes back by itself after about

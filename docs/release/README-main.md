@@ -48,6 +48,7 @@
   your team reached.
 - **Drop in, drop out**: press START on a free pad in a running game to join.
   Leave from the pause menu; START brings you back with your weapons.
+  Player 1 is the host: when they leave, the game ends for everyone.
 - **Swap pads while playing**: drag them between the views in the pause menu.
 - **Fits your screen**: the views follow the resolution Windows is set to, and
   text and HUD grow with it.

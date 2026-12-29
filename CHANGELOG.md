@@ -2,7 +2,8 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test143 (not in the game yet)
+## test144 (not in the game yet; test143 did not compile)
+- **Player 1 is the host:** when player 1 leaves the game or closes their window, the game ends for everyone. After LEAVE GAME the main menu comes back. A crash or a dead pad of player 1 does not end it. Players 2 to 4 leave and come back as before.
 - **Main menu drawn twice as high:** this happened at some starts from Steam. The likely cause: the menu read the size of player 1's half of the screen, saved by the game before. The launcher now sets the saved size to the whole screen first.
 - **For testing:** the log says which screen sizes the menu uses, and what pads and keys do while the co-op menu opens.
 

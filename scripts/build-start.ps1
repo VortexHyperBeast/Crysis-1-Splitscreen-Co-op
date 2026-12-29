@@ -78,7 +78,7 @@ int main(int count, char** args) {
     if (player) Put(root + "\\aware.txt", IsProcessDPIAware() ? "yes" : "no");
     if (strstr(path, "Headless")) { Put(root + "\\CoopServer.log", "AI level ready role=0 server=1\n"); Sleep(120000); return 0; }
     if (player == 2 && !Is(root + "\\crashed.txt")) { Put(root + "\\crashed.txt", "1"); Sleep(4000); return 5; }   // crashes once
-    if (player) { Sleep(player == 2 ? 5000 : 50000); Put(root + "\\left.txt", "1"); return 0; }
+    if (player) { Sleep(player == 2 ? 5000 : player == 1 ? 50000 : 200000); Put(root + "\\left.txt", "1"); return 0; }
     if (strstr(path, "CoopLevels")) {
         const char* maps[] = {"CoopIntro", "CoopVillage", "CoopRescue"};
         printf("PLAN 3 11\n"); fflush(stdout);
@@ -137,7 +137,7 @@ int main(int count, char** args) {
         Get-Content $launcherLog, "$data\session.cfg"
         if (-not $done) { $process.Kill(); throw 'The game with four stand-ins did not come to an end.' }
         if ($process.ExitCode -ne 0) { throw "The game with four stand-ins: exit code $($process.ExitCode)." }
-        foreach ($text in 'Recovery \(CoopVillage\)', 'Player 2 dropped out \(code 5\)', 'Player 3: pad -1 \+ keyboard/mouse', 'Player 4: pad 2', 'Player 2 left', 'Player 4 left') { if (-not (Select-String -Path $launcherLog -Pattern $text -Quiet)) { throw "Launcher.log does not say '$text'." } }
+        foreach ($text in 'Recovery \(CoopVillage\)', 'Player 2 dropped out \(code 5\)', 'Player 3: pad -1 \+ keyboard/mouse', 'Player 4: pad 2', 'Player 2 left', 'Player 1, the host, left') { if (-not (Select-String -Path $launcherLog -Pattern $text -Quiet)) { throw "Launcher.log does not say '$text'." } }
         if ((Get-Content "$data\Player1\aware.txt") -ne 'yes') { throw 'The game windows would be scaled by Windows.' }
         if (Get-Process CrysisHeadlessServer, CrysisSplitScreen -ErrorAction SilentlyContinue) { throw 'A program was left running.' }
         Write-Host 'OK  x64  four players: crash, return, leave'

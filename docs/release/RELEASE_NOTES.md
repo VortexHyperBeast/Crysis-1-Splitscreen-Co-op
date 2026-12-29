@@ -7,6 +7,7 @@ Play the whole Crysis (2007) campaign with 2 to 4 players on one PC and one scre
 **In it**
 - All 11 chapters, with shared cutscenes, objectives, vehicles and revives
 - Drop in and out with START; swap pads while playing
+- Player 1 is the host: when they leave, the game ends for everyone
 - Top/bottom, side by side, 3 views or quarters, at any resolution
 - One pad per player, keyboard and mouse for one player if you like
 

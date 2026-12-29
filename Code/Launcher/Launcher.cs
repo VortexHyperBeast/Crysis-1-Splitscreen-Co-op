@@ -835,7 +835,11 @@ class Launcher
         Say("The server stopped (code " + m_server.ExitCode + "). Starting it again...");
         // Who chose to leave in the same moment stays out.
         foreach (int player in m_clients.Keys.ToArray())
-            if (m_clients[player].HasExited && File.Exists(PlayerFile(player, "left.txt"))) m_clients.Remove(player);
+            if (m_clients[player].HasExited && File.Exists(PlayerFile(player, "left.txt")))
+            {
+                m_clients.Remove(player);
+                if (player == 1) { EndForAll(PlayerFile(1, "left.txt")); return false; }
+            }
         if (m_clients.Count == 0) { Say("The server closed."); return false; }
         int[] playing = StartOrder(m_clients.Keys);
         foreach (int player in playing) Kill(m_clients[player], true);
@@ -909,10 +913,29 @@ class Launcher
             return true;
         }
         m_clients.Remove(player);
+        if (player == 1 && !CampaignComplete()) { EndForAll(left); return true; }
         // The last one took "leave game": back to the main menu. Closing the window or quitting ends it all.
         m_toMenu = m_waitForPid != 0 && m_clients.Count == 0 && Contains(left, "menu 1");
         Say("Player " + player + " left. " + (m_padOf[player - 1] >= 0 ? "START on their pad" : "F2") + " joins again.");
         return true;
+    }
+
+    // Player 1 is the host: when they quit, the game is over for everyone. A crash is not quitting (see LookAfter).
+    void EndForAll(string left)
+    {
+        m_toMenu = m_waitForPid != 0 && Contains(left, "menu 1");
+        Say("Player 1, the host, left: the game ends for everyone.");
+        if (m_toMenu) ShowSplash();
+        // Asked to close first, so that each window says goodbye to the server.
+        foreach (Process process in m_clients.Values)
+            try { process.Refresh(); if (!process.HasExited) process.CloseMainWindow(); } catch (Exception) { }
+        DateTime until = DateTime.UtcNow.AddSeconds(6);
+        foreach (Process process in m_clients.Values)
+        {
+            try { if (!process.HasExited) process.WaitForExit(Math.Max(1, (int)(until - DateTime.UtcNow).TotalMilliseconds)); } catch (Exception) { }
+            Kill(process, true);
+        }
+        m_clients.Clear();
     }
 
     static bool Contains(string file, string text) { try { return File.Exists(file) && File.ReadAllText(file).Contains(text); } catch (IOException) { return false; } }

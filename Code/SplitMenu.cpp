@@ -216,10 +216,12 @@ void CSplitMenu::LogScreen(const char* when)
         font->SetSameSize(false);
         text = font->GetTextSize("PLAYERS").x;
     }
+    using AwareFn = BOOL(WINAPI*)();
+    static const AwareFn aware = reinterpret_cast<AwareFn>(GetProcAddress(GetModuleHandleA("user32.dll"), "IsProcessDPIAware"));
     string state;
     state.Format("renderer %dx%d, viewport %d,%d %dx%d, 800x600 scales to %.0fx%.0f, window %ldx%ld, screen %dx%d, dpi aware %d, sample text %.0f",
         renderer->GetWidth(), renderer->GetHeight(), x, y, w, h, renderer->ScaleCoordX(800), renderer->ScaleCoordY(600),
-        client.right, client.bottom, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), IsProcessDPIAware() ? 1 : 0, text);
+        client.right, client.bottom, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), aware && aware() ? 1 : 0, text);
     static string s_state;
     if (state == s_state) return;
     s_state = state;
@@ -1422,8 +1424,9 @@ void CSplitMenu::DrawPause() const
         DrawLabel(400, top + 110, "LEAVE THE GAME?", 28, 1, 1, 1, 1, true);
         int others = 0;
         for (int p = 0; p < MaxPlayers; ++p) if (p != index && SplitScreen::CurrentTeam().players[p].in) ++others;
-        DrawLabel(400, top + 154, others ? "THE OTHERS PLAY ON." : "NOBODY ELSE IS PLAYING.", 20, 0.8f, 0.83f, 0.8f, 1, true);
-        DrawLabel(400, top + 178, others ? keys ? "PRESS F2 TO COME BACK." : "PRESS START TO COME BACK." : "THIS ENDS THE GAME.", 20, 0.8f, 0.83f, 0.8f, 1, true);
+        const bool host = index == 0;   // player 1 is the host: the launcher ends the game for everyone
+        DrawLabel(400, top + 154, others ? host ? "PLAYER 1 IS THE HOST." : "THE OTHERS PLAY ON." : "NOBODY ELSE IS PLAYING.", 20, 0.8f, 0.83f, 0.8f, 1, true);
+        DrawLabel(400, top + 178, others ? host ? "THIS ENDS THE GAME FOR ALL PLAYERS." : keys ? "PRESS F2 TO COME BACK." : "PRESS START TO COME BACK." : "THIS ENDS THE GAME.", 20, 0.8f, 0.83f, 0.8f, 1, true);
         DrawLabel(400, top + 344, keys ? "ENTER  LEAVE      ESC  STAY" : "A  LEAVE      B  STAY", 19, 0.7f, 0.75f, 0.72f, 1, true);
         return;
     }
