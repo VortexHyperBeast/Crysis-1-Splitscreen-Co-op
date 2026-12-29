@@ -75,7 +75,8 @@
 3. Press **PLAY** in Steam.
 
 That is all. The first start builds the co-op levels from your own game files.
-That takes a few minutes, and a progress screen shows how far it is. Then click
+That took about 10 seconds on a ROG Ally and can take a few minutes on a slow
+disk; a progress screen shows how far it is. Then click
 **SPLITSCREEN CO-OP** in the main menu; every player presses **START** to join.
 
 No file of the game is replaced and nothing is downloaded.

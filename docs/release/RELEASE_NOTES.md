@@ -2,7 +2,7 @@
 
 Play the whole Crysis (2007) campaign with 2 to 4 players on one PC and one screen.
 
-**Install:** drag everything in the zip into your Crysis folder (the one with `Bin32` and `Bin64`) and press PLAY in Steam. The first start builds the co-op levels from your own game files; that takes a few minutes, and a progress screen shows how far it is. For the normal Crysis, hold SHIFT while you press PLAY.
+**Install:** drag everything in the zip into your Crysis folder (the one with `Bin32` and `Bin64`) and press PLAY in Steam. The first start builds the co-op levels from your own game files; a progress screen shows how far it is. For the normal Crysis, hold SHIFT while you press PLAY.
 
 **In it**
 - All 11 chapters, with shared cutscenes, objectives, vehicles and revives
