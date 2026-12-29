@@ -1,0 +1,101 @@
+# Builds Code/Start (avifil32.dll beside the game: Steam's PLAY opens the co-op) for one architecture and
+# tries it with a stand-in for Crysis.exe and for the launcher. Needs a Visual Studio prompt of that architecture.
+param([Parameter(Mandatory)][ValidateSet('x86', 'x64')][string]$Arch, [Parameter(Mandatory)][string]$Out)
+$ErrorActionPreference = 'Stop'
+$source = (Resolve-Path (Join-Path $PSScriptRoot '..\Code\Start')).Path
+New-Item -ItemType Directory -Path $Out -Force | Out-Null
+$Out = (Resolve-Path $Out).Path
+$work = Join-Path $Out 'work'
+New-Item -ItemType Directory -Path $work -Force | Out-Null
+function Run([string]$What) { if ($LASTEXITCODE -ne 0) { throw "$What failed ($LASTEXITCODE)." } }
+Push-Location $work
+try {
+    & rc /nologo /fo start.res "$source\start.rc"; Run 'rc'
+    $objects = @('start.res')
+    if ($Arch -eq 'x64') { & ml64 /nologo /c /Fo pass64.obj "$source\pass64.asm"; Run 'ml64'; $objects += 'pass64.obj' }
+    & cl /nologo /std:c++17 /O2 /MT /EHsc /W3 /LD "$source\start.cpp" @objects "/Fe:$Out\avifil32.dll" /link "/DEF:$source\start.def" kernel32.lib user32.lib shell32.lib; Run 'cl'
+
+    # The test: <root>\Bin\Crysis.exe loads CrySystem.dll, which uses avifil32, then calls GetProcAddress like the game.
+    $root = Join-Path $work 'game folder'
+    $bin = Join-Path $root 'Bin'; $mod = Join-Path $root 'Mods\CrysisCoop\SplitScreen'
+    New-Item -ItemType Directory -Path $bin, $mod -Force | Out-Null
+    Set-Content system.cpp '#include <windows.h>
+#include <vfw.h>
+extern "C" __declspec(dllexport) int CreateSystemInterface() { AVIFileInit(); PAVIFILE file = 0; HRESULT r = AVIFileOpenA(&file, "none.avi", OF_READ, 0); AVIFileExit(); return FAILED(r) ? 42 : 1; }'
+    Set-Content host.cpp '#include <windows.h>
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) { HMODULE m = LoadLibraryA("CrySystem.dll"); if (!m) return 7; FARPROC f = GetProcAddress(m, "CreateSystemInterface"); return f ? (int)f() : 8; }'
+    & cl /nologo /MT /LD system.cpp "/Fe:$bin\CrySystem.dll" /link vfw32.lib; Run 'cl system'
+    & cl /nologo /MT host.cpp "/Fe:$bin\Crysis.exe" /link /SUBSYSTEM:WINDOWS user32.lib; Run 'cl host'
+    Copy-Item "$bin\Crysis.exe" "$bin\CrysisSplitScreen.exe"
+    Copy-Item "$Out\avifil32.dll" $bin
+    $script = Join-Path $mod 'Play-SplitScreen.ps1'
+    function Try-Start([string]$What, [string]$Exe, [string[]]$Arguments, $LauncherCode, [int]$Expected, [bool]$LauncherRuns) {
+        Remove-Item "$root\ran.txt", $script -ErrorAction SilentlyContinue
+        if ($null -ne $LauncherCode) { Set-Content $script "param([switch]`$Steam, [switch]`$FromGame)`nSet-Content '$root\ran.txt' `"`$Steam `$FromGame `$([IntPtr]::Size) `$PWD`"`nexit $LauncherCode" }
+        $start = @{ FilePath = "$bin\$Exe"; PassThru = $true; WorkingDirectory = $root }
+        if ($Arguments) { $start.ArgumentList = $Arguments }
+        $process = Start-Process @start
+        $null = $process.Handle
+        if (-not $process.WaitForExit(60000)) { $process.Kill(); throw "${What}: it hangs." }
+        $ran = Test-Path "$root\ran.txt"
+        if ($process.ExitCode -ne $Expected -or $ran -ne $LauncherRuns) { throw "${What}: exit code $($process.ExitCode) (expected $Expected), launcher ran: $ran (expected $LauncherRuns)" }
+        if ($ran) { $line = Get-Content "$root\ran.txt"; if ($line -notlike 'True True 8 *game folder') { throw "${What}: launcher started wrongly: $line" } }
+        Write-Host "OK  $Arch  $What"
+    }
+    # 42 = the normal game went on and avifil32's functions reached the real library.
+    Try-Start 'PLAY opens the co-op' 'Crysis.exe' @() 0 0 $true
+    Try-Start 'the launcher asks for the normal game' 'Crysis.exe' @() 10 42 $true
+    Try-Start 'the launcher has shown an error' 'Crysis.exe' @() 11 0 $true
+    Try-Start 'another mod' 'Crysis.exe' @('-mod', 'Other') 0 42 $false
+    Try-Start 'the co-op mod was deleted' 'Crysis.exe' @() $null 42 $false
+    Try-Start 'a window of the co-op' 'CrysisSplitScreen.exe' @() 0 42 $false
+    $log = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Crysis SplitScreen\Start.log'
+    if (-not (Test-Path $log)) { throw 'Start.log was not written.' }
+
+    # The real launcher from there on, with stand-ins for the level builder and the game's window.
+    Set-Content fake.cpp '#include <windows.h>
+#include <cstdio>
+#include <cstring>
+int main() {
+    char path[1024]; GetModuleFileNameA(0, path, 1024);
+    if (strstr(path, "CoopLevels")) {
+        const char* maps[] = {"CoopIntro", "CoopVillage", "CoopRescue"};
+        printf("PLAN 3 11\n"); fflush(stdout);
+        for (int i = 1; i <= 3; ++i) {
+            printf("MAP_START %d 3 %s %d 11\n", i, maps[i - 1], i); fflush(stdout); Sleep(1500);
+            printf("MAP_STAGE %d 3 %s 2 pack\n", i, maps[i - 1]); fflush(stdout); Sleep(1500);
+            printf("MAP_DONE %d 3 %s 3.0\n", i, maps[i - 1]); fflush(stdout);
+        }
+        printf("DONE 3\n"); return 0;
+    }
+    Sleep(4000); return 0;
+}'
+    if ($Arch -eq 'x64') {
+        & cl /nologo /MT fake.cpp "/Fe:fake.exe"; Run 'cl fake'
+        $bin64 = Join-Path $root 'Bin64'; $modBin = Join-Path $root 'Mods\CrysisCoop\Bin64'
+        New-Item -ItemType Directory -Path $bin64, $modBin -Force | Out-Null
+        Copy-Item "$bin\*" $bin64 -Force
+        foreach ($name in "$bin64\CrysisSplitScreen.exe", "$bin64\CrysisHeadlessServer.exe", "$modBin\CrysisCoopLevels.exe") {
+            Copy-Item fake.exe $name -Force
+            Set-Content -LiteralPath $name -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"   # as from a downloaded zip
+        }
+        Copy-Item (Join-Path $PSScriptRoot '..\Mod\SplitScreen\Play-SplitScreen.ps1') $script -Force
+        $process = Start-Process "$bin64\Crysis.exe" -PassThru -WorkingDirectory $root
+        $null = $process.Handle
+        $launcherLog = Join-Path (Split-Path $log) 'Launcher.log'
+        for ($i = 0; $i -lt 60 -and -not ((Test-Path $launcherLog) -and (Select-String -Path $launcherLog -Pattern '2 of 3' -Quiet)); ++$i) { Start-Sleep -Milliseconds 500 }
+        Start-Sleep -Milliseconds 400
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+        [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+        $picture.Save("$Out\first-start.png")
+        $done = $process.WaitForExit(90000)
+        Get-Content $launcherLog, $log
+        if (-not $done) { $process.Kill(); throw 'The real launcher did not come to an end.' }
+        if ($process.ExitCode -ne 0) { throw "With the real launcher: exit code $($process.ExitCode)." }
+        foreach ($text in 'Recovery, 2 of 3', 'Game started', 'The game is over') { if (-not (Select-String -Path $launcherLog -Pattern $text -Quiet)) { throw "Launcher.log does not say '$text'." } }
+        if (Get-Item -LiteralPath "$bin64\CrysisSplitScreen.exe" -Stream Zone.Identifier -ErrorAction SilentlyContinue) { throw 'The download mark is still there.' }
+        Write-Host 'OK  x64  first start with the real launcher'
+    }
+} finally { Pop-Location }

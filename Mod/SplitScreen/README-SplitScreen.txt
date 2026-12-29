@@ -7,8 +7,11 @@ own part of the screen and their own Xbox pad. One player can use the keyboard a
 Needs: Crysis 1.2.1 64-bit (Steam/GOG/EA), DirectX 10, Windows 10/11.
 
 INSTALL
-1. Extract this zip into the Crysis folder (the folder that contains Bin64).
-2. Run PlaySplitScreen.cmd. The game starts in its main menu.
+1. Drag everything in this zip into the Crysis folder (the folder that
+   contains Bin32 and Bin64). In Steam: right-click Crysis > Manage > Browse
+   local files. No file of the game is replaced.
+2. Press PLAY in Steam. The game starts in its main menu.
+   Without Steam, start Crysis.exe as usual, or run PlaySplitScreen.cmd.
 3. Click the big SPLITSCREEN CO-OP button on the right (or press F2, or
    BACK + START on any pad). Every player presses START on their pad to join
    (X leaves); the mouse can drag pads to other players. Pick the screen
@@ -16,19 +19,21 @@ INSTALL
    START GAME.
    The game reopens with one window per player.
    The first start builds the co-op levels from your own game files. That
-   takes a while. Nothing else has to be installed.
-   If Windows refuses to write there, run it as administrator the first time.
+   takes a few minutes, and a dark screen shows how far it is. Nothing else
+   has to be installed. Windows may ask for permission to write there.
 
-STARTING IT FROM STEAM
-The first start asks once whether PLAY in Steam should start the split-screen
-co-op. Say yes and the mod sets it up by itself; Steam closes and opens once.
-Launch options you already had are kept and come back when you switch it off.
-Double-click PlaySplitScreen-Steam.cmd to switch it on or off at any time.
+THE NORMAL CRYSIS
+Hold SHIFT while you press PLAY, until the game starts. The dark start screen
+takes SHIFT too, as long as it says so.
+To switch the co-op start off for good, delete avifil32.dll from Bin32 and
+Bin64; PlaySplitScreen.cmd still starts the co-op then.
 
 RESOLUTION
 The views take the resolution Windows is set to, on any screen shape. Change it
 while you play and they are cut anew after a moment. On very wide monitors the
 views are side by side from the start; on an upright one they lie in rows.
+Text and HUD grow with the resolution: 1080p, 1440p and 4K look the same,
+only sharper.
 
 QUICK START WITHOUT THE MENU (add options after PlaySplitScreen.cmd)
   -Players 2|3|4             number of players (default 2)
@@ -78,10 +83,12 @@ Your single-player saves are never used: every player gets their own
 profile under Documents\My Games\Crysis SplitScreen.
 
 UNINSTALL
-First switch the Steam start off (double-click PlaySplitScreen-Steam.cmd), if
-it is on. Then delete Mods\CrysisCoop,
-PlaySplitScreen.cmd, PlaySplitScreen-Steam.cmd, README-SplitScreen.txt,
-Bin64\CrysisSplitScreen.exe and Bin64\CrysisHeadlessServer.exe.
+Delete Mods\CrysisCoop, Bin32\avifil32.dll, Bin64\avifil32.dll,
+Bin64\CrysisSplitScreen.exe, Bin64\CrysisHeadlessServer.exe,
+PlaySplitScreen.cmd, PlaySplitScreen-Steam.cmd and README-SplitScreen.txt.
+Players' settings are in Documents\My Games\Crysis SplitScreen.
+(Only if you used PlaySplitScreen-Steam.cmd of test135: double-click it first
+to switch it off.)
 
 CREDITS
 - CrysisCoop by Kroniver and contributors (MIT) - the networked

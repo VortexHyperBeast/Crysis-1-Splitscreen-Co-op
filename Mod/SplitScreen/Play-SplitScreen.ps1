@@ -24,6 +24,9 @@ param(
     # Started by Steam's PLAY button (PlaySplitScreen-Steam.cmd): no console, and it stays until the game is over,
     # so that Steam shows Crysis as running all the time.
     [switch]$Steam,
+    # Started by the game's own Crysis.exe (Code/Start): exit code 10 = go on with the normal game,
+    # 11 = something was wrong and the player has been told.
+    [switch]$FromGame,
     # Switches the start through Steam's PLAY button on or off (PlaySplitScreen-Steam.cmd, double-clicked).
     [switch]$SteamSetup,
     # Monitor index for Horizontal/Vertical layouts (0 = primary).
@@ -68,6 +71,7 @@ $chapters = @(
 # author's permission: Crysis.exe as CrysisSplitScreen.exe, so the Steam one stays untouched.
 # The level builder (CrysisCoop) writes UTF-8 text in Turkish; keep it in a log
 # and show only our own English lines, so nothing appears garbled.
+function Test-NormalWanted { return $script:splash -and $script:splash.Normal }
 function Invoke-LevelBuilder {
     New-Item -ItemType Directory -Path $dataRoot -Force | Out-Null
     $log = Join-Path $dataRoot 'Levels.log'
@@ -75,14 +79,37 @@ function Invoke-LevelBuilder {
     $previous = [Console]::OutputEncoding
     try {
         [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
-        & (Join-Path $gameRoot 'Mods\CrysisCoop\Bin64\CrysisCoopLevels.exe') --game $gameRoot 2>&1 | ForEach-Object { "$_" } | Out-File -LiteralPath $log -Encoding utf8
+        $builder = Join-Path $gameRoot 'Mods\CrysisCoop\Bin64\CrysisCoopLevels.exe'
+        # Its lines for programs (EmitProgress in CoopLevels.cpp): PLAN, MAP_START, MAP_STAGE, MAP_DONE, ERROR, ELEVATE.
+        & $builder --game $gameRoot --progress 2>&1 | ForEach-Object {
+            $line = "$_"
+            if ($line -match '^MAP_START (\d+) (\d+) (\w+)') {
+                $level = $Matches[3]; $step = [int]$Matches[1]; $total = [int]$Matches[2]
+                $name = @($chapters | Where-Object { $_[1] -eq $level } | ForEach-Object { $_[0] }) + $level
+                if ($script:splash) { $script:splash.Part = ($step - 1) / $total }
+                Say "First start: building the co-op levels from your own game files. $($name[0]), $step of $total. This happens only once."
+            } elseif ($line -match '^MAP_STAGE (\d+) (\d+) \w+ (\d)' -and $script:splash) {
+                $script:splash.Part = ([int]$Matches[1] - 1 + [int]$Matches[3] / 4) / [int]$Matches[2]
+            }
+            # The next start builds what is missing.
+            if (Test-NormalWanted) { Get-Process -Name CrysisCoopLevels -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+            $line
+        } | Out-File -LiteralPath $log -Encoding utf8
+        if (Test-NormalWanted) { return }
         $code = $LASTEXITCODE
-    } finally { [Console]::OutputEncoding = $previous }
+        if ($code -eq 4) {
+            # Asks for administrator rights by itself, without progress lines.
+            Say 'Windows asks for permission to write into the Crysis folder. Building the co-op levels takes a few minutes...'
+            & $builder --game $gameRoot 2>&1 | ForEach-Object { "$_" } | Out-File -LiteralPath $log -Encoding utf8 -Append
+            $code = $LASTEXITCODE
+        }
+    } finally { [Console]::OutputEncoding = $previous; if ($script:splash) { $script:splash.Part = 0 } }
     if ($code -ne 0) { throw "Building the co-op levels failed (code $code). Details: $log" }
     Say 'Co-op levels ready.' 'Green'
 }
 
 function Test-C1Launcher {
+    if (-not (Test-Path -LiteralPath (Join-Path $bin 'CrySystem.dll'))) { throw 'This Crysis has no 64-bit part (Bin64\CrySystem.dll is missing). The co-op needs Crysis 1.2.1 with its Bin64 folder. Let Steam check the game files, and make sure the mod was copied into the Crysis folder itself.' }
     foreach ($name in 'CrysisSplitScreen.exe', 'CrysisHeadlessServer.exe') {
         $path = Join-Path $bin $name
         if (-not (Test-Path -LiteralPath $path)) { throw "Bin64\$name is missing. Extract the whole mod zip into the Crysis folder again; if it disappears once more, your virus scanner removed it." }
@@ -239,17 +266,6 @@ function Ask-Steam([string]$Text) {
     Add-Type -AssemblyName System.Windows.Forms
     return [System.Windows.Forms.MessageBox]::Show($Text, 'Crysis split-screen co-op', 'YesNo', 'Question', 'Button1', 'DefaultDesktopOnly') -eq 'Yes'
 }
-# Asked once, at the first start. A Steam started by an administrator would stay one: not then.
-function Offer-Steam {
-    try {
-        if ((Test-Path -LiteralPath $steamConfig) -or $env:SPLIT_NOPAUSE -or $TestHelpers) { return }
-        if ((New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole('Administrators')) { return }
-        $files = Get-SteamFiles
-        if (-not $files -or $null -eq (Get-SteamOptions $files) -or (Test-SteamStart $files)) { return }
-        if (Ask-Steam "Start the split-screen co-op with the PLAY button in Steam?`n`nThe mod sets this up by itself. Steam closes and opens once for it.`nPlaySplitScreen-Steam.cmd switches it off again.") { Set-SteamStart $files $true }
-        else { [IO.File]::WriteAllLines($steamConfig, [string[]]@('asked 1')) }
-    } catch { Say "Steam was not set up: $($_.Exception.Message) PlaySplitScreen-Steam.cmd tries it again." 'Yellow' }
-}
 if ($SteamSetup) {
     Add-Type -AssemblyName System.Windows.Forms
     $say = { param($text, $icon) [void][System.Windows.Forms.MessageBox]::Show($text, 'Crysis split-screen co-op', 'OK', $icon, 'Button1', 'DefaultDesktopOnly') }
@@ -267,7 +283,7 @@ if ($SteamSetup) {
 }
 
 # Real pixels, not Windows display scaling: this script and the game windows.
-Add-Type -Namespace Split -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+Add-Type -Namespace Split -Name Dpi -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);'
 [void][Split.Dpi]::SetProcessDPIAware()
 function Set-HighDpiAware([string]$Exe) {
     $key = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers'
@@ -474,7 +490,8 @@ $splash = $null
 function Show-Splash {
     if ((-not $WaitForPid -and -not $Steam) -or $script:splash) { return }
     try {
-        $state = [hashtable]::Synchronized(@{ Text = ''; Close = $false })
+        # Part = how much of the levels is built (0 = no bar). Keys = SHIFT asks for the normal game (Normal).
+        $state = [hashtable]::Synchronized(@{ Text = ''; Close = $false; Part = 0.0; Keys = [bool]$FromGame; Normal = $false })
         $space = [runspacefactory]::CreateRunspace()
         $space.ApartmentState = 'STA'; $space.ThreadOptions = 'ReuseThread'
         $space.Open()
@@ -498,11 +515,25 @@ function Show-Splash {
             $title = & $add ([single]($form.Height / 22)) ([System.Drawing.Color]::FromArgb(158, 219, 122)) 0.42
             $title.Text = 'SPLITSCREEN CO-OP'
             $line = & $add ([single]($form.Height / 48)) ([System.Drawing.Color]::Gainsboro) 0.53
+            $hint = & $add ([single]($form.Height / 60)) ([System.Drawing.Color]::Gray) 0.93
+            $back = New-Object System.Windows.Forms.Panel
+            $back.BackColor = [System.Drawing.Color]::FromArgb(30, 38, 34)
+            $back.SetBounds([int]($form.Width * 0.3), [int]($form.Height * 0.6), [int]($form.Width * 0.4), [int][Math]::Max(4, $form.Height / 140))
+            $bar = New-Object System.Windows.Forms.Panel
+            $bar.BackColor = [System.Drawing.Color]::FromArgb(158, 219, 122)
+            $bar.SetBounds(0, 0, 0, $back.Height)
+            $back.Controls.Add($bar); $back.Visible = $false
+            $form.Controls.Add($back)
             $timer = New-Object System.Windows.Forms.Timer
-            $timer.Interval = 200
+            $timer.Interval = 100
             $timer.Add_Tick({
                 if ($state.Close) { $form.Close(); return }
                 if ($line.Text -ne $state.Text) { $line.Text = $state.Text }
+                $wide = [int]($back.Width * $state.Part)
+                if ($bar.Width -ne $wide) { $bar.Width = $wide; $back.Visible = $wide -gt 0 }
+                if ($state.Keys -and -not $state.Normal -and ([Split.Dpi]::GetAsyncKeyState(0x10) -band 0x8000)) { $state.Normal = $true }
+                $say = if ($state.Normal) { 'The normal Crysis starts.' } elseif ($state.Keys) { 'For the normal Crysis, press SHIFT now, or hold it while you press PLAY.' } else { '' }
+                if ($hint.Text -ne $say) { $hint.Text = $say }
                 # It lies behind the views: no strip of desktop beside them after a change of resolution.
                 $now = [System.Windows.Forms.SystemInformation]::PrimaryMonitorSize
                 if ($form.Size -ne $now) { $form.Bounds = New-Object System.Drawing.Rectangle(0, 0, $now.Width, $now.Height) }
@@ -664,18 +695,24 @@ function Test-JoinButtons([int]$Pad) {
     return ($script:xinput::XInputGetState($Pad, $state) -eq 0) -and (($state[4] -band 0x30) -eq 0x30)
 }
 
+# Files from a downloaded zip carry a mark, and Windows would ask about each program that has it.
+try {
+    @(Get-ChildItem -LiteralPath (Join-Path $gameRoot 'Mods\CrysisCoop\Bin64'), $PSScriptRoot -File) + @(Get-Item (Join-Path $bin 'CrysisSplitScreen.exe'), (Join-Path $bin 'CrysisHeadlessServer.exe')) | Unblock-File
+} catch { }
+
 $server = $null
 $toMenu = $false
 Show-Splash
-if (@($PSBoundParameters.Keys | Where-Object { $_ -notin 'TestHelpers', 'Steam' }).Count -eq 0) { $Menu = $true }
+if (@($PSBoundParameters.Keys | Where-Object { $_ -notin 'TestHelpers', 'Steam', 'FromGame' }).Count -eq 0) { $Menu = $true }
 try {
     if ($WaitForPid) { try { Wait-Process -Id $WaitForPid -Timeout 60 -ErrorAction Stop } catch { } }
     if ($Menu) {
         Test-C1Launcher
-        if (-not $Steam) { Offer-Steam }
         Set-HighDpiAware (Join-Path $bin 'CrysisSplitScreen.exe')
         Say 'Checking the co-op levels (the first start builds them from your game files and can take a few minutes)...'
         Invoke-LevelBuilder
+        if (Test-NormalWanted) { Say 'The normal Crysis was asked for.'; exit 10 }
+        if ($script:splash) { $script:splash.Keys = $false }
         $window = Start-MenuWindow $ExtraArgs
         Say 'Game started. SPLITSCREEN CO-OP is the big button on the right of the main menu (or F2, or BACK + START).' 'Green'
         if ($Steam) {
@@ -1076,7 +1113,7 @@ try {
             $toMenu = [bool]$WaitForPid
         } else { $null = Read-Host 'Press Enter to close' }
     }
-    exit 1
+    exit $(if ($FromGame) { 11 } else { 1 })
 } finally {
     # No window may stay behind without its server (it would block the next start).
     if ($clients) { foreach ($process in @($clients.Values)) { if ($process -and -not $process.HasExited) { try { $process.Kill() } catch { } } } }

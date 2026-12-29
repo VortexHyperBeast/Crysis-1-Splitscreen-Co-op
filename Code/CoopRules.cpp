@@ -597,17 +597,19 @@ void CCoopRules::DrawCutsceneVote()
 {
     if (m_voteActive) SplitScreen::NoteSkipVote();
     if (!m_voteActive || !gEnv->pRenderer) return;
-    float color[] = { 1, 1, 1, 1 };
+    // Draw2dLabel has letters of a fixed number of pixels: tiny at 4K.
+    CSplitMenu& menu = static_cast<CCoopGame*>(g_pGame)->SplitMenu();
+    string text;
     if (m_skipHeldSince >= 0)
     {
         const float held = min(1.0f, (gEnv->pTimer->GetCurrTime() - m_skipHeldSince) / SkipHoldTime);
-        gEnv->pRenderer->Draw2dLabel(gEnv->pRenderer->GetWidth() * 0.5f, gEnv->pRenderer->GetHeight() * 0.88f,
-            1.5f, color, true, m_voted ? "Withdrawing skip vote... %d%%" : "Voting to skip... %d%%", int(held * 100));
+        text.Format(m_voted ? "Withdrawing skip vote... %d%%" : "Voting to skip... %d%%", int(held * 100));
+        menu.DrawMiddle(528, text.c_str(), 16);
         return;
     }
-    gEnv->pRenderer->Draw2dLabel(gEnv->pRenderer->GetWidth() * 0.5f, gEnv->pRenderer->GetHeight() * 0.88f,
-        1.5f, color, true, m_voted ? "Skip vote: %d/%d - waiting for all players (hold F5 / Back to withdraw)" : "Hold F5 / Back - Vote to skip cutscene (%d/%d)",
+    text.Format(m_voted ? "Skip vote: %d/%d - waiting for all players (hold F5 / Back to withdraw)" : "Hold F5 / Back - Vote to skip cutscene (%d/%d)",
         m_voteCount, m_voteEligible);
+    menu.DrawMiddle(528, text.c_str(), 16);
 }
 
 namespace
@@ -4130,9 +4132,9 @@ void CCoopRules::DrawStartHold()
     if (!storage || !storage->GetGlobalValue(StartHoldKey, value) || value <= 0) return;
     auto* local = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetClientActor());
     if (!local || !local->GetSpectatorMode()) return;
-    float color[] = { 1, 1, 1, 1 };
-    gEnv->pRenderer->Draw2dLabel(gEnv->pRenderer->GetWidth() * 0.5f, gEnv->pRenderer->GetHeight() * 0.72f,
-        1.6f, color, true, "Waiting for the other players %d/%d", value / 16, value % 16);
+    string text;
+    text.Format("Waiting for the other players %d/%d", value / 16, value % 16);
+    static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawMiddle(432, text.c_str(), 18);
 }
 
 void CCoopRules::SendFade(bool out, float duration, const Vec3& color, bool useCurrent)

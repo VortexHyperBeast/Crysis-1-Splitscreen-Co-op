@@ -948,6 +948,9 @@ void CSplitMenu::DrawTeammates(IActor* local) const
     const float tanHalf = tanf(camera.GetFov() * 0.5f);
     const float aspect = float(gEnv->pRenderer->GetWidth()) / float(gEnv->pRenderer->GetHeight());
     int drawn = 0, others = 0, skipped = 0;
+    // The tags are small on purpose, but a view of 540 lines (four players at 1080p) needs letters of about 13.
+    const float square = SMenuCanvas(*this).square;
+    const float grow = min(1.4f, max(1.0f, 720.0f / max(1, gEnv->pRenderer->GetHeight())));
     char hp[200] = "";
     char why[160] = "";
     // A teammate out of view: a coloured marker on the screen edge, on the side they are on.
@@ -972,7 +975,8 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         char label[32];
         if (downedMate) sprintf_s(label, "P%d DOWN %d  %dm", number, seconds, int(sqrtf(view.x * view.x + view.y * view.y + view.z * view.z)));
         else sprintf_s(label, "P%d", number);
-        const float half = downedMate ? 50.0f : 12.0f;
+        const float letters = 10 * grow;
+        const float half = SplitArt::TextWidth(label, letters, square) * 0.5f + 5 * square;
         float px = ex;
         if (px < half + 4) px = half + 4;
         if (px > 796 - half) px = 796 - half;
@@ -982,9 +986,9 @@ void CSplitMenu::DrawTeammates(IActor* local) const
             if (px < 250 + half) px = 250 + half;
             if (px > 550 - half) px = 550 - half;
         }
-        DrawRect(px - half, ey - 8, half * 2, 15, downedMate ? 0.3f : 0, 0, 0, 0.3f);
+        DrawRect(px - half, ey - 8, half * 2, 5 + letters, downedMate ? 0.3f : 0, 0, 0, 0.3f);
         DrawRect(px - half, ey - 8, half * 2, 1.5f, downedMate ? 0.9f : col[0], downedMate ? 0.25f : col[1], downedMate ? 0.2f : col[2], 0.55f);
-        DrawLabel(px, ey - 7, label, 10, col[0], col[1], col[2], 0.7f, true);
+        DrawLabel(px, ey - 7, label, letters, col[0], col[1], col[2], 0.7f, true);
         if (downedMate)
         {
             static float s_edgeLogged = 0;
@@ -1020,18 +1024,19 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         char text[48];
         if (downedMate) sprintf_s(text, "P%d  DOWN %d  %dm", number, downedSeconds, int(view.y / 5 + 0.5f) * 5);
         else sprintf_s(text, "P%d  %dm", number, int(view.y / 5 + 0.5f) * 5);
-        const float plate = downedMate ? 52.0f : 30.0f;
-        DrawRect(x - plate, y - 28, plate * 2, 16, downedMate ? 0.3f : 0, 0, 0, 0.25f);
-        DrawRect(x - plate, y - 28, plate * 2, 1.5f, downedMate ? 0.9f : c[0], downedMate ? 0.25f : c[1], downedMate ? 0.2f : c[2], 0.5f);
-        DrawLabel(x, y - 26, text, 11, c[0], c[1], c[2], 0.75f, true);
+        const float letters = 11 * grow, top = y - 17 - letters;
+        const float plate = SplitArt::TextWidth(text, letters, square) * 0.5f + 5 * square;
+        DrawRect(x - plate, top, plate * 2, 5 + letters, downedMate ? 0.3f : 0, 0, 0, 0.25f);
+        DrawRect(x - plate, top, plate * 2, 1.5f, downedMate ? 0.9f : c[0], downedMate ? 0.25f : c[1], downedMate ? 0.2f : c[2], 0.5f);
+        DrawLabel(x, top + 2, text, letters, c[0], c[1], c[2], 0.75f, true);
         const float max = float(actor->GetMaxHealth() > 0 ? actor->GetMaxHealth() : 100);
         int health = actor->GetHealth();
         bool synced = false;
         if (auto* storage = g_pGame->GetSynchedStorage()) synced = storage->GetEntityValue(entity->GetId(), 32090, health);   // the client copy: the server one is null here
         float fraction = health / max;
         if (fraction > 1) fraction = 1;
-        DrawRect(x - 23, y - 9, 46, 4, 0, 0, 0, 0.3f);
-        DrawRect(x - 22.5f, y - 8.5f, 45 * fraction, 3, fraction > 0.35f ? c[0] : 0.95f, fraction > 0.35f ? c[1] : 0.25f, fraction > 0.35f ? c[2] : 0.2f, 0.6f);
+        DrawRect(x - 23 * square, y - 9, 46 * square, 4, 0, 0, 0, 0.3f);
+        DrawRect(x - 22.5f * square, y - 8.5f, 45 * square * fraction, 3, fraction > 0.35f ? c[0] : 0.95f, fraction > 0.35f ? c[1] : 0.25f, fraction > 0.35f ? c[2] : 0.2f, 0.6f);
         
         if (strlen(hp) < 150) sprintf_s(hp + strlen(hp), sizeof(hp) - strlen(hp), " P%d=%d/%d(%s local=%d)", number, health, actor->GetMaxHealth(), synced ? "synced" : "none", actor->GetHealth());
         ++drawn;
@@ -1043,6 +1048,17 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         s_logged = now;
         CryLogAlways("[SplitScreen] TAGS teammates=%d drawn=%d skipped=%d health:%s skip:%s", others, drawn, skipped, hp, why);
     }
+}
+
+void CSplitMenu::DrawMiddle(float y, const char* text, float size) const
+{
+    if (!gEnv->pRenderer) return;
+    const float square = SMenuCanvas(*this).square;
+    size = SplitArt::Fit(text, size, 760, square);
+    const SplitArt::Color shadow = {0, 0, 0}, white = {1, 1, 1};
+    SMenuCanvas canvas(*this);
+    canvas.Label(400 + square, y + 1, text, size, shadow, 0.8f, true);
+    canvas.Label(400, y, text, size, white, 1, true);
 }
 
 bool CSplitMenu::DrawCredits(float since) const

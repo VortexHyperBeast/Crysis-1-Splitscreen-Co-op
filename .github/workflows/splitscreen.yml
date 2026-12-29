@@ -50,6 +50,27 @@ jobs:
           & $cmake --build build/x64-Release --parallel 4
           if ($LASTEXITCODE -ne 0) { throw 'CMake build failed.' }
 
+      # avifil32.dll beside the game: PLAY in Steam opens the co-op (Code/Start). Built and tried for both.
+      - name: Build and test the start from the game's own exe
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsInstall = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          foreach ($pair in @('x86', 'x86'), @('x64', 'amd64')) {
+            $line = "& { `$ErrorActionPreference = 'Stop'; Import-Module '$vsInstall\Common7\Tools\Microsoft.VisualStudio.DevShell.dll'; Enter-VsDevShell -VsInstallPath '$vsInstall' -Arch $($pair[1]) -HostArch amd64 -SkipAutomaticLocation | Out-Null; .\scripts\build-start.ps1 -Arch $($pair[0]) -Out build\start-$($pair[0]) }"
+            powershell -NoProfile -ExecutionPolicy Bypass -Command $line
+            if ($LASTEXITCODE -ne 0) { throw "The $($pair[0]) start failed." }
+          }
+
+      - name: Upload screenshots of the first start
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-start-screens
+          path: build/start-*/*.png
+          if-no-files-found: ignore
+
       # Shipped with the permission of its author, ccomrade (THIRD_PARTY.md).
       - name: Fetch c1-launcher v8
         shell: pwsh
@@ -89,6 +110,9 @@ jobs:
           Copy-Item 'Mod/SplitScreen/PlaySplitScreen-Steam.cmd' $stage
           Copy-Item 'Mod/SplitScreen/README-SplitScreen.txt' $stage
           Copy-Item -Recurse 'build/c1-launcher/Bin64' "$stage/Bin64"
+          New-Item -ItemType Directory "$stage/Bin32" -Force | Out-Null
+          Copy-Item 'build/start-x86/avifil32.dll' "$stage/Bin32"
+          Copy-Item 'build/start-x64/avifil32.dll' "$stage/Bin64"
           foreach ($f in 'Bin64/CrysisCoop.dll','Bin64/CrysisCoop.pdb','Bin64/CrysisCoopLevels.exe','SplitScreen/Play-SplitScreen.ps1','LICENSE-CryENGINE2-SDK.txt') {
             if (-not (Test-Path "$stage/Mods/CrysisCoop/$f")) { throw "Missing $f" }
           }
@@ -111,5 +135,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $name = '${{ steps.package.outputs.name }}'
-          $notes = "Test build from ${{ github.ref_name }} @ ${{ steps.package.outputs.short }}. Extract into the Crysis folder (the one with Bin64) and run PlaySplitScreen.cmd. See README-SplitScreen.txt."
+          $notes = "Test build from ${{ github.ref_name }} @ ${{ steps.package.outputs.short }}. Copy everything in the zip into the Crysis folder (the one with Bin64), then press PLAY in Steam or run PlaySplitScreen.cmd. See README-SplitScreen.txt."
           gh release create $name "build/x64-Release/dist/$name.zip" --prerelease --target ${{ github.sha }} --title $name --notes $notes
