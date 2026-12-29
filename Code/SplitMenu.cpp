@@ -1220,6 +1220,16 @@ void CSplitMenu::UpdatePause()
     SPad& pad = m_pausePad;
     pad.previous = pad.buttons;
     pad.connected = SplitScreen::ReadPad(pad.buttons, pad.lx, pad.ly);
+    // The keyboard player can use the arrow keys, Enter and Backspace on it too, and is not stuck when the pad goes off.
+    DWORD front = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &front);
+    if (!SplitScreen::PadPlayer() && !m_team && front == GetCurrentProcessId())
+    {
+        static const struct { int key; unsigned short button; } s_keys[] =
+            { { VK_UP, Pad_Up }, { VK_DOWN, Pad_Down }, { VK_LEFT, Pad_Left }, { VK_RIGHT, Pad_Right }, { VK_RETURN, Pad_A }, { VK_BACK, Pad_B } };
+        for (const auto& entry : s_keys) if (GetAsyncKeyState(entry.key) & 0x8000) pad.buttons |= entry.button;
+        if (!pad.connected) { pad.lx = pad.ly = 0; }
+    }
     if (SplitScreen::Pad() != m_pausePadIndex)
     {
         // Another pad now: the A that swapped it on somebody's page is not an A on this menu.
