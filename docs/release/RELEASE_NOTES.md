@@ -17,6 +17,6 @@ Play the whole Crysis (2007) campaign with 2 to 4 players on one PC and one scre
 - Objects and soldiers can't be picked up and thrown
 - Tested by script with virtual pads at 1080p; 1440p and 4K were only checked by calculation. No full playthrough by a group of people yet.
 
-**Virus scans:** Windows Defender and ClamAV find nothing. On VirusTotal, 1 of 66 scanners (Bkav Pro) reported the last test build with a general name (W32.Malware.784F0F7B); the other 65 did not. The source is public, and GitHub builds the download from it.
+**Virus scans:** Windows Defender and ClamAV find nothing in this download. On VirusTotal, a few scanners that go by machine learning named an earlier test build: 1 of 66 for the zip, 4 of 68 for `CrysisCoopLauncher.exe`, all with general names. The program was simplified since then. The source is public, and GitHub builds the download from it.
 
 **Credits:** CrysisCoop by Kroniver and contributors; c1-launcher (included with permission) and c1-mod-sdk by ccomrade; Crytek for Crysis and the CryENGINE 2 Mod SDK. Free, non-commercial fan mod. This site is not endorsed by or affiliated with Crytek or Electronic Arts. Trademarks are the property of their respective owners. Game content copyright Crytek.
