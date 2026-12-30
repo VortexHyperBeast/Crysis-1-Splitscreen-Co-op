@@ -311,7 +311,8 @@ class Launcher
     {
         CheckFiles();
         if (!BuildLevels() || (m_splash != null && m_splash.Normal)) { Say("The normal Crysis was asked for."); return 10; }
-        if (m_splash != null) m_splash.Keys = false;
+        // With the dark screen in front, Windows lets the menu that it starts come to the front, with the keyboard.
+        if (m_splash != null) { m_splash.Keys = false; m_splash.Front = true; Thread.Sleep(300); }
         Process window = StartMenu(m_extraArgs);
         Say("Game started. SPLITSCREEN CO-OP is the big button on the right of the main menu (or F2, or BACK + START).");
         for (int i = 0; i < 60 && !window.HasExited && window.MainWindowHandle == IntPtr.Zero; ++i) { Thread.Sleep(500); window.Refresh(); }

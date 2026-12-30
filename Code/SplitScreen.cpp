@@ -1157,12 +1157,46 @@ static void KeepMenuBorderless()
     if (s_logged++ < 5) CryLogAlways("[SplitScreen] Main menu was a window with a title bar: now %ldx%ld without", to.right - to.left, to.bottom - to.top);
 }
 
+// The main menu takes the keyboard once after its start; without that, keys go to the program behind it.
+static void FocusMenu()
+{
+    static const bool s_menu = Flag("split_menu");
+    static bool s_done = false;
+    static int s_tries = 0;
+    static float s_next = 0;
+    const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    if (!s_menu || s_done || now < s_next || !gEnv->pRenderer) return;
+    s_next = now + 0.5f;
+    HWND window = static_cast<HWND>(gEnv->pRenderer->GetHWND());
+    if (!window || !IsWindowVisible(window)) return;
+    HWND front = GetForegroundWindow();
+    if (front == window || ++s_tries > 20)
+    {
+        s_done = true;
+        CryLogAlways("[SplitScreen] Main menu has the keyboard: %s, after %d tries", front == window ? "yes" : "NO", s_tries);
+        return;
+    }
+    if (s_tries == 1)
+    {
+        char name[64] = "";
+        if (front) GetClassNameA(front, name, sizeof(name));
+        CryLogAlways("[SplitScreen] Main menu started without the keyboard; in front: %s", front ? name : "nothing");
+    }
+    // Windows may refuse this to a program in the background; a tap on Alt is the usual way around it.
+    if (s_tries > 3)
+    {
+        keybd_event(VK_MENU, 0, 0, 0);
+        keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
+    }
+    SetForegroundWindow(window);
+}
+
 void SplitScreen::Update()
 {
     UpdateProgress();
     UpdateServerCommands();
     UpdateTeam();
-    if (!g_player) { KeepMenuBorderless(); return; }
+    if (!g_player) { KeepMenuBorderless(); FocusMenu(); return; }
     UpdateLeave();
     UpdateBackHold();
     if (!g_window && gEnv->pRenderer)

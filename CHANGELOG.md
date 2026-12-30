@@ -2,7 +2,10 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test150 (not in the game yet)
+## test151 (not in the game yet)
+- **Main menu:** it makes sure once that it has the keyboard after a start from Steam. On the second ROG Ally, keys did nothing in the menu after Steam's second entry, while a pad worked; the cause is not proven.
+
+## test150 (built, not in the game)
 - **Cutscenes:** a player whose controller is off, unplugged or out of battery no longer counts for the skip vote, so the others can skip without them. With the controller back they count again. The keyboard player always counts.
 
 ## test149 (built, not in the game)
@@ -11,7 +14,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 ## test148 (not in the game yet)
 - **Co-op menu:** the right stick of any pad moves a pointer; hold RT (or RB) to grab a pad, let go to drop it on a player. RT also clicks the options and START GAME.
 - **Cutscenes:** B, START or BACK votes to skip, with one press instead of a hold (F5 on the keyboard). A vote stays: pressing again took it back before. The line names the players who still have to press.
-- **Windows:** a view that was hidden behind a scene could lose its place on top and stay behind other windows afterwards. It no longer gives that place away, and asks for it again if Windows took it.
+- **Windows:** a view that was hidden behind a scene could lose its place on top and stay behind other windows afterwards. It no longer gives that place away, and asks for it again if Windows took it. What covered the view is not proven: it was seen once and could not be repeated.
 - **Co-op menu:** START GAME no longer stops at a player whose remembered controller is off; the game starts without them, and they can join later with START.
 - **Fixed:** clicking the ">" of a setting went to the previous value, because the click area for "<" reached past it. In the pause menu the "<" of LOOK SPEED went up for the same reason.
 
