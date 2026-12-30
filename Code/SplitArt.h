@@ -37,6 +37,15 @@ inline float Fit(const char* text, float size, float width, float square)
     return needs > width ? size * width / needs : size;
 }
 
+// Of a setting drawn as "<  value  >" from left on: the middle between its arrows. A click left of it means "<".
+inline float ArrowMiddle(const char* text, float left, float size, float square)
+{
+    const char* from = strchr(text, '<');
+    const char* to = strrchr(text, '>');
+    if (!from || !to) return left;
+    return left + ((from - text) + (to - text) + 1) * 0.5f * size * 0.5f * square;
+}
+
 struct Area
 {
     float x = 0, y = 0, w = 0, h = 0;

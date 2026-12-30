@@ -4,6 +4,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 
 ## test148 (not in the game yet)
 - **Co-op menu:** the right stick of any pad moves a pointer; hold RT (or RB) to grab a pad, let go to drop it on a player. RT also clicks the options and START GAME.
+- **Fixed:** clicking the ">" of a setting went to the previous value, because the click area for "<" reached past it. In the pause menu the "<" of LOOK SPEED went up for the same reason.
 
 ## test147
 - **Cutscenes:** the skip line stands in the bottom left corner, below the subtitles, and says that the others still have to hold the button once somebody voted.

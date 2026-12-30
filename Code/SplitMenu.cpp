@@ -498,16 +498,37 @@ void CSplitMenu::DropSetupPad(int pad, float x, float y)
     }
 }
 
+// A setting's value as it stands in its row, with arrows where there is something to choose.
+string CSplitMenu::RowText(int row) const
+{
+    string value;
+    switch (row)
+    {
+    case Row_Players: value.Format("%d", m_players); break;
+    case Row_Layout: value = ScreenShape() < 1 && !kSeveralMonitors ? "TOP TO BOTTOM" : m_players < 3 || m_layout == 2 ? kLayouts[m_layout] : kSeveralMonitors ? "ONE MONITOR" : m_players == 3 ? "3 VIEWS" : "4 QUARTERS"; break;
+    case Row_Keyboard: if (m_keyboardPlayer) value.Format("PLAYER %d", m_keyboardPlayer); else value = "NOBODY (PADS ONLY)"; break;
+    case Row_Chapter: value.Format("%d  %s", m_chapter + 1, kChapters[m_chapter]); break;
+    case Row_Difficulty: value = kDifficulties[m_difficulty]; break;
+    case Row_Subtitles: value = m_subtitles == 0 ? "OFF" : m_subtitles == 1 ? "ON" : "CUTSCENES ONLY"; break;
+    case Row_Sound: value = m_soundPlayer1Only ? "PLAYER 1 ONLY" : "ALL PLAYERS"; break;
+    case Row_Tags: value = m_tags ? "ON" : "OFF"; break;
+    }
+    // No arrows where there is nothing to choose.
+    const bool fixed = row == Row_Layout && (m_players >= 3 || ScreenShape() < 1) && !kSeveralMonitors;
+    return fixed ? value : string("<  ") + value + "  >";
+}
+
 void CSplitMenu::ClickRow(float x, float y, bool back)
 {
     const int row = RowAt(x, y);
     if (row < 0) return;
     m_row = row;
     if (row >= Row_Start) { Activate(row); return; }
-    // The left third of a row is its "<" (back), the rest ">" (forward); right click goes back.
+    // Left of the value's middle is "<" (back), the rest ">" (forward); right click goes back.
     float rx, ry, rw, rh;
     RowRect(row, rx, ry, rw, rh);
-    Change(row, back || x < rx + rw / 3 ? -1 : 1);
+    const float middle = SplitArt::ArrowMiddle(RowText(row).c_str(), rx + 12, 19, min(SMenuCanvas(*this).square, 1.0f));
+    Change(row, back || x < middle ? -1 : 1);
 }
 
 void CSplitMenu::LogState(bool mainMenu)
@@ -1550,13 +1571,32 @@ void CSplitMenu::PauseKey(const SInputEvent& event)
         const int row = at < 0 ? -1 : int(at);
         if (row < 0 || row >= Pause_Count) break;
         m_pauseRow = row;
-        // The left third of a setting is its "<".
+        // Left of the value's middle is "<".
+        const float square = SMenuCanvas(*this).square;
+        const string text = PauseText(row);
+        const float middle = SplitArt::ArrowMiddle(text.c_str(), 400 - SplitArt::TextWidth(text.c_str(), 22, square) * 0.5f, 22, square);
         const bool value = row == Pause_LookSpeed || row == Pause_Invert || row == Pause_Tags;
-        m_pauseKeys |= !value ? Pad_A : x < 400 - w / 6 ? Pad_Left : Pad_Right;
+        m_pauseKeys |= !value ? Pad_A : x < middle ? Pad_Left : Pad_Right;
         break;
     }
     default: break;
     }
+}
+
+string CSplitMenu::PauseText(int row) const
+{
+    ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController");
+    string text;
+    switch (row)
+    {
+    case Pause_Resume: text = "RESUME"; break;
+    case Pause_Team: text = "SPLITSCREEN CO-OP"; break;
+    case Pause_LookSpeed: text.Format("LOOK SPEED   <  %d  >", int(g_pGameCVars->cl_controllersensitivity + 0.5f)); break;
+    case Pause_Invert: text.Format("INVERT LOOK   <  %s  >", invert && invert->GetIVal() ? "ON" : "OFF"); break;
+    case Pause_Tags: text.Format("TEAMMATE TAGS   <  %s  >", SplitScreen::TeammateTags() ? "ON" : "OFF"); break;
+    case Pause_Leave: text = "LEAVE GAME"; break;
+    }
+    return text;
 }
 
 void CSplitMenu::DrawPause() const
@@ -1585,24 +1625,13 @@ void CSplitMenu::DrawPause() const
         DrawLabel(400, top + 344, keys ? "ENTER  LEAVE      ESC  STAY" : "A  LEAVE      B  STAY", 19, 0.7f, 0.75f, 0.72f, 1, true);
         return;
     }
-    ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController");
     for (int row = 0; row < Pause_Count; ++row)
     {
         const float y = top + 56 + row * step;
         const bool selected = row == m_pauseRow;
         DrawRect(x + 14 * square, y, w - 28 * square, step - 8, selected ? kAccent[0] * 0.35f : 0.08f, selected ? kAccent[1] * 0.35f : 0.1f, selected ? kAccent[2] * 0.35f : 0.1f, 0.9f);
         if (selected) DrawRect(x + 14 * square, y, 4 * square, step - 8, kAccent[0], kAccent[1], kAccent[2], 1);
-        string text;
-        switch (row)
-        {
-        case Pause_Resume: text = "RESUME"; break;
-        case Pause_Team: text = "SPLITSCREEN CO-OP"; break;
-        case Pause_LookSpeed: text.Format("LOOK SPEED   <  %d  >", int(g_pGameCVars->cl_controllersensitivity + 0.5f)); break;
-        case Pause_Invert: text.Format("INVERT LOOK   <  %s  >", invert && invert->GetIVal() ? "ON" : "OFF"); break;
-        case Pause_Tags: text.Format("TEAMMATE TAGS   <  %s  >", SplitScreen::TeammateTags() ? "ON" : "OFF"); break;
-        case Pause_Leave: text = "LEAVE GAME"; break;
-        }
-        DrawLabel(400, y + 8, text.c_str(), 22, 1, 1, 1, 1, true);
+        DrawLabel(400, y + 8, PauseText(row).c_str(), 22, 1, 1, 1, 1, true);
     }
     const bool value = m_pauseRow == Pause_LookSpeed || m_pauseRow == Pause_Invert || m_pauseRow == Pause_Tags;
     DrawLabel(400, top + 344, keys ? value ? "LEFT / RIGHT  CHANGE      ESC  BACK" : "ARROWS + ENTER, OR CLICK      ESC  BACK" : value ? "LEFT / RIGHT  CHANGE      B  BACK" : "A  SELECT      B  BACK", 19, 0.6f, 0.65f, 0.62f, 1, true);
@@ -1998,21 +2027,7 @@ void CSplitMenu::Draw()
         DrawRect(x, y, w, h, selected ? kAccent[0] * 0.35f : 0.08f, selected ? kAccent[1] * 0.35f : 0.1f, selected ? kAccent[2] * 0.35f : 0.1f, 0.85f);
         if (selected) DrawRect(x, y, 4, h, kAccent[0], kAccent[1], kAccent[2], 1);
         DrawLabel(x + 12, y + 1, row == Row_Chapter && m_chapter == m_reached && m_reached > 0 ? "CHAPTER  -  CONTINUE WHERE YOU LEFT OFF" : labels[row], 13, 0.7f, 0.75f, 0.72f, 1);
-        string value;
-        switch (row)
-        {
-        case Row_Players: value.Format("%d", m_players); break;
-        case Row_Layout: value = ScreenShape() < 1 && !kSeveralMonitors ? "TOP TO BOTTOM" : m_players < 3 || m_layout == 2 ? kLayouts[m_layout] : kSeveralMonitors ? "ONE MONITOR" : m_players == 3 ? "3 VIEWS" : "4 QUARTERS"; break;
-        case Row_Keyboard: if (m_keyboardPlayer) value.Format("PLAYER %d", m_keyboardPlayer); else value = "NOBODY (PADS ONLY)"; break;
-        case Row_Chapter: value.Format("%d  %s", m_chapter + 1, kChapters[m_chapter]); break;
-        case Row_Difficulty: value = kDifficulties[m_difficulty]; break;
-        case Row_Subtitles: value = m_subtitles == 0 ? "OFF" : m_subtitles == 1 ? "ON" : "CUTSCENES ONLY"; break;
-        case Row_Sound: value = m_soundPlayer1Only ? "PLAYER 1 ONLY" : "ALL PLAYERS"; break;
-        case Row_Tags: value = m_tags ? "ON" : "OFF"; break;
-        }
-        // No arrows where there is nothing to choose.
-        const bool fixed = row == Row_Layout && (m_players >= 3 || ScreenShape() < 1) && !kSeveralMonitors;
-        DrawLabel(x + 12, y + 14, fixed ? value.c_str() : (string("<  ") + value + "  >").c_str(), 19, 1, 1, 1, 1);
+        DrawLabel(x + 12, y + 14, RowText(row).c_str(), 19, 1, 1, 1, 1);
     }
 
     // Monitor preview.

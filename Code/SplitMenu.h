@@ -145,6 +145,8 @@ private:
     bool UpdatePointer(int pad, int player, float time);
     void DropSetupPad(int pad, float x, float y);
     void ClickRow(float x, float y, bool back);
+    string RowText(int row) const;
+    string PauseText(int row) const;
     bool Dragged(int pad) const;
     void DrawRect(float x, float y, float w, float h, float r, float g, float b, float a) const;
     void DrawLabel(float x, float y, const char* text, float size, float r, float g, float b, float a, bool center = false) const;
