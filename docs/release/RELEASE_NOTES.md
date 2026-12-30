@@ -7,7 +7,7 @@ Play the whole Crysis (2007) campaign with 2 to 4 players on one PC and one scre
 **In it**
 - All 11 chapters, with shared cutscenes, objectives, vehicles and revives
 - Start with whoever has joined; drop in and out with START; swap pads while playing
-- Any button skips the videos before the main menu; a cutscene is skipped once every player holds Back (F5 on the keyboard)
+- Any button skips the videos before the main menu; a cutscene is skipped once every player has pressed B, Start or Back (F5 on the keyboard)
 - Player 1 is the host: when they leave, the game ends for everyone
 - Top/bottom, side by side, 3 views or quarters, at any resolution
 - One pad per player, keyboard and mouse for one player if you like

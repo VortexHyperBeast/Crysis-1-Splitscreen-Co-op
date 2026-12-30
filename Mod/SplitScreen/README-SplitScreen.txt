@@ -57,7 +57,9 @@ PLAYING WITH A PAD
                              SPLITSCREEN CO-OP (who plays which view), look
                              speed, invert look, teammate tags, leave game.
                              Settings are kept for each player.
-  Hold BACK                  map and objectives; votes to skip a cutscene
+  Hold BACK                  map and objectives
+  B, START or BACK           in a cutscene: vote to skip it (keyboard: F5). It is
+                             skipped once every player has pressed.
   X at a vehicle             get in. With teammates in it: any free seat
   X at a downed teammate     hold it to revive them
 Dead players come back after 15 seconds, or sooner with RT.

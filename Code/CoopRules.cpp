@@ -54,8 +54,8 @@ constexpr TSynchedKey MoonLongitudeKey = 32045;
 constexpr TSynchedKey StartHoldKey = 32046;
 // A use arrives a little after the client's interactor saw the entity in reach.
 constexpr float UseReach = 4;
-// How long F5 is held to cast or withdraw a cutscene skip vote.
-constexpr float SkipHoldTime = 1;
+// How long F5 or Back is held to cast a skip vote while the players can still move; in a scene a press is enough.
+constexpr float SkipHoldTime = 0.5f;
 // What a scene's client graphs set through the Image:* nodes. A skipped scene
 // leaves them where it was cut, with interpolations still running toward values
 // its later moments would have reset.
@@ -172,6 +172,15 @@ void CCoopRules::PublishSkipVote()
     params.eligible = int(m_votePlayers.size());
     params.active = m_voteActive;
     for (int channel : m_votePlayers)
+        if (!m_voteChannels.count(channel))
+            if (IActor* actor = GetActorByChannelId(channel))
+            {
+                const char* name = actor->GetEntity()->GetName();
+                if (strnicmp(name, "Player", 6) || !isdigit(static_cast<unsigned char>(name[6]))) continue;
+                if (!params.missing.empty()) params.missing += ", ";
+                params.missing += name + 6;
+            }
+    for (int channel : m_votePlayers)
     {
         params.voted = m_voteChannels.count(channel) != 0;
         GetGameObject()->InvokeRMI(ClSkipVoteState(), params, eRMI_ToClientChannel, channel);
@@ -202,14 +211,21 @@ void CCoopRules::UpdateSkipVote()
                 m_voteId, unsigned(m_voteChannels.size()), unsigned(players.size()), framework->GetServerTime().GetSeconds());
         }
     }
+    else if (gEnv->bClient && SplitScreen::TakeSkipPress(m_voteActive))
+    {
+        CryLogAlways("[SplitScreen] SKIP pressed id=%d voted=%d", m_voteId, m_voted ? 1 : 0);
+        m_skipHeldSince = -1;
+        if (!m_voted) RequestSkipVote(m_voteId);
+    }
     else if (gEnv->bClient && m_skipHeldSince >= 0)
     {
-        // A held key, not a stray press, casts the vote or takes it back.
+        // A held key, not a stray press, casts the vote. It stays: pressing again took it back on test147,
+        // so players who pressed several times cancelled each other's votes.
         if (!m_voteActive || m_skipHeldId != m_voteId) m_skipHeldSince = -1;
         else if (gEnv->pTimer->GetCurrTime() - m_skipHeldSince >= SkipHoldTime)
         {
             m_skipHeldSince = -1;
-            RequestSkipVote(m_voteId, !m_voted);
+            if (!m_voted) RequestSkipVote(m_voteId);
         }
     }
     if (!gEnv->bServer && m_skipTestRole && (m_voteId == 1 || gEnv->pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "coop_skipalltest")))
@@ -268,6 +284,11 @@ bool CCoopRules::OnInputEvent(const SInputEvent& event)
     }
     if (!m_voteActive || event.state != eIS_Pressed ||
         gEnv->pConsole->GetStatus() || (g_pGame->GetMenu() && g_pGame->GetMenu()->IsActive())) return false;
+    if (SplitScreen::InSkipScene())
+    {
+        if (!m_voted) RequestSkipVote(m_voteId);
+        return true;
+    }
     // UpdateSkipVote acts once the key has been held; a press already held
     // when the scene began never started this.
     m_skipHeldSince = gEnv->pTimer->GetCurrTime();
@@ -589,6 +610,7 @@ IMPLEMENT_RMI(CCoopRules, ClSkipVoteState)
     m_voteCount = params.votes;
     m_voteEligible = params.eligible;
     m_voted = params.voted;
+    m_voteMissing = params.missing;
     CryLogAlways("[CrysisCoop] SKIP state id=%d active=%d votes=%d eligible=%d voted=%d",
         params.id, params.active ? 1 : 0, params.votes, params.eligible, params.voted ? 1 : 0);
     return true;
@@ -610,15 +632,15 @@ void CCoopRules::DrawCutsceneVote()
     if (m_skipHeldSince >= 0)
     {
         const float held = min(1.0f, (gEnv->pTimer->GetCurrTime() - m_skipHeldSince) / SkipHoldTime);
-        text.Format(m_voted ? "Withdrawing skip vote... %d%%" : "Voting to skip... %d%%", int(held * 100));
+        text.Format("Voting to skip... %d%%", int(held * 100));
         menu.DrawLeft(y, text.c_str(), 15);
         return;
     }
-    // One view for all players: "withdraw" would be read by those who still have to vote.
-    if (SplitScreen::CinemaOn() && m_voteCount > 0)
-        text.Format("Skip vote: %d/%d - waiting for the others (hold F5 / Back)", m_voteCount, m_voteEligible);
-    else text.Format(m_voted ? "Skip vote: %d/%d (hold F5 / Back to withdraw)" : "Hold F5 / Back to vote skip (%d/%d)",
-        m_voteCount, m_voteEligible);
+    const bool press = SplitScreen::InSkipScene();
+    // One view for all players, so it names those who still have to press.
+    if (m_voteCount > 0 && !m_voteMissing.empty())
+        text.Format("Skip: %d/%d - waiting for player %s (%s)", m_voteCount, m_voteEligible, m_voteMissing.c_str(), press ? "B / Start / Back" : "hold Back / F5");
+    else text.Format(press ? "Press B / Start / Back (F5) to skip (%d/%d)" : "Hold Back / F5 to vote skip (%d/%d)", m_voteCount, m_voteEligible);
     menu.DrawLeft(y, text.c_str(), 15);
 }
 

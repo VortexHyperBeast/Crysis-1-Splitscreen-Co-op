@@ -202,6 +202,11 @@ bool g_leftWaits = false, g_rightWaits = false;   // the same for the triggers
 DWORD g_backSeen = 0;   // BACK was last down on the player's own pad
 DWORD g_testBackAt = 0, g_testBackFor = 0;   // SplitScreen::TestHoldBack
 DWORD g_testAimAt = 0, g_testAimFor = 0;     // SplitScreen::TestHoldAim
+// In a scene that can be skipped B, START and BACK belong to the vote (TakeSkipPress).
+const WORD kSkipButtons = 0x2000 | 0x0010 | 0x0020;
+bool g_skipVote = false, g_skipPressed = false;
+DWORD g_skipTakeUntil = 0, g_skipCountsFrom = 0;
+bool SkipTakes() { return g_skipTakeUntil && int(g_skipTakeUntil - GetTickCount()) > 0; }
 bool TestBackDown() { return g_testBackFor && int(GetTickCount() - g_testBackAt) >= 0 && GetTickCount() - g_testBackAt < g_testBackFor; }
 
 DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
@@ -261,6 +266,11 @@ DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
         {
             s_loggedAt = GetTickCount();
             CryLogAlways("[SplitScreen] Pad %d: X pressed", g_pad);
+        }
+        if (SkipTakes())
+        {
+            if ((read.buttons & ~s_last.buttons & kSkipButtons) && g_skipVote && int(GetTickCount() - g_skipCountsFrom) >= 0) g_skipPressed = true;
+            g_padWaits |= read.buttons & kSkipButtons;
         }
         s_last = read;
         if (read.buttons & 0x0020) { const DWORD tick = GetTickCount(); g_backSeen = tick ? tick : 1; }
@@ -582,6 +592,49 @@ void ShowNothing(bool nothing)
     SetWindowRgn(g_window, nothing ? CreateRectRgn(0, 0, 0, 0) : nullptr, TRUE);
 }
 
+// Windows can refuse the place on top to a program that is not in front. Ask again as part of the program that is,
+// and the second time come to the front as a click would do.
+void ForceTopmost()
+{
+    static int s_tries = 0;
+    const UINT keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    auto onTop = [] { return (GetWindowLongPtr(g_window, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; };
+    HWND front = g_getForeground ? g_getForeground() : GetForegroundWindow();
+    const DWORD own = GetCurrentThreadId(), other = front ? GetWindowThreadProcessId(front, nullptr) : 0;
+    const bool joined = other && other != own && !IsHungAppWindow(front) && AttachThreadInput(own, other, TRUE);
+    SetWindowPos(g_window, HWND_NOTOPMOST, 0, 0, 0, 0, keep);
+    SetWindowPos(g_window, HWND_TOPMOST, 0, 0, 0, 0, keep);
+    if (!onTop() && !g_behind)
+    {
+        keybd_event(VK_MENU, 0, 0, 0);
+        keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
+        SetForegroundWindow(g_window);
+        SetWindowPos(g_window, HWND_TOPMOST, 0, 0, 0, 0, keep & ~SWP_NOACTIVATE);
+    }
+    if (joined) AttachThreadInput(own, other, FALSE);
+    if (s_tries++ < 20) CryLogAlways("[SplitScreen] Window was not on top: asked again, now %s", onTop() ? "on top" : "STILL NOT");
+}
+
+// Once a second in play: is this player's view what one sees at its place? Another program's window over it goes to the log.
+void CheckSeen(float now)
+{
+    static float s_next = 0;
+    static int s_logged = 0;
+    static HWND s_over = nullptr;
+    if (now < s_next || g_behind || g_covering || s_logged >= 40) return;
+    s_next = now + 1;
+    RECT own = {};
+    if (!GetWindowRect(g_window, &own)) return;
+    HWND over = WindowFromPoint({(own.left + own.right) / 2, (own.top + own.bottom) / 2});
+    if (over == g_window || over == s_over) { if (over == g_window) s_over = nullptr; return; }
+    s_over = over;
+    ++s_logged;
+    char name[128] = {};
+    if (over) GetClassNameA(over, name, sizeof(name));
+    CryLogAlways("[SplitScreen] This view is covered by %s (player %d); topmost %d", name, over ? int(reinterpret_cast<UINT_PTR>(GetPropA(over, "CrysisSplitScene")) >> 4) : 0,
+        GetWindowLongPtr(g_window, GWL_EXSTYLE) & WS_EX_TOPMOST ? 1 : 0);
+}
+
 void ApplyWindow()
 {
     if (!g_hasRect || !g_window) return;
@@ -599,9 +652,12 @@ void ApplyWindow()
     // covers it. They stay topmost: a window without the keyboard focus cannot get that
     // back afterwards. That holds for everyone there, also whose own scene is over a moment
     // earlier or who is just joining: two windows that both want to be on top flicker.
-    if (g_behind && !moved)
+    // Never behind one that is not topmost itself at that moment (its new size can take that from it for a
+    // while): this window would lose its place as well and stay behind the desktop's windows after the scene.
+    const bool coverTopmost = g_behind && (GetWindowLongPtr(g_behind, GWL_EXSTYLE) & WS_EX_TOPMOST);
+    if (g_behind && !moved && (exStyle & WS_EX_TOPMOST))
     {
-        if (!IsBelow(g_behind)) SetWindowPos(g_window, g_behind, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        if (coverTopmost && !IsBelow(g_behind)) SetWindowPos(g_window, g_behind, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
         return;
     }
     // Above the taskbar, like a fullscreen game.
@@ -615,9 +671,10 @@ void ApplyWindow()
     }
     SetWindowLongPtr(g_window, GWL_STYLE, wanted);
     SetWindowLongPtr(g_window, GWL_EXSTYLE, wantedEx);
-    SetWindowPos(g_window, g_behind ? g_behind : HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
+    SetWindowPos(g_window, coverTopmost && topmost ? g_behind : HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
         SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     CryLogAlways("[SplitScreen] Window placed at %ld,%ld %ldx%ld", rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
+    if (!(GetWindowLongPtr(g_window, GWL_EXSTYLE) & WS_EX_TOPMOST)) ForceTopmost();
 }
 }
 
@@ -1122,6 +1179,7 @@ void SplitScreen::Update()
     {
         g_nextWindowCheck = now + 0.5f;
         ApplyWindow();
+        CheckSeen(now);
         // Profiles and level starts can bring the cutscene bars back; keep them off.
         if (ICVar* bars = gEnv->pConsole->GetCVar("hud_panoramicHeight"))
             if (bars->GetIVal() != 0) bars->Set(0);
@@ -1361,6 +1419,24 @@ void SplitScreen::SetCinema(bool scene)
     CryLogAlways("[SplitScreen] Cutscene view %s (%s)", scene ? "on" : "off", g_hasCinema ? "covers the monitor" : "behind");
 }
 bool SplitScreen::CinemaOn() { return g_cinemaOn; }
+bool SplitScreen::InSkipScene() { return g_player > 0 && g_skipVote; }
+bool SplitScreen::TakeSkipPress(bool vote)
+{
+    if (!g_player) return false;
+    const DWORD now = GetTickCount();
+    const bool on = vote && (g_cinemaOn || g_behind);   // also a dead player who watches another one's scene
+    if (on && !g_skipVote)
+    {
+        // A button that was meant for the game a moment ago does not skip the scene.
+        g_skipCountsFrom = now + 700;
+        g_skipPressed = false;
+    }
+    if (on) g_skipTakeUntil = (now + 1500) | 1;
+    g_skipVote = on;
+    const bool pressed = on && g_skipPressed;
+    g_skipPressed = false;
+    return pressed;
+}
 void SplitScreen::TestHoldBack(float after, float hold)
 {
     g_testBackAt = GetTickCount() + DWORD(after * 1000);

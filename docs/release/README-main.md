@@ -36,7 +36,7 @@
   team and its inventory carried across chapters.
 - **Shared story**: cutscenes, dialogue, objectives and checkpoints stay in sync
   for everyone. A cutscene is skipped once every player
-  holds Back on their pad (F5 on the keyboard).
+  has pressed B, Start or Back on their pad (F5 on the keyboard).
 - **Revive**: lethal hits down a player instead of killing them; a teammate
   holds X (or F) next to them to revive them. The downed player sees a
   bleed-out timer.

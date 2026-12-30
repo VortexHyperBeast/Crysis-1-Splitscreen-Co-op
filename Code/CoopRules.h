@@ -103,7 +103,8 @@ public:
     {
         int id = 0, votes = 0, eligible = 0;
         bool active = false, voted = false;
-        void SerializeWith(TSerialize ser) { ser.Value("id", id); ser.Value("votes", votes); ser.Value("eligible", eligible); ser.Value("active", active); ser.Value("voted", voted); }
+        string missing;   // the numbers of the split-screen players who have not voted
+        void SerializeWith(TSerialize ser) { ser.Value("id", id); ser.Value("votes", votes); ser.Value("eligible", eligible); ser.Value("active", active); ser.Value("voted", voted); ser.Value("missing", missing); }
     };
     struct FlowEventParams
     {
@@ -486,10 +487,11 @@ private:
     bool m_voteActive = false, m_voteSkipped = false, m_voted = false;
     bool m_inputListening = false;
     std::set<int> m_votePlayers, m_voteChannels;
+    string m_voteMissing;
     int m_skipTestRole = 0, m_skipTestStep = 0;
     float m_voteStartedAt = 0;
     float m_skipFallTestAt = -1;
-    // F5 held since then casts or withdraws this client's vote (-1: not held).
+    // F5 held since then casts this client's vote (-1: not held).
     float m_skipHeldSince = -1;
     int m_skipHeldId = 0;
     // Visible frames a pending HUD break has waited (-1: none pending).

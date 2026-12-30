@@ -56,6 +56,10 @@ float Notice(string& text);
 void AspectViewport(int& width, int& height);
 // A cutscene skip vote is on screen (called every frame while it is).
 void NoteSkipVote();
+// Every frame, with whether a skip vote runs: true when this player pressed B, START or BACK in a scene. Those
+// buttons do nothing else in the game then, and a press that lasts past the scene is let go first.
+bool TakeSkipPress(bool vote);
+bool InSkipScene();
 // Back belongs to the skip vote: during it and for 2 s after.
 bool BackReserved();
 // The player's own pad has these buttons down right now (XINPUT_GAMEPAD_* mask).
