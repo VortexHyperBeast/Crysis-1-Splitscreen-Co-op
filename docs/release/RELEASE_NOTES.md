@@ -17,7 +17,7 @@ Play the whole Crysis (2007) campaign with 2 to 4 players on one PC and one scre
 - One monitor only
 - CONTINUE starts at the beginning of the chapter your team reached
 - Objects and soldiers can't be picked up and thrown
-- Tested by script with virtual pads at 1080p; 1440p and 4K were only checked by calculation. No full playthrough by a group of people yet.
+- Tested by script with virtual pads at 1080p and played briefly at 1440p; 4K was only checked by calculation. No full playthrough by a group of people yet.
 
 **Virus scans:** Windows Defender and ClamAV find nothing in this download. On VirusTotal, a few scanners that go by machine learning named an earlier test build: 1 of 66 for the zip, 4 of 68 for `CrysisCoopLauncher.exe`, all with general names. The program was simplified since then. The source is public, and GitHub builds the download from it.
 
