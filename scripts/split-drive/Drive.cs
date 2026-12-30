@@ -1,0 +1,813 @@
+// The check list of test151, by groups. See scripts/split-drive.ps1.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using Nefarius.ViGEm.Client.Targets.Xbox360;
+
+namespace SplitDrive
+{
+public class Driver
+{
+    static readonly string[] Ours = { "CrysisCoopLauncher", "CrysisCoopLevels", "CrysisSplitScreen", "CrysisHeadlessServer", "Crysis", "Crysis64" };
+    static readonly string[] Kept = { "splitscreen.cfg", "progress.cfg", "team.cfg" };
+    readonly string m_root, m_data, m_out;
+    readonly DateTime m_begin = DateTime.Now;
+    readonly Log m_launcher, m_menu, m_server, m_start;
+    readonly Log[] m_player = new Log[5];
+    readonly List<string> m_results = new List<string>();
+    readonly Dictionary<string, byte[]> m_saved = new Dictionary<string, byte[]>();
+    Pads m_pads;
+    int m_shots, m_scenesSeen;
+    List<string> m_scenes = new List<string>();
+
+    public Driver(string root, string output)
+    {
+        m_root = root; m_out = output;
+        m_data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games", "Crysis SplitScreen");
+        m_launcher = new Log(Path.Combine(m_data, "Launcher.log"));
+        m_start = new Log(Path.Combine(m_data, "Start.log"));
+        m_menu = new Log(Path.Combine(m_data, "Player1", "Menu.log"));
+        m_server = new Log(Path.Combine(m_data, "Server", "CoopServer.log"));
+        for (int p = 1; p <= 4; ++p) m_player[p] = new Log(Path.Combine(m_data, "Player" + p, "Player" + p + ".log"));
+    }
+
+    // ---- Results
+
+    void Say(string text) { string line = DateTime.Now.ToString("HH:mm:ss ") + text; Console.WriteLine(line); File.AppendAllText(Path.Combine(m_out, "drive.log"), line + "\r\n"); }
+    void Result(string point, string verdict, string why) { string line = verdict.PadRight(8) + point + ": " + why; m_results.Add(line); Say(line); }
+    void Check(string point, bool good, string why) { Result(point, good ? "PASS" : "FAIL", why); }
+    // One point; what goes wrong in it does not stop the others.
+    bool Point(string point, Action test)
+    {
+        try { test(); return true; }
+        catch (Fail error) { Result(point, "FAIL", error.Message); }
+        catch (Exception error) { Result(point, "NOT RUN", "the driver itself failed: " + error.GetType().Name + " " + error.Message); }
+        return false;
+    }
+    string Shot(string name)
+    {
+        try { using (var picture = new Picture(Win.Width, Win.Height)) return picture.Save(Path.Combine(m_out, (++m_shots).ToString("00") + "-" + name + ".jpg")); }
+        catch (Exception error) { return "no picture (" + error.Message + ")"; }
+    }
+
+    // ---- The game
+
+    Process[] Mine()
+    {
+        var found = new List<Process>();
+        foreach (string name in Ours)
+            foreach (Process process in Process.GetProcessesByName(name))
+                try { if (process.StartTime >= m_begin) found.Add(process); } catch (Exception) { }
+        return found.ToArray();
+    }
+    void CloseGame()
+    {
+        for (int round = 0; round < 4; ++round)
+        {
+            Process[] left = Mine();   // the launcher first: it would bring the others back
+            if (left.Length == 0) break;
+            foreach (Process process in left) try { process.Kill(); process.WaitForExit(8000); } catch (Exception) { }
+            Thread.Sleep(500);
+        }
+        try { File.Delete(Path.Combine(m_data, "server.txt")); } catch (Exception) { }
+        Thread.Sleep(1500);
+    }
+    void NewGame()
+    {
+        DateTime now = DateTime.UtcNow.AddSeconds(-1);
+        m_launcher.Mark();
+        m_menu.Fresh(now); m_server.Fresh(now); m_start.Fresh(now);
+        for (int p = 1; p <= 4; ++p) m_player[p].Fresh(now);
+        foreach (string file in new[] { Path.Combine(m_data, "mouse.txt"), Path.Combine(m_data, "Player1", "mouse.txt"), Path.Combine(m_data, "Server", "commands.txt") }) File.Delete(file);
+    }
+    Process Launch(string exe, string arguments)
+    {
+        NewGame();
+        var info = new ProcessStartInfo(Path.Combine(m_root, exe), arguments) { UseShellExecute = false, WorkingDirectory = m_root };
+        info.EnvironmentVariables["SPLIT_NOPAUSE"] = "1";
+        Say("Starting " + exe + " " + arguments);
+        return Process.Start(info);
+    }
+    const string LauncherExe = @"Mods\CrysisCoop\Bin64\CrysisCoopLauncher.exe";
+
+    static void WriteWhole(string file, string text)
+    {
+        // The game reads and deletes it: it must never see half of it.
+        File.WriteAllText(file + ".new", text);
+        for (int i = 0; File.Exists(file) && i < 50; ++i) Thread.Sleep(100);
+        File.Delete(file);
+        File.Move(file + ".new", file);
+    }
+    void Server(string command) { WriteWhole(Path.Combine(m_data, "Server", "commands.txt"), command + "\r\n"); }
+    void Mouse(string command) { m_menu.Mark(); WriteWhole(Path.Combine(m_data, "mouse.txt"), command + "\r\n"); }
+    static string At(PointF at) { return ((int)Math.Round(at.X)) + "," + ((int)Math.Round(at.Y)); }
+
+    void Settings(int players, int layout, int keyboard, int chapter)
+    {
+        File.WriteAllText(Path.Combine(m_data, "splitscreen.cfg"), "players " + players + "\nlayout " + layout + "\nkeyboard " + keyboard + "\n" +
+            string.Join("", Enumerable.Range(0, 4).Select(p => "pad" + (p + 1) + " " + (p < players ? p : -1) + "\n")));
+        File.WriteAllText(Path.Combine(m_data, "progress.cfg"), chapter == 0 ? "chapter 0\nlevel CoopIntro\n" : "chapter 1\nlevel CoopVillage\n");
+        File.Delete(Path.Combine(m_data, "team.cfg"));
+    }
+
+    // The main menu, past the videos.
+    void MenuUp()
+    {
+        m_menu.Need(@"\[SplitScreen\] Menu ready", 150, "the main menu did not start");
+        for (int i = 0; i < 30; ++i)
+        {
+            if (m_menu.Wait(@"\[SplitTest\] MENU open=0 mainmenu=1", 2.5) != null) { Thread.Sleep(1500); return; }
+            m_pads.Tap(0, Xbox360Button.B);   // ends the videos
+        }
+        throw new Fail("the main menu did not come up after the videos");
+    }
+    void OpenSetup()
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            m_menu.Mark();
+            m_pads.Set(0, Xbox360Button.Back, true);
+            Thread.Sleep(100);
+            m_pads.Tap(0, Xbox360Button.Start, 200);
+            m_pads.Set(0, Xbox360Button.Back, false);
+            if (m_menu.Wait(@"\[SplitTest\] MENU open=1", 4) != null) { Thread.Sleep(1200); return; }
+        }
+        throw new Fail("BACK + START did not open the co-op screen");
+    }
+    Match State(string pattern, double seconds) { return m_menu.Wait(@"\[SplitTest\] MENU open=1 [^\r\n]*" + pattern, seconds); }
+
+    // A game without the menu. Players' windows are up and the first scene has begun.
+    void Play(int players, string layout, int keyboard, string pads)
+    {
+        Launch(LauncherExe, "-Players " + players + " -Layout " + layout + " -Chapter Recovery -KeyboardPlayer " + keyboard + " -Pads " + pads + " -Subtitles 0 -TestHelpers");
+        InGame(players);
+    }
+    void InGame(int players)
+    {
+        m_players = players;
+        m_launcher.Need("All players started", 420, "the players' windows did not start");
+        m_scenesSeen = 0;
+        m_server.Need(@"SKIP begin id=(\d+)", 300, "the chapter did not begin with its scene");
+        SceneOn();
+    }
+    int m_players, m_scene;
+
+    // Waits until the scene that began last is up in every window.
+    void SceneOn()
+    {
+        m_scene = int.Parse(m_server.Last(@"SKIP begin id=(\d+)").Groups[1].Value);
+        ++m_scenesSeen;
+        for (int p = 1; p <= m_players; ++p) m_player[p].Need("SKIP state id=" + m_scene + " active=1", 40, "player " + p + " did not see the scene");
+        Thread.Sleep(2500);   // the window goes to full screen; presses count from 0.7 s on
+    }
+    void Vote(int player, Xbox360Button button) { m_pads.Tap(player - 1, button); }
+    Match Accepted(double seconds) { return m_server.Wait("SKIP accepted id=" + m_scene + @" votes=(\d+) eligible=(\d+)", seconds); }
+    void SceneOver()
+    {
+        for (int p = 1; p <= m_players; ++p) m_player[p].Need("SKIP state id=" + m_scene + " active=0", 60, "the scene did not end for player " + p);
+        Thread.Sleep(4000);
+    }
+    void SkipByAll()
+    {
+        for (int p = 1; p <= m_players; ++p) Vote(p, Xbox360Button.B);
+        if (Accepted(10) == null) throw new Fail("the scene could not be skipped by B from everybody");
+        SceneOver();
+    }
+    // The levels have scenes of their own; the helper starts them again.
+    void StartScene()
+    {
+        // What follows the last one by itself is over first.
+        Match running = m_server.Last(@"SKIP begin id=(\d+)");
+        if (running != null && int.Parse(running.Groups[1].Value) > m_scene) { SceneOn(); return; }
+        if (m_scenes.Count == 0)
+        {
+            Server("split_test scenes");
+            m_server.Need(@"\[SplitTest\] scenes=\d+", 15, "the server does not list its scenes");
+            m_scenes = m_server.All(@"\[SplitTest\] scene (\S+) graph=").Select(m => m.Groups[1].Value).Where(n => n.IndexOf("black_bars", StringComparison.OrdinalIgnoreCase) < 0)
+                .Distinct().OrderBy(n => n.IndexOf("cine", StringComparison.OrdinalIgnoreCase) < 0).ToList();
+            Say("Scenes: " + string.Join(" ", m_scenes));
+        }
+        for (int i = 0; i < m_scenes.Count + 2 && m_scenes.Count > 0; ++i)
+        {
+            string name = m_scenes[0];
+            m_scenes.RemoveAt(0);
+            Server("split_test scene " + name);
+            var watch = Stopwatch.StartNew();
+            while (watch.Elapsed.TotalSeconds < 15)
+            {
+                Match begun = m_server.Last(@"SKIP begin id=(\d+)");
+                if (begun != null && int.Parse(begun.Groups[1].Value) > m_scene) { m_scenes.Add(name); SceneOn(); return; }
+                Thread.Sleep(200);
+            }
+            Say("Scene " + name + " did not start; the next one");
+        }
+        throw new Fail("no further scene could be started");
+    }
+
+    Rectangle View(int player)
+    {
+        // Where the window stands now; the launcher's plan if it never moved.
+        Match placed = m_player[player].Last(@"Window placed at (-?\d+),(-?\d+) (\d+)x(\d+)"), now = m_player[player].Last(@"View now (-?\d+),(-?\d+) (\d+)x(\d+)");
+        Match planned = m_launcher.Last("Player " + player + @": pad .*region (-?\d+),(-?\d+),(\d+),(\d+)");
+        Match use = now ?? planned ?? placed;
+        if (use == null) throw new Fail("the place of player " + player + "'s view is not in the logs");
+        return new Rectangle(int.Parse(use.Groups[1].Value), int.Parse(use.Groups[2].Value), int.Parse(use.Groups[3].Value), int.Parse(use.Groups[4].Value));
+    }
+    // "" = every view lies on top in its place and shows a picture.
+    string Hidden()
+    {
+        string bad = "";
+        using (var picture = new Picture(Win.Width, Win.Height))
+            for (int p = 1; p <= m_players; ++p)
+            {
+                Rectangle view = View(p);
+                string over = Win.OnTop(view);
+                double mean, spread;
+                picture.Light(view, 0.02, 0.02, 0.98, 0.98, out mean, out spread);
+                if (over != "") bad += " player " + p + " covered by " + over + ";";
+                else if (spread < 2) bad += " player " + p + " shows one even colour (brightness " + mean.ToString("0") + ");";
+            }
+        return bad;
+    }
+    bool PausedAnywhere() { return Enumerable.Range(1, m_players).Any(p => m_player[p].First("Pause menu opened") != null); }
+
+    // ---- Points 3 to 6
+
+    void SetupGroup()
+    {
+        double square = Setup.Square(Win.Width, Win.Height);
+        m_pads.Connect(4);
+        foreach (string file in Kept) File.Delete(Path.Combine(m_data, file));
+        Launch(LauncherExe, "-TestHelpers");
+        MenuUp();
+        OpenSetup();
+
+        Point("4 mouse", () =>
+        {
+            string why = "";
+            why += Click(Setup.Arrow(0, "2", true, square), "players=3") + Click(Setup.Arrow(0, "3", false, square), "players=2");
+            why += Click(Setup.Arrow(1, "TOP / BOTTOM", true, square), "screen=Vertical") + Click(Setup.Arrow(1, "SIDE BY SIDE", false, square), "screen=Horizontal");
+            why += Click(Setup.Arrow(4, "NORMAL", true, square), "difficulty=HARD") + Click(Setup.Arrow(4, "HARD", false, square), "difficulty=NORMAL");
+            Check("4 mouse on < and >", why == "", why == "" ? "PLAYERS 2>3>2, SCREEN there and back, DIFFICULTY NORMAL>HARD>NORMAL" : why);
+        });
+        Point("5 swap", () =>
+        {
+            m_menu.Mark();
+            Drag(0, Setup.Player(2, 0, false), Setup.Player(2, 1, false), false);
+            Match state = State("pads=1,0,", 3);
+            Check("5 pad 1 dragged to player 2", state != null, Line(state, "the pads did not swap: " + Now()));
+        });
+        Point("5 cancel", () =>
+        {
+            Thread.Sleep(5600);
+            string before = PadsNow();
+            m_menu.Mark();
+            Drag(1, Setup.Player(2, 0, false), Setup.Player(2, 1, false), true);
+            Match dropped = m_menu.Wait(@"Menu: pad \d dragged to player", 1);
+            Check("5 B puts the pad back", dropped == null && PadsNow() == before, dropped == null ? "no drop in the log, pads stay " + before : dropped.Value);
+        });
+        Point("5 two pointers", () =>
+        {
+            Thread.Sleep(5600);
+            m_menu.Mark();
+            // After the swap pad 2 is with player 1 and pad 1 with player 2.
+            Pointer first = new Pointer(m_pads, m_menu, 1, square, Setup.Player(2, 0, false)), second = new Pointer(m_pads, m_menu, 0, square, Setup.Player(2, 1, false));
+            first.Hold(true); second.Hold(true);
+            Thread.Sleep(400);
+            double push, rx, ry, seconds;
+            Pointer.Plan(0, 117, square, 1, out push, out rx, out ry, out seconds);
+            m_pads.RightStick(1, rx, ry); m_pads.RightStick(0, rx, -ry);
+            Thread.Sleep((int)(seconds * 1000));
+            m_pads.RightStick(1, 0, 0); m_pads.RightStick(0, 0, 0);
+            string picture = Shot("two-pointers");
+            first.Hold(false); second.Hold(false);
+            Thread.Sleep(800);
+            bool a = m_menu.First("Menu: pad 1 dragged to player 1") != null, b = m_menu.First("Menu: pad 2 dragged to player 2") != null;
+            Check("5 two pointers at once", a && b, "pad 1 to player 1: " + (a ? "yes" : "no") + ", pad 2 to player 2: " + (b ? "yes" : "no") + ", picture " + picture);
+        });
+        Point("5 unjoined pad", () =>
+        {
+            Thread.Sleep(5600);
+            m_menu.Mark();
+            Mouse("click " + At(Setup.Arrow(0, "2", true, square)));
+            if (State("players=3", 5) == null) throw new Fail("could not set 3 players");
+            Drag(2, Setup.Tray(2), Setup.Player(3, 2, false), false);
+            Match line = m_menu.Wait("Menu: pad 3 dragged to player 3", 2), state = State(@"pads=-?\d,-?\d,2,", 3);
+            Check("5 a pad that hasn't joined, onto a free place", line != null && state != null, Line(state, "pad 3 is not with player 3: " + Now()));
+            Shot("setup-screen");
+        });
+        Point("4 RT", () =>
+        {
+            Thread.Sleep(5600);
+            int own = PadsNow().Split(',').ToList().IndexOf("0");
+            Pointer pointer = new Pointer(m_pads, m_menu, 0, square, own < 0 ? Setup.Tray(0) : Setup.Player(3, own, false));
+            string why = Press(pointer, Setup.Arrow(0, "3", false, square), "players=2") + Press(pointer, Setup.Arrow(0, "2", true, square), "players=3") + Press(pointer, Setup.Arrow(0, "3", false, square), "players=2");
+            why += Press(pointer, Setup.Arrow(1, "TOP / BOTTOM", true, square), "screen=Vertical") + Press(pointer, Setup.Arrow(1, "SIDE BY SIDE", false, square), "screen=Horizontal");
+            why += Press(pointer, Setup.Arrow(4, "NORMAL", false, square), "difficulty=EASY") + Press(pointer, Setup.Arrow(4, "EASY", true, square), "difficulty=NORMAL");
+            Check("4 RT on < and >", why == "", why == "" ? "PLAYERS 3>2>3>2, SCREEN there and back, DIFFICULTY NORMAL>EASY>NORMAL" : why);
+        });
+        Point("6", () =>
+        {
+            Thread.Sleep(5600);
+            int own = PadsNow().Split(',').ToList().IndexOf("0"), players = int.Parse(Regex.Match(Now(), @"players=(\d)").Groups[1].Value);
+            Pointer pointer = new Pointer(m_pads, m_menu, 0, square, own < 0 ? Setup.Tray(0) : Setup.Player(players, own, false));
+            pointer.Go(new PointF(300, 520));
+            Match line;
+            pointer.Press(80, out line);
+            Match start = m_menu.Wait(@"\[SplitScreen\] Menu START:", 5);
+            if (start == null) throw new Fail("RT on START GAME did not start; last press " + (line == null ? "not seen" : line.Value));
+            Match up = m_launcher.Wait("All players started", 420);
+            Check("6 START GAME by RT", up != null, up == null ? "the players' windows did not come" : up.Value);
+        });
+        CloseGame();
+
+        Point("3", () =>
+        {
+            m_pads.Connect(1);
+            foreach (string file in Kept) File.Delete(Path.Combine(m_data, file));
+            Launch(LauncherExe, "-TestHelpers");
+            MenuUp();
+            OpenSetup();
+            string picture = Shot("pad-2-off");
+            m_menu.Mark();
+            m_pads.Tap(0, Xbox360Button.A);
+            Match joined = m_menu.Wait(@"Menu: 1 of 2 players joined, starting with them", 3), started = m_launcher.Wait("Crysis split-screen co-op: 1 players", 90);
+            Check("3 one pad, one press on START GAME", joined != null && started != null, (joined == null ? "no '1 of 2 players joined' in Menu.log" : joined.Value) + "; " +
+                (started == null ? "no 1-player game in Launcher.log" : started.Value) + "; the line PAD 2 IS OFF: see " + picture);
+        });
+        CloseGame();
+        m_pads.Connect(4);
+    }
+    static string Line(Match match, string missing) { return match == null ? missing : match.Value; }
+    string m_lastState = "";
+    string Now()
+    {
+        // The state is logged only when it changes, and the log is read from marks on: keep the last one.
+        string all = "";
+        try { using (var stream = new FileStream(Path.Combine(m_data, "Player1", "Menu.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) all = new StreamReader(stream).ReadToEnd(); } catch (IOException) { }
+        Match last = Regex.Matches(all, @"\[SplitTest\] MENU open=1[^\r\n]*").Cast<Match>().LastOrDefault();
+        return last == null ? m_lastState : m_lastState = last.Value;
+    }
+    string PadsNow() { return Regex.Match(Now(), @"pads=([-\d,]+)").Groups[1].Value; }
+    string Click(PointF at, string wanted)
+    {
+        Mouse("click " + At(at));
+        bool good = State(wanted, 5) != null;
+        Match sent = m_menu.First(@"\[SplitTest\] MOUSE");
+        Thread.Sleep(300);
+        return good ? "" : "click at " + At(at) + " did not give " + wanted + " (" + (sent == null ? "no click in the log" : sent.Value) + "; " + Now() + "). ";
+    }
+    string Press(Pointer pointer, PointF at, string wanted)
+    {
+        pointer.Go(at);
+        Match line;
+        bool seen = pointer.Press(80, out line);
+        bool good = seen && State(wanted, 3) != null;
+        return good ? "" : "RT for " + wanted + " at " + At(at) + ": " + (seen ? line.Value : "press not seen") + "; " + Now() + ". ";
+    }
+    // From the pad's own picture, where its pointer starts, to a player.
+    void Drag(int pad, PointF from, PointF to, bool cancel)
+    {
+        Pointer pointer = new Pointer(m_pads, m_menu, pad, Setup.Square(Win.Width, Win.Height), from);
+        pointer.Hold(true);
+        Match grabbed = m_menu.Wait("Menu: pad " + (pad + 1) + @"'s pointer pressed at [^\r\n]*pad " + (pad + 1) + @"\)", 3);
+        if (grabbed == null) { pointer.Hold(false); throw new Fail("RT did not grab pad " + (pad + 1) + ": " + Line(m_menu.Last(@"'s pointer pressed"), "press not seen")); }
+        pointer.Move(to.X, to.Y);
+        if (cancel) m_pads.Tap(pad, Xbox360Button.B);
+        pointer.Hold(false);
+        Thread.Sleep(500);
+    }
+
+    // ---- Points 7, 9, 10, 11 and LOOK SPEED
+
+    void SkipGroup()
+    {
+        m_scenes.Clear();
+        m_pads.Connect(4);
+        var views = new List<string>();
+        int skipped = 0;
+        Action look = () => { string bad = Hidden(); ++skipped; if (bad != "") views.Add("scene " + m_scene + ":" + bad + " picture " + Shot("covered")); };
+        Point("7 to 11, start", () =>
+        {
+            Play(3, "Horizontal", 0, "0,1,2");
+            var names = new Dictionary<string, Xbox360Button> { { "B", Xbox360Button.B }, { "START", Xbox360Button.Start }, { "BACK", Xbox360Button.Back } };
+            bool first = true;
+            foreach (var button in names)
+                Point("7 " + button.Key, () =>
+                {
+                    if (!first) StartScene();
+                    first = false;
+                    for (int p = 1; p <= 3; ++p) m_player[p].Mark();
+                    for (int p = 1; p <= 3; ++p) { Vote(p, button.Value); Thread.Sleep(500); }
+                    Match done = Accepted(6);
+                    int votes = m_server.All("SKIP vote id=" + m_scene + " ").Length, twice = m_server.All("SKIP (duplicate|withdrawn) id=" + m_scene + " ").Length;
+                    if (done == null) { string text = "votes in the log: " + votes; SkipByAll(); throw new Fail("one press each did not skip the scene; " + text); }
+                    SceneOver();
+                    bool paused = PausedAnywhere();
+                    Check("7 one press of " + button.Key, votes == 3 && twice == 0 && !paused, done.Value + ", votes " + votes + (paused ? ", BUT a pause menu opened" : ", no pause menu"));
+                    look();
+                });
+            Point("9", () =>
+            {
+                StartScene();
+                for (int p = 1; p <= 3; ++p) m_player[p].Mark();
+                var held = new[] { Xbox360Button.B, Xbox360Button.Start, Xbox360Button.Back };
+                for (int p = 0; p < 3; ++p) m_pads.Set(p, held[p], true);
+                Match done = Accepted(8);
+                for (int p = 1; done != null && p <= 3; ++p) m_player[p].Wait("SKIP state id=" + m_scene + " active=0", 60);
+                Thread.Sleep(2500);
+                string picture = Shot("held-over-the-end");
+                for (int p = 0; p < 3; ++p) m_pads.Set(p, held[p], false);
+                Thread.Sleep(1500);
+                bool paused = PausedAnywhere();
+                if (done == null) { SkipByAll(); throw new Fail("held buttons did not skip the scene"); }
+                Check("9 held beyond the end of the scene", !paused, (paused ? "a pause menu opened" : "no pause menu") + "; no crouch (player 1) and no map (player 3): see " + picture);
+                look();
+            });
+            Point("10 before", () =>
+            {
+                m_server.Mark();
+                m_pads.Unplug(2);
+                m_server.Need("SKIP channel=\\d+ has no pad: does not count", 10, "the server was not told that pad 3 is gone");
+                StartScene();
+                Vote(1, Xbox360Button.B); Vote(2, Xbox360Button.B);
+                Match done = Accepted(6);
+                if (done == null) { m_pads.Plug(2); Thread.Sleep(2000); SkipByAll(); throw new Fail("two votes did not skip the scene while pad 3 was unplugged"); }
+                SceneOver();
+                Check("10 pad unplugged before a scene", done.Groups[2].Value == "2", done.Value);
+                look();
+            });
+            Point("10 back", () =>
+            {
+                m_server.Mark();
+                m_pads.Connect(4);
+                Match back = m_server.Wait("SKIP channel=\\d+ can vote", 10);
+                Check("10 pad plugged in again", back != null, Line(back, "no 'can vote' in the server's log"));
+            });
+            Point("10 during", () =>
+            {
+                StartScene();
+                Vote(1, Xbox360Button.B); Vote(2, Xbox360Button.B);
+                Match early = Accepted(2);
+                if (early != null) { SceneOver(); throw new Fail("skipped with 2 of 3 votes although pad 3 was there: " + early.Value); }
+                m_pads.Unplug(2);
+                Match done = Accepted(5);
+                m_pads.Connect(4);
+                if (done == null) { Thread.Sleep(2000); SkipByAll(); throw new Fail("unplugging pad 3 during the vote did not skip the scene"); }
+                SceneOver();
+                Check("10 pad unplugged during the vote", done.Groups[2].Value == "2", done.Value);
+                look();
+            });
+            Point("11", () =>
+            {
+                // Another program in front and back again: a window of this driver, never one of somebody else.
+                using (var other = new System.Windows.Forms.Form { Text = "Split-screen test: another program", Width = Win.Width / 2, Height = Win.Height / 2, StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen })
+                {
+                    other.Show(); other.Activate();
+                    for (int i = 0; i < 20; ++i) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(100); }
+                    other.Close();
+                }
+                Thread.Sleep(2000);
+                StartScene();
+                SkipByAll();
+                look();
+                while (skipped < 6) { StartScene(); SkipByAll(); look(); }
+                string lines = "";
+                for (int p = 1; p <= 3; ++p)
+                {
+                    int covered = m_player[p].All("This view is covered by").Length, asked = m_player[p].All("Window was not on top: asked again").Length, refused = m_player[p].All("asked again, now STILL NOT").Length;
+                    lines += " P" + p + ": covered " + covered + ", asked again " + asked + " (refused " + refused + ");";
+                }
+                Check("11 all views visible after " + skipped + " skipped scenes", views.Count == 0, (views.Count == 0 ? "each on top in its place" : string.Join(" ", views.ToArray())) + ". Log since the last mark:" + lines);
+            });
+        });
+        CloseGame();
+        Point("7 F5", () =>
+        {
+            m_scenes.Clear();
+            Play(2, "Horizontal", 1, "x,1");
+            m_player[1].Mark();
+            if (!Win.Key(0x3F, 120)) { Say("In front: " + Win.Front()); SkipByAllOf(2); throw new Fail("F5 was not sent: the game was not in front but " + Win.Front()); }
+            Match vote = m_server.Wait("SKIP vote id=" + m_scene + " ", 4);
+            Vote(2, Xbox360Button.B);
+            Match done = Accepted(6);
+            Check("7 one press of F5 (keyboard player)", vote != null && done != null, Line(vote, "no vote from F5") + "; " + Line(done, "not skipped"));
+            if (done != null) SceneOver();
+        });
+        Point("4 look speed", () =>
+        {
+            Rectangle view = View(1);
+            double square = Setup.Square(view.Width, view.Height);
+            string file = Path.Combine(m_data, "Player1", "mouse.txt");
+            m_player[1].Mark();
+            WriteWhole(file, "key f2\r\n");
+            m_player[1].Need("Pause menu opened", 8, "F2 did not open the pause menu");
+            Thread.Sleep(800);
+            WriteWhole(file, "click " + At(Setup.PauseArrow(50, false, square)) + "\r\n");
+            Match down = m_player[1].Need(@"Look speed (\d+) -> (\d+)", 6, "the click on < of LOOK SPEED did nothing");
+            int now = int.Parse(down.Groups[2].Value);
+            m_player[1].Mark();
+            WriteWhole(file, "click " + At(Setup.PauseArrow(now, true, square)) + "\r\n");
+            Match up = m_player[1].Need(@"Look speed (\d+) -> (\d+)", 6, "the click on > of LOOK SPEED did nothing");
+            bool good = (now < int.Parse(down.Groups[1].Value) || now == 10) && int.Parse(up.Groups[2].Value) > int.Parse(up.Groups[1].Value);
+            Check("4 LOOK SPEED by mouse in the pause menu", good, "<: " + down.Value + "; >: " + up.Value);
+        });
+        CloseGame();
+    }
+    void SkipByAllOf(int from) { for (int p = from; p <= m_players; ++p) Vote(p, Xbox360Button.B); }
+
+    // ---- Points 12 and 13
+
+    void ScopeGroup()
+    {
+        m_pads.Connect(4);
+        Scopes(2, "Horizontal", "top/bottom", true);
+        Scopes(2, "Vertical", "side by side", false);
+        Scopes(4, "Horizontal", "4 players", false);
+        Scopes(1, "Horizontal", "1 player", false);
+        Result("13 assault scope", "NOT RUN", "no helper puts that scope on a gun: by hand, with a gun that has it");
+    }
+    void Settle()
+    {
+        // Until no scene follows the one that was skipped.
+        while (true)
+        {
+            Thread.Sleep(3000);
+            int last = int.Parse(m_server.Last(@"SKIP begin id=(\d+)").Groups[1].Value);
+            if (last <= m_scene) return;
+            SceneOn();
+            SkipByAll();
+        }
+    }
+    void Sides(out double left, out double right, out double middle)
+    {
+        Rectangle view = View(1);
+        double spread;
+        using (var picture = new Picture(Win.Width, Win.Height))
+        {
+            // Beside a 16:9 picture as high as the view; above the radar and the ammunition.
+            double free = Math.Max(0, (1 - view.Height * 16.0 / 9 / view.Width) / 2);
+            double to = free > 0.02 ? free * 0.9 : 0.02;
+            picture.Light(view, 0.002, 0.15, to, 0.55, out left, out spread);
+            picture.Light(view, 1 - to, 0.15, 0.998, 0.55, out right, out spread);
+            picture.Light(view, 0.4, 0.3, 0.6, 0.7, out middle, out spread);
+        }
+    }
+    void Scopes(int players, string layout, string name, bool wide)
+    {
+        Point("12 " + name, () =>
+        {
+            m_scenes.Clear();
+            Play(players, layout, 0, "0,1,2,3");
+            SkipByAll();
+            Settle();
+            double left, right, middle, left0, right0, middle0;
+            Sides(out left0, out right0, out middle0);
+            m_player[1].Mark();
+            m_pads.Tap(0, Xbox360Button.LeftShoulder);
+            m_player[1].Need(@"\[SplitTest\] HANDS Binoculars", 6, "LB did not take the binoculars");
+            Thread.Sleep(2000);
+            Sides(out left, out right, out middle);
+            string picture = Shot("binoculars-" + name.Replace("/", "-").Replace(" ", "-")), light = "sides " + left.ToString("0") + "/" + right.ToString("0") + ", before " + left0.ToString("0") + "/" + right0.ToString("0") + ", middle " + middle.ToString("0");
+            m_player[1].Mark();
+            m_pads.Tap(0, Xbox360Button.LeftShoulder);
+            Match away = m_player[1].Wait(@"\[SplitTest\] HANDS (?!Binoculars)", 6);
+            Thread.Sleep(1500);
+            double leftAfter, rightAfter, middleAfter;
+            Sides(out leftAfter, out rightAfter, out middleAfter);
+            if (away == null) throw new Fail("LB did not put the binoculars away");
+            if (!wide) { Result("12 binoculars, " + name, "LOOK", "the picture has to reach both sides: see " + picture + " (" + light + ")"); return; }
+            if (left0 < 10 && right0 < 10) Result("12 binoculars, " + name, "LOOK", "too dark there to measure: see " + picture + " (" + light + ")");
+            else Check("12 binoculars, " + name, left < 6 && right < 6 && middle > 6 && (leftAfter > left + 4 || rightAfter > right + 4), light + ", afterwards " + leftAfter.ToString("0") + "/" + rightAfter.ToString("0") + ", picture " + picture);
+        });
+        if (wide)
+            Point("13 sniper scope", () =>
+            {
+                Server("split_test weapon 1 DSG1");
+                m_server.Need(@"\[SplitTest\] weapon: DSG1 lies at", 10, "the sniper rifle was not put down");
+                Thread.Sleep(3200);
+                m_player[1].Mark();
+                for (int i = 0; i < 3 && m_player[1].First(@"\[SplitTest\] HANDS DSG1") == null; ++i) { m_pads.Tap(0, Xbox360Button.X, 300); Thread.Sleep(2500); }
+                m_player[1].Need(@"\[SplitTest\] HANDS DSG1", 3, "player 1 did not get the sniper rifle");
+                Thread.Sleep(1500);
+                double left0, right0, middle0, left = 255, right = 255, middle = 0;
+                Sides(out left0, out right0, out middle0);
+                m_pads.Trigger(0, false, true);
+                Thread.Sleep(2500);
+                Sides(out left, out right, out middle);
+                string picture = Shot("sniper-scope");
+                m_pads.Trigger(0, false, false);
+                string light = "sides " + left.ToString("0") + "/" + right.ToString("0") + ", before " + left0.ToString("0") + "/" + right0.ToString("0") + ", middle " + middle.ToString("0") + ", picture " + picture;
+                if (left0 < 10 && right0 < 10) Result("13 sniper scope, " + name, "LOOK", "too dark to measure: " + light);
+                else Check("13 sniper scope, " + name, left < 6 && right < 6 && middle > 6, light);
+            });
+        CloseGame();
+    }
+
+    // ---- Point 14
+
+    void SessionGroup()
+    {
+        m_pads.Connect(2);
+        Settings(2, 0, 0, 1);
+        string stored = "";
+        Point("14 start", () =>
+        {
+            Launch(LauncherExe, "-TestHelpers");
+            MenuUp();
+            OpenSetup();
+            m_pads.Tap(0, Xbox360Button.A);
+            m_menu.Need(@"\[SplitScreen\] Menu START:", 5, "A on START GAME did not start");
+            InGame(2);
+            SkipByAll();
+            Settle();
+            Point("14 leave", () =>
+            {
+                Match before = m_player[2].Last(@"\[SplitTest\] HANDS (\w+)");
+                Leave(2);
+                m_launcher.Need("Player 2 left", 30, "the launcher did not see player 2 leave");
+                Thread.Sleep(3000);
+                m_player[2].Fresh(DateTime.UtcNow);
+                m_pads.Tap(1, Xbox360Button.Start, 200);
+                m_launcher.Need("player 2 joins", 15, "START did not bring player 2 back");
+                Match hands = m_player[2].Need(@"\[SplitTest\] HANDS (?!no player|nothing)(\w+)", 150, "player 2 came back without anything in the hands");
+                Check("14 player 2 leaves and comes back", true, "before: " + Line(before, "?") + "; after: " + hands.Value);
+                Thread.Sleep(5000);
+            });
+            stored = Weapons("stored");
+            Point("14 host", () =>
+            {
+                DateTime left = DateTime.UtcNow;
+                Leave(1);
+                m_launcher.Need("Player 1, the host, left", 40, "the launcher did not end the game");
+                m_menu.Fresh(left);
+                m_launcher.Need("Back to the menu", 60, "the menu did not come back");
+                Match focus = m_menu.Need("Main menu has the keyboard: (yes|NO)", 90, "the menu did not report the keyboard");
+                MenuUp();
+                m_menu.Mark();
+                bool sent = Win.Key(0x3C, 120);
+                Match open = m_menu.Wait("Menu opened", 5);
+                bool alone = Process.GetProcessesByName("CrysisHeadlessServer").Length == 0 && Process.GetProcessesByName("CrysisSplitScreen").Length == 1;
+                Check("14 LEAVE GAME by player 1, menu with the keyboard", open != null && alone && focus.Groups[1].Value == "yes",
+                    focus.Value + "; F2 " + (sent ? "sent" : "not sent, in front: " + Win.Front()) + ", co-op screen " + (open != null ? "opened" : "did not open") + ", " + (alone ? "only the menu is left" : "other windows or the server still run"));
+                if (open == null) OpenSetup();
+            });
+            Point("14 continue", () =>
+            {
+                Thread.Sleep(1000);
+                DateTime again = DateTime.UtcNow;
+                m_launcher.Mark(); m_server.Fresh(again);
+                for (int p = 1; p <= 4; ++p) m_player[p].Fresh(again);
+                m_pads.Tap(0, Xbox360Button.A);
+                InGame(2);
+                SkipByAll();
+                Thread.Sleep(5000);
+                string read = Weapons("read"), given = Weapons("given");
+                if (stored == "") Result("14 CONTINUE keeps the weapons", "NOT RUN", "the first game stored no weapons at its start; now read: " + read + " given: " + given);
+                else Check("14 CONTINUE keeps the weapons", read == stored, "stored: " + stored + " | read: " + read + " | given: " + given);
+            });
+        });
+        CloseGame();
+    }
+    // What the server wrote about both players, last line of each.
+    string Weapons(string what)
+    {
+        string text = "";
+        for (int p = 1; p <= 2; ++p) { Match line = m_server.Last(@"WEAPONS " + what + " Player" + p + @" ([^\r\n]*)"); if (line != null) text += "Player" + p + " " + line.Groups[1].Value + " "; }
+        return text.Trim();
+    }
+    void Leave(int player)
+    {
+        m_player[player].Mark();
+        m_pads.Tap(player - 1, Xbox360Button.Back);
+        m_player[player].Need("Pause menu opened", 5, "BACK did not open the pause menu of player " + player);
+        Thread.Sleep(1000);
+        m_pads.Tap(player - 1, Xbox360Button.Up);   // from RESUME up to LEAVE GAME
+        m_player[player].Need(@"\[SplitTest\] PAUSE open=1 row=5", 4, "the pause menu did not go to LEAVE GAME");
+        m_pads.Tap(player - 1, Xbox360Button.A);
+        m_player[player].Need(@"leaveAsked=1", 4, "LEAVE GAME did not ask again");
+        m_pads.Tap(player - 1, Xbox360Button.A);
+        m_player[player].Need("Pause menu: leaving the game", 5, "the second A did not leave");
+    }
+
+    // ---- Points 1 and 2: the same programs that Steam starts, without Steam
+
+    void StartGroup()
+    {
+        m_pads.Connect(2);
+        Settings(2, 0, 0, 1);
+        FromGame("1 first entry (Bin32\\Crysis.exe)", @"Bin32\Crysis.exe", "", false);
+        FromGame("1 second entry (Bin64\\Crysis64.exe)", @"Bin64\Crysis64.exe", "", false);
+        // The guide's launch option: c1-launcher's Bin64\Crysis.exe, the same file as our Bin64\CrysisSplitScreen.exe.
+        string theirs = Path.Combine(m_root, "Bin64", "Crysis.exe");
+        bool put = !File.Exists(theirs);
+        try
+        {
+            if (put) File.Copy(Path.Combine(m_root, "Bin64", "CrysisSplitScreen.exe"), theirs);
+            string option = "\"" + Path.Combine(m_root, "Bin32", "Crysis.exe") + "\"";
+            FromGame("2 launch option", @"Bin64\Crysis.exe", option, false);
+            FromGame("2 launch option with -dx9", @"Bin64\Crysis.exe", option + " -dx9", true);
+            Point("2 SHIFT", () =>
+            {
+                Process game;
+                Win.Shift(true);
+                Match line;
+                try { game = Launch(@"Bin64\Crysis.exe", option); line = m_start.Wait("Normal game: SHIFT is held", 40); }
+                finally { Win.Shift(false); }
+                Thread.Sleep(15000);
+                bool lives = !game.HasExited;
+                string picture = Shot("shift-normal-game");
+                Check("2 SHIFT = normal game", line != null && lives && Process.GetProcessesByName("CrysisCoopLauncher").Length == 0, Line(line, "no SHIFT line in Start.log") + ", the game " + (lives ? "runs" : "ended") + ", picture " + picture);
+            });
+        }
+        finally
+        {
+            CloseGame();
+            if (put) for (int i = 0; i < 20 && File.Exists(theirs); ++i) try { File.Delete(theirs); } catch (Exception) { Thread.Sleep(500); }
+        }
+    }
+    // Steam's PLAY is pressed by somebody else; this only waits for it.
+    void WatchGroup()
+    {
+        m_pads.Connect(2);
+        Settings(2, 0, 0, 1);
+        NewGame();
+        Say("Waiting up to 5 minutes: press PLAY in Steam now.");
+        Point("Steam start", () => { m_start.Need("Started:", 300, "nothing was started from Steam"); FromGameChecks("1/2 from Steam", false); });
+        CloseGame();
+    }
+    void FromGame(string name, string exe, string arguments, bool play)
+    {
+        Point(name, () =>
+        {
+            if (!File.Exists(Path.Combine(m_root, exe))) { Result(name, "NOT RUN", exe + " is not there"); return; }
+            Launch(exe, arguments);
+            m_start.Need("Started:", 60, "our avifil32.dll was not reached (Start.log is not new)");
+            FromGameChecks(name, play);
+        });
+        CloseGame();
+    }
+    void FromGameChecks(string name, bool play)
+    {
+        m_launcher.Need("Main menu at", 300, "the launcher did not open the menu");
+        m_menu.Need(@"\[SplitScreen\] Menu ready", 120, "the main menu did not start");
+        Match focus = m_menu.Wait("Main menu has the keyboard: (yes|NO)", 25);
+        string atVideos = Win.Front();
+        bool skipped = false;
+        for (int i = 0; i < 6 && !skipped; ++i) { Win.Key(0x39, 120); skipped = m_menu.Wait("Videos before the menu skipped", 2) != null; }   // space
+        Thread.Sleep(4000);
+        string atMenu = Win.Front();
+        bool opened = false;
+        for (int i = 0; i < 8 && !opened; ++i) { Win.Key(0x3C, 120); opened = m_menu.Wait("Menu opened", 3) != null; }
+        bool good = focus != null && focus.Groups[1].Value == "yes" && skipped && opened;
+        Check(name, good, Line(focus, "no keyboard line in Menu.log") + "; in front at the videos: " + atVideos + ", in the menu: " + atMenu + "; a key skipped the videos: " + (skipped ? "yes" : "no") + "; F2 opened the co-op: " + (opened ? "yes" : "no") + "; " + Line(m_start.First("Started:"), ""));
+        if (!play || !opened) return;
+        Thread.Sleep(1000);
+        m_pads.Tap(0, Xbox360Button.A);
+        Match up = m_launcher.Wait("All players started", 420), two = m_launcher.First("Crysis split-screen co-op: 2 players");
+        Check(name + ", 2 players start", up != null && two != null, Line(two, "no 2-player game") + "; " + Line(up, "windows did not come"));
+    }
+
+    // ---- All of it
+
+    public int Run(string[] groups)
+    {
+        foreach (string name in Ours) if (Process.GetProcessesByName(name).Length > 0) { Console.WriteLine(name + " is running. Close it first; nothing was started or changed."); return 2; }
+        if (!File.Exists(Path.Combine(m_root, LauncherExe))) { Console.WriteLine("The co-op mod is not in " + m_root); return 2; }
+        Win.RealPixels();
+        Directory.CreateDirectory(m_out);
+        Directory.CreateDirectory(Path.Combine(m_data, "Player1"));
+        Directory.CreateDirectory(Path.Combine(m_data, "Server"));
+        foreach (string file in Kept) { string path = Path.Combine(m_data, file); m_saved[path] = File.Exists(path) ? File.ReadAllBytes(path) : null; }
+        try
+        {
+            m_pads = new Pads();
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "session", SessionGroup }, { "start", StartGroup }, { "steam", WatchGroup } };
+            foreach (string group in groups)
+            {
+                Say("== " + group);
+                if (!Point(group, all[group])) { }
+                CloseGame();
+                for (int i = 0; i < 4; ++i) m_pads.Rest(i);
+            }
+        }
+        catch (Exception error) { Result("driver", "NOT RUN", error.Message); }
+        finally
+        {
+            CloseGame();
+            if (m_pads != null) m_pads.Dispose();
+            foreach (var file in m_saved) try { if (file.Value == null) File.Delete(file.Key); else File.WriteAllBytes(file.Key, file.Value); } catch (Exception error) { Say("Not put back: " + file.Key + ": " + error.Message); }
+        }
+        Console.WriteLine();
+        Console.WriteLine("RESULTS (" + m_out + ")");
+        foreach (string line in m_results) Console.WriteLine(line);
+        File.WriteAllLines(Path.Combine(m_out, "RESULTS.txt"), m_results.ToArray());
+        return m_results.Any(r => r.StartsWith("FAIL")) ? 1 : 0;
+    }
+}
+}

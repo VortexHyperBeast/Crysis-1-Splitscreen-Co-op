@@ -1,0 +1,25 @@
+# Runs the check list of a split-screen test build by itself, with four virtual pads (ViGEm).
+#   powershell -ExecutionPolicy Bypass -File split-drive.ps1 -Crysis "<Crysis folder>" -ViGEm "<folder of Nefarius.ViGEm.Client 1.21.256>" -Group setup
+# Groups: setup, skips, scopes, session, start, all (these five), steam (waits until PLAY is pressed in Steam).
+# Results: Crysis\_splittest\drive-<time>\RESULTS.txt, one line per point: PASS, FAIL, LOOK (a picture to look at) or NOT RUN.
+# Takes over mouse, keyboard and screen. It stops only game processes that began after it, and puts the co-op's
+# settings and progress back at the end. The virtual pads need places 1 to 4: switch real controllers off.
+param(
+    [Parameter(Mandatory = $true)][string]$Crysis,
+    [Parameter(Mandatory = $true)][string]$ViGEm,
+    [ValidateSet('setup', 'skips', 'scopes', 'session', 'start', 'steam', 'all')][string[]]$Group = @('all'),
+    [string]$Out
+)
+$ErrorActionPreference = 'Stop'
+$Crysis = (Resolve-Path -LiteralPath $Crysis).Path
+if (-not $Out) { $Out = Join-Path $Crysis ('_splittest\drive-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
+# The library for the .NET Framework if the package has one, else the one for .NET Standard.
+$library = Get-ChildItem -LiteralPath $ViGEm -Recurse -Filter 'Nefarius.ViGEm.Client.dll' |
+    Sort-Object @{ Expression = { if ($_.DirectoryName -match '\\net4') { 0 } elseif ($_.DirectoryName -match 'netstandard') { 1 } else { 2 } } } | Select-Object -First 1
+if (-not $library) { throw "Nefarius.ViGEm.Client.dll is not in $ViGEm" }
+[void][Reflection.Assembly]::LoadFrom($library.FullName)
+$references = @($library.FullName, 'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll')
+if ($library.DirectoryName -match 'netstandard') { $references += [Reflection.Assembly]::Load('netstandard, Version=2.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51').Location }
+Add-Type -Path (Get-ChildItem (Join-Path $PSScriptRoot 'split-drive') -Filter '*.cs' | ForEach-Object { $_.FullName }) -ReferencedAssemblies $references
+if ($Group -contains 'all') { $Group = @('setup', 'skips', 'scopes', 'session', 'start') }
+exit (New-Object SplitDrive.Driver($Crysis, $Out)).Run([string[]]$Group)

@@ -1,0 +1,143 @@
+// Four virtual pads (ViGEm) and the pointer of the setup screen.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using Nefarius.ViGEm.Client;
+using Nefarius.ViGEm.Client.Targets;
+using Nefarius.ViGEm.Client.Targets.Xbox360;
+
+namespace SplitDrive
+{
+public class Pads : IDisposable
+{
+    readonly ViGEmClient m_client = new ViGEmClient();
+    readonly IXbox360Controller[] m_pads = new IXbox360Controller[4];
+
+    public void Connect(int count)
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            if (i >= count) { Unplug(i); continue; }
+            if (m_pads[i] == null) Plug(i);
+        }
+    }
+    public void Plug(int slot)
+    {
+        if (Win.PadOn(slot)) throw new Fail("controller place " + (slot + 1) + " is taken by another controller: switch it off");
+        m_pads[slot] = m_client.CreateXbox360Controller();
+        m_pads[slot].Connect();
+        var watch = Stopwatch.StartNew();
+        while (!Win.PadOn(slot))
+        {
+            if (watch.Elapsed.TotalSeconds > 8) throw new Fail("virtual pad " + (slot + 1) + " did not get place " + (slot + 1));
+            Thread.Sleep(50);
+        }
+    }
+    public void Unplug(int slot)
+    {
+        if (m_pads[slot] == null) return;
+        try { m_pads[slot].Disconnect(); } catch (Exception) { }
+        m_pads[slot] = null;
+        for (int i = 0; i < 60 && Win.PadOn(slot); ++i) Thread.Sleep(50);
+    }
+    public void Set(int slot, Xbox360Button button, bool down) { if (m_pads[slot] != null) m_pads[slot].SetButtonState(button, down); }
+    public void Trigger(int slot, bool right, bool down) { if (m_pads[slot] != null) m_pads[slot].SetSliderValue(right ? Xbox360Slider.RightTrigger : Xbox360Slider.LeftTrigger, (byte)(down ? 255 : 0)); }
+    public void RightStick(int slot, double x, double y)
+    {
+        if (m_pads[slot] == null) return;
+        m_pads[slot].SetAxisValue(Xbox360Axis.RightThumbX, (short)(x * 32767));
+        m_pads[slot].SetAxisValue(Xbox360Axis.RightThumbY, (short)(y * 32767));
+    }
+    public void Tap(int slot, Xbox360Button button) { Tap(slot, button, 120); }
+    public void Tap(int slot, Xbox360Button button, int milliseconds)
+    {
+        Set(slot, button, true);
+        Thread.Sleep(milliseconds);
+        Set(slot, button, false);
+        Thread.Sleep(120);
+    }
+    public void Rest(int slot)
+    {
+        foreach (var button in new[] { Xbox360Button.A, Xbox360Button.B, Xbox360Button.X, Xbox360Button.Y, Xbox360Button.Start, Xbox360Button.Back, Xbox360Button.LeftShoulder, Xbox360Button.Up }) Set(slot, button, false);
+        Trigger(slot, true, false);
+        Trigger(slot, false, false);
+        RightStick(slot, 0, 0);
+    }
+    public void Dispose() { for (int i = 3; i >= 0; --i) Unplug(i); m_client.Dispose(); }
+}
+
+// CSplitMenu::UpdatePointer moves it by a known speed. Its place is in the log at every press of RT, so it is measured
+// at an empty spot near the target; the rest of the way is short.
+public class Pointer
+{
+    readonly Pads m_pads;
+    readonly Log m_menu;
+    readonly double m_square;
+    public readonly int Slot;
+    public double X, Y;
+    double m_gain = 1;
+    public Pointer(Pads pads, Log menu, int slot, double square, PointF start) { m_pads = pads; m_menu = menu; Slot = slot; m_square = square; X = start.X; Y = start.Y; }
+
+    public static double Speed(double push)
+    {
+        double amount = Math.Min(1, (push - 0.27) / 0.73);
+        return 60 + 560 * amount * amount;
+    }
+    // Stick and time for a way across the layout.
+    public static void Plan(double dx, double dy, double square, double gain, out double push, out double rx, out double ry, out double seconds)
+    {
+        double ux = dx / square, uy = -dy, way = Math.Sqrt(ux * ux + uy * uy);
+        push = way > 100 ? 0.8 : way > 25 ? 0.55 : 0.32;
+        seconds = way / (Speed(push) * gain);
+        rx = way < 0.01 ? 0 : push * ux / way;
+        ry = way < 0.01 ? 0 : push * uy / way;
+    }
+    public void Move(double x, double y)
+    {
+        double push, rx, ry, seconds;
+        Plan(x - X, y - Y, m_square, m_gain, out push, out rx, out ry, out seconds);
+        if (seconds < 0.02) return;
+        var watch = Stopwatch.StartNew();
+        m_pads.RightStick(Slot, rx, ry);
+        while (watch.Elapsed.TotalSeconds < seconds) Thread.Sleep(seconds - watch.Elapsed.TotalSeconds > 0.03 ? 10 : 0);
+        m_pads.RightStick(Slot, 0, 0);
+        X = x; Y = y;
+        Thread.Sleep(150);
+    }
+    public void Hold(bool down) { m_pads.Trigger(Slot, true, down); }
+    // A press of RT; true and the real place if the menu saw it.
+    public bool Press(int milliseconds, out Match line)
+    {
+        m_menu.Mark();
+        Hold(true);
+        line = m_menu.Wait("Menu: pad " + (Slot + 1) + @"'s pointer pressed at (-?\d+),(-?\d+) \(row (-?\d+), pad (\d+)\)", 2);
+        if (milliseconds > 0) { Thread.Sleep(milliseconds); Hold(false); Thread.Sleep(150); }
+        if (line == null) return false;
+        X = double.Parse(line.Groups[1].Value, CultureInfo.InvariantCulture);
+        Y = double.Parse(line.Groups[2].Value, CultureInfo.InvariantCulture);
+        return true;
+    }
+    // To a place, by way of the empty strip below the rows, where the position can be measured.
+    public void Go(PointF to)
+    {
+        double viaX = Math.Max(10, Math.Min(780, to.X));
+        for (int i = 0; i < 5; ++i)
+        {
+            double fromX = X, fromY = Y;
+            Move(viaX, 447);
+            Match line;
+            if (!Press(80, out line)) throw new Fail("the pointer of pad " + (Slot + 1) + " did not answer to RT");
+            if (Math.Abs(X - viaX) < 5 && Math.Abs(Y - 447) < 8) break;
+            // How far it came for how far it should: the frame rate makes it a little slower or faster.
+            double planned = Math.Sqrt(Math.Pow((viaX - fromX) / m_square, 2) + Math.Pow(447 - fromY, 2)), real = Math.Sqrt(Math.Pow((X - fromX) / m_square, 2) + Math.Pow(Y - fromY, 2));
+            if (planned > 60 && real > 20) m_gain = Math.Max(0.5, Math.Min(1.6, m_gain * real / planned));
+        }
+        Move(to.X, to.Y);
+    }
+}
+}

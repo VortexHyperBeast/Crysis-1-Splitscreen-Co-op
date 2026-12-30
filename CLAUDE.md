@@ -63,6 +63,7 @@ fed by its own pad.
 - Resolution and scaling changes during a game passed on the Ally (test135).
 - Each pre-release also has `CrysisSplitScreen-public.zip` = the same files without the PDB, for the public release.
 - Everything learned per build up to test135 (logs, test commands, chapter details, limits): `docs/HISTORY.md`. Grep it, don't read it whole.
+- Test driver: `scripts/split-drive.ps1` + `scripts/split-drive/*.cs` (C# 5) runs the check list by itself with 4 ViGEm pads: groups setup, skips, scopes, session, start, steam; needs ViGEm driver and client package. Not run on a device yet.
 - Test helpers: `-TestHelpers`, commands in `Code/SplitTest.h`. CONTINUE starts a chapter from its beginning. Several monitors are switched off (`kSeveralMonitors`, `SeveralMonitors` in Launcher.cs).
 
 ## Known bugs (unfixed)
