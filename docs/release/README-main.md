@@ -89,6 +89,10 @@ No file of the game is replaced and nothing is downloaded.
 
 **The normal Crysis:** hold **SHIFT** while you press PLAY.
 
+**Already using c1-launcher?** Leave it as it is, with or without its launch option
+in Steam: the mod does not replace its `Crysis.exe`. The co-op always runs in
+DirectX 10, also with `-dx9` in the launch options.
+
 ### Uninstall
 
 Delete `Mods\CrysisCoop`, `Bin32\avifil32.dll`, `Bin64\avifil32.dll`,
@@ -102,6 +106,10 @@ Delete `Mods\CrysisCoop`, `Bin32\avifil32.dll`, `Bin64\avifil32.dll`,
 - CONTINUE starts at the beginning of the chapter your team reached.
 - Barrels, crates and soldiers can't be picked up and thrown: the game switches
   that off in multiplayer, and co-op runs as multiplayer.
+- Texture and gameplay mods for Crysis (such as Maximum Immersion or Enhanced
+  Edition) are not tested with the co-op. After you install or remove one, the next
+  start may build the co-op levels again. Every player's view loads its own
+  textures, so large ones need a lot of video memory.
 
 ## Is it safe?
 
