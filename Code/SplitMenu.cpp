@@ -624,10 +624,15 @@ void CSplitMenu::LeavePad(int pad)
         }
 }
 
+bool CSplitMenu::HasInput(int player) const
+{
+    return m_keyboardPlayer == player + 1 || (m_padOf[player] >= 0 && m_pads[m_padOf[player]].connected);
+}
+
 int CSplitMenu::Joined() const
 {
     int joined = 0;
-    for (int p = 0; p < m_players; ++p) if (m_padOf[p] >= 0 || m_keyboardPlayer == p + 1) ++joined;
+    for (int p = 0; p < m_players; ++p) if (HasInput(p)) ++joined;
     return joined;
 }
 
@@ -637,16 +642,17 @@ void CSplitMenu::Start()
     if (!joined)
     {
         m_message = "NOBODY HAS JOINED YET: PRESS START ON A CONTROLLER";
+        CryLogAlways("[SplitScreen] Menu: START GAME, but nobody has joined");
         m_messageUntil = Now() + 4;
         return;
     }
-    // Free places are left out: the game starts with those who joined, the others can join later.
+    // Free places, and players whose saved pad is off, are left out: the game starts with those who joined, the others can join later.
     if (joined < m_players)
     {
         int next = 0, keyboard = 0;
         for (int p = 0; p < m_players; ++p)
         {
-            if (m_padOf[p] < 0 && m_keyboardPlayer != p + 1) continue;
+            if (!HasInput(p)) continue;
             if (m_keyboardPlayer == p + 1) keyboard = next + 1;
             m_padOf[next++] = m_padOf[p];
         }
@@ -655,14 +661,6 @@ void CSplitMenu::Start()
         m_players = joined;
         m_keyboardPlayer = keyboard;
     }
-    // A saved pad that is off: say so once; START again goes on (it can be switched on later).
-    for (int p = 0; p < m_players; ++p)
-        if (m_padOf[p] >= 0 && !m_pads[m_padOf[p]].connected && m_keyboardPlayer != p + 1 && Now() > m_padWarnUntil)
-        {
-            m_message.Format("PLAYER %d'S CONTROLLER IS OFF: TURN IT ON, OR PRESS START GAME AGAIN", p + 1);
-            m_messageUntil = m_padWarnUntil = Now() + 6;
-            return;
-        }
     if (m_layout == 2 && m_players > 1 && GetSystemMetrics(SM_CMONITORS) < 2)
     {
         m_message = "THIS SCREEN SETTING NEEDS AT LEAST TWO MONITORS";
@@ -2056,7 +2054,7 @@ void CSplitMenu::Draw()
         if (m_keyboardPlayer == p + 1) input += input.empty() ? "KEYBOARD & MOUSE" : " + KB/M";
         if (input.empty()) input = "PRESS START TO JOIN";
         const bool missing = m_padOf[p] >= 0 && !m_pads[m_padOf[p]].connected;
-        if (missing) input += " (NOT CONNECTED)";
+        if (missing) input += HasInput(p) ? " (PAD NOT CONNECTED)" : " IS OFF: PRESS START TO JOIN";
         DrawLabel(x + w * 0.5f, drawn ? middle + icon * 0.5f + 5 : middle, input.c_str(), 17, missing ? 1.0f : 0.9f, missing ? 0.4f : 0.9f, missing ? 0.3f : 0.9f, 1, true);
     }
 

@@ -171,7 +171,8 @@ private:
     // Saved settings
     int m_players = 2;
     int m_layout = 0;           // 0 top/bottom, 1 side by side, 2 one per monitor
-    int Joined() const;                  // players with a pad or the keyboard
+    bool HasInput(int player) const;     // a pad that is on, or the keyboard
+    int Joined() const;                  // players who have one
     int m_padOf[MaxPlayers] = {-1, -1, -1, -1};
     int m_keyboardPlayer = 1;   // 0 = nobody
     int m_chapter = 0;
@@ -181,7 +182,6 @@ private:
     struct STestMouse { bool drag = false; int step = -1, scan = 0; unsigned long flags = 0; float x = 0, y = 0, toX = 0, toY = 0, next = 0; string text; } m_testMouse;
     void LogState(bool mainMenu);   // -split_test: the screen in words, for test scripts
     string m_loggedState;
-    float m_padWarnUntil = -1;   // START was pressed with a player's pad off
     int m_reached = -1;   // chapter the last session reached (progress.cfg), or -1
     void LoadProgress();
     int m_difficulty = 2;       // 1-4
