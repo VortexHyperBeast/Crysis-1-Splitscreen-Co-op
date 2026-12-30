@@ -71,7 +71,7 @@ const bool kSeveralMonitors = false;
 enum : unsigned short
 {
     Pad_Up = 0x0001, Pad_Down = 0x0002, Pad_Left = 0x0004, Pad_Right = 0x0008,
-    Pad_Start = 0x0010, Pad_Back = 0x0020, Pad_A = 0x1000, Pad_B = 0x2000, Pad_X = 0x4000, Pad_Y = 0x8000,
+    Pad_Start = 0x0010, Pad_Back = 0x0020, Pad_Grab = 0x0200 /* RB, or RT */, Pad_A = 0x1000, Pad_B = 0x2000, Pad_X = 0x4000, Pad_Y = 0x8000,
 };
 struct SXInputState
 {
@@ -220,6 +220,8 @@ void CSplitMenu::Open()
     m_open = true;
     StartTaps();
     m_dragPad = -1;
+    for (SPointer& pointer : m_pointers) pointer = SPointer();
+    m_pointersAt = Now();
     m_row = Row_Start;
     m_openedAt = Now();
     m_navLogs = 0;
@@ -299,10 +301,13 @@ void CSplitMenu::PollPads()
         SXInputState state = {};
         pad.connected = getState && getState(DWORD(i), &state) == ERROR_SUCCESS;
         pad.buttons = pad.connected ? state.buttons : 0;
+        if (pad.connected && state.rightTrigger > (pad.previous & Pad_Grab ? 60 : 110)) pad.buttons |= Pad_Grab;
         const LONG taps = InterlockedExchange(&g_taps[i], 0);
         if (m_open && pad.connected) pad.buttons = static_cast<unsigned short>(pad.buttons | (taps & (Pad_Start | Pad_A | Pad_B | Pad_X | Pad_Y)));   // pressed and let go since the last frame
         pad.lx = pad.connected ? state.lx / 32767.0f : 0;
         pad.ly = pad.connected ? state.ly / 32767.0f : 0;
+        pad.rx = pad.connected ? state.rx / 32767.0f : 0;
+        pad.ry = pad.connected ? state.ry / 32767.0f : 0;
         const bool waited = pad.waitRest;
         ReadDirections(pad);
         // What a pad does while the screen opens, for a stick that is still held.
@@ -384,12 +389,15 @@ void CSplitMenu::Update()
         return;
     }
     if (!mainMenu) { Close(); return; }
-    for (int i = 0; i < MaxPlayers && m_open; ++i)
+    const float time = clamp_tpl(Now() - m_pointersAt, 0.0f, 0.1f);
+    m_pointersAt = Now();
+    for (int i = 0; i < MaxPlayers && m_open && m_startedAt < 0; ++i)
     {
         const SPad& pad = m_pads[i];
-        if (!pad.connected) continue;
+        if (!pad.connected) { m_pointers[i] = SPointer(); continue; }
         int player = -1;
         for (int p = 0; p < MaxPlayers; ++p) if (m_padOf[p] == i) player = p;
+        if (UpdatePointer(i, player, time)) continue;
         if (player < 0 && (pad.Pressed(Pad_Start) || (pad.Pressed(Pad_A) && m_row != Row_Cancel))) { JoinPad(i); continue; }
         if (pad.Pressed(Pad_X)) { LeavePad(i); continue; }
         const int up = (pad.nav & Pad_Up) ? -1 : (pad.nav & Pad_Down) ? 1 : 0;
@@ -408,6 +416,98 @@ void CSplitMenu::Update()
                 Now() - m_openedAt, pad.lx, pad.ly, int(pad.buttons));
         Navigate(up, side, pad.Pressed(Pad_A), pad.Pressed(Pad_B));
     }
+}
+
+// The pointer of one pad. True: its buttons belong to the pointer this time.
+bool CSplitMenu::UpdatePointer(int index, int player, float time)
+{
+    const SPad& pad = m_pads[index];
+    SPointer& pointer = m_pointers[index];
+    const float now = Now(), push = sqrtf(pad.rx * pad.rx + pad.ry * pad.ry), rest = 0.27f;
+    const bool moved = push > rest, pressed = pad.Pressed(Pad_Grab);
+    if ((moved || pressed) && !pointer.shown)
+    {
+        // It starts on the pad's own picture: on the player's view, or in the row of pads.
+        pointer.shown = true;
+        pointer.x = kMonX + (kMonW - (3 * kChipStep + kChipW)) * 0.5f + index * kChipStep + kChipW * 0.5f;
+        pointer.y = kTrayY + kChipH * 0.5f;
+        if (player >= 0 && player < m_players)
+        {
+            float x, y, w, h;
+            PlayerRect(player, x, y, w, h);
+            pointer.x = x + w * 0.5f;
+            pointer.y = y + h * 0.5f;
+        }
+    }
+    if (!pointer.shown) return false;
+    if (moved)
+    {
+        // Slow near the middle, for small steps; the same speed in every direction on every screen shape.
+        const float amount = min(1.0f, (push - rest) / (1 - rest)), speed = (60 + 560 * amount * amount) * time / push;
+        pointer.x = clamp_tpl(pointer.x + pad.rx * speed * SMenuCanvas(*this).square, 0.0f, 796.0f);
+        pointer.y = clamp_tpl(pointer.y - pad.ry * speed, 0.0f, 592.0f);
+    }
+    if (moved || (pad.buttons & Pad_Grab)) pointer.usedAt = now;
+    if (pointer.drag >= 0)
+    {
+        if (pad.Pressed(Pad_B)) pointer.drag = -1;   // put back
+        else if (!(pad.buttons & Pad_Grab)) { DropSetupPad(pointer.drag, pointer.x, pointer.y); pointer.drag = -1; }
+        return true;
+    }
+    if (pressed)
+    {
+        const int row = RowAt(pointer.x, pointer.y);
+        if (row < 0) pointer.drag = SetupPadAt(pointer.x, pointer.y);
+        else if (player >= 0) ClickRow(pointer.x, pointer.y, false);
+        CryLogAlways("[SplitScreen] Menu: pad %d's pointer pressed at %.0f,%.0f (row %d, pad %d)", index + 1, pointer.x, pointer.y, row, pointer.drag + 1);
+        return true;
+    }
+    // The left stick and the D-pad go on with the rows.
+    if (pad.nav || now - pointer.usedAt > 5) { pointer.shown = false; return false; }
+    // A would press the selected row, START GAME at first, although the pointer is on a pad.
+    if (player >= 0 && pad.Pressed(Pad_A) && SetupPadAt(pointer.x, pointer.y) >= 0)
+    {
+        m_message = "HOLD RT TO GRAB A PAD, LET GO TO DROP IT";
+        m_messageUntil = now + 3;
+        return true;
+    }
+    return false;
+}
+
+bool CSplitMenu::Dragged(int pad) const
+{
+    if (pad < 0) return false;
+    if (m_dragPad == pad) return true;
+    for (const SPointer& pointer : m_pointers) if (pointer.drag == pad) return true;
+    return false;
+}
+
+// Dropped on a player: they get this pad, and whoever had it gets theirs.
+void CSplitMenu::DropSetupPad(int pad, float x, float y)
+{
+    for (int p = 0; p < m_players; ++p)
+    {
+        float px, py, pw, ph;
+        PlayerRect(p, px, py, pw, ph);
+        if (x < px || x > px + pw || y < py || y > py + ph) continue;
+        for (int other = 0; other < MaxPlayers; ++other)
+            if (other != p && m_padOf[other] == pad) m_padOf[other] = m_padOf[p];
+        m_padOf[p] = pad;
+        CryLogAlways("[SplitScreen] Menu: pad %d dragged to player %d", pad + 1, p + 1);
+        break;
+    }
+}
+
+void CSplitMenu::ClickRow(float x, float y, bool back)
+{
+    const int row = RowAt(x, y);
+    if (row < 0) return;
+    m_row = row;
+    if (row >= Row_Start) { Activate(row); return; }
+    // The left third of a row is its "<" (back), the rest ">" (forward); right click goes back.
+    float rx, ry, rw, rh;
+    RowRect(row, rx, ry, rw, rh);
+    Change(row, back || x < rx + rw / 3 ? -1 : 1);
 }
 
 void CSplitMenu::LogState(bool mainMenu)
@@ -673,20 +773,8 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
     if (event.deviceId == eDI_XI) return true; // pads are read directly
     if (event.keyId == eKI_Mouse1 && event.state == eIS_Released && m_dragPad >= 0)
     {
-        // Dropped on a player: they get this pad, and whoever had it gets theirs.
         float x = 0, y = 0;
-        if (MousePosition(x, y))
-            for (int p = 0; p < m_players; ++p)
-            {
-                float px, py, pw, ph;
-                PlayerRect(p, px, py, pw, ph);
-                if (x < px || x > px + pw || y < py || y > py + ph) continue;
-                for (int other = 0; other < MaxPlayers; ++other)
-                    if (other != p && m_padOf[other] == m_dragPad) m_padOf[other] = m_padOf[p];
-                m_padOf[p] = m_dragPad;
-                CryLogAlways("[SplitScreen] Menu: pad %d dragged to player %d", m_dragPad + 1, p + 1);
-                break;
-            }
+        if (MousePosition(x, y)) DropSetupPad(m_dragPad, x, y);
         m_dragPad = -1;
         return true;
     }
@@ -706,19 +794,8 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
     {
         float x = 0, y = 0;
         if (!MousePosition(x, y)) break;
-        const int row = RowAt(x, y);
-        if (row < 0 && event.keyId == eKI_Mouse1) m_dragPad = SetupPadAt(x, y);
-        if (row < 0) break;
-        m_row = row;
-        if (row >= Row_Start) Activate(row);
-        // The left third of a row is its "<" (back), the rest ">" (forward); right click goes back.
-        else
-        {
-            float rx, ry, rw, rh;
-            RowRect(row, rx, ry, rw, rh);
-            const bool back = event.keyId == eKI_Mouse2 || x < rx + rw / 3;
-            Change(row, back ? -1 : 1);
-        }
+        if (RowAt(x, y) >= 0) ClickRow(x, y, event.keyId == eKI_Mouse2);
+        else if (event.keyId == eKI_Mouse1) m_dragPad = SetupPadAt(x, y);
         break;
     }
     default: break;
@@ -1957,7 +2034,7 @@ void CSplitMenu::Draw()
         const bool drawn = m_padOf[p] >= 0;
         const float icon = drawn ? min(46.0f, h * 0.34f) : 0;
         const float middle = y + h * 0.5f;
-        if (drawn) SplitArt::PadIcon(canvas, x + w * 0.5f, middle, icon, m_pads[m_padOf[p]].connected ? color : SplitArt::Color{0.5f, 0.5f, 0.5f}, m_dragPad == m_padOf[p] ? 0.25f : 1, m_padOf[p] + 1);
+        if (drawn) SplitArt::PadIcon(canvas, x + w * 0.5f, middle, icon, m_pads[m_padOf[p]].connected ? color : SplitArt::Color{0.5f, 0.5f, 0.5f}, Dragged(m_padOf[p]) ? 0.25f : 1, m_padOf[p] + 1);
         DrawLabel(x + w * 0.5f, middle - (drawn ? icon * 0.5f + 21 : 22), name.c_str(), 20, c[0], c[1], c[2], 1, true);
         string input;
         if (m_padOf[p] >= 0) input.Format("PAD %d", m_padOf[p] + 1);
@@ -1989,9 +2066,6 @@ void CSplitMenu::Draw()
         DrawLabel(x + kChipW * 0.5f, kTrayY + 15, state.c_str(), 13, dim * 0.8f, dim * 0.8f, dim * 0.8f, 1, true);
     }
 
-    float dragX = 0, dragY = 0;
-    if (DraggedPad(dragX, dragY)) SplitArt::PadIcon(canvas, dragX, dragY, 50, {0.85f, 0.90f, 0.87f}, 1, m_dragPad + 1);
-
     // START / CANCEL.
     for (int row = Row_Start; row < Row_Count; ++row)
     {
@@ -2020,5 +2094,20 @@ void CSplitMenu::Draw()
     case Row_Tags: help = "NAMES OVER TEAMMATES. EVERY PLAYER CAN CHANGE THIS WHILE PLAYING"; break;
     }
     DrawLabel(400, 420, help, 18, 0.72f, 0.77f, 0.74f, 1, true);
-    DrawLabel(400, 572, "PADS: START JOINS   A SELECT   X LEAVE   B BACK      KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK, DRAG PADS", 15, 0.6f, 0.65f, 0.62f, 1, true);
+    const char* pads = "PADS: START JOINS   A SELECT   X LEAVE   B BACK   RIGHT STICK MOVES A POINTER, HOLD RT TO DRAG PADS";
+    DrawLabel(400, 553, pads, SplitArt::Fit(pads, 15, 780, min(canvas.square, 1.0f)), 0.6f, 0.65f, 0.62f, 1, true);
+    DrawLabel(400, 573, "KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK, DRAG PADS", 15, 0.6f, 0.65f, 0.62f, 1, true);
+
+    // On top of everything: what is carried, and the pads' pointers.
+    float dragX = 0, dragY = 0;
+    if (DraggedPad(dragX, dragY)) SplitArt::PadIcon(canvas, dragX, dragY, 50, {0.85f, 0.90f, 0.87f}, 1, m_dragPad + 1);
+    for (int i = 0; i < MaxPlayers; ++i)
+    {
+        const SPointer& pointer = m_pointers[i];
+        if (!pointer.shown) continue;
+        SplitArt::Color color = {0.85f, 0.90f, 0.87f};
+        for (int p = 0; p < MaxPlayers; ++p) if (m_padOf[p] == i) color = SplitArt::kPlayers[p];
+        if (pointer.drag >= 0) SplitArt::PadIcon(canvas, pointer.x, pointer.y, 50, {0.85f, 0.90f, 0.87f}, 1, pointer.drag + 1);
+        SplitArt::Pointer(canvas, pointer.x, pointer.y, color, 1);
+    }
 }

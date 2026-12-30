@@ -106,6 +106,23 @@ inline void PadIcon(Canvas& canvas, float cx, float cy, float h, const Color& c,
     }
 }
 
+// A pointer moved with a pad: an arrow in the player's colour, its tip at x, y.
+inline void Pointer(Canvas& canvas, float x, float y, const Color& c, float a)
+{
+    const int rows = 20;
+    const float h = 24;
+    auto arrow = [&](float grow, const Color& color)
+    {
+        for (int i = 0; i < rows; ++i)
+        {
+            const float v = (i + 0.5f) / rows, across = v < 0.72f ? v * 0.72f : (1 - v) * 1.85f;
+            canvas.Rect(x - grow * canvas.square, y + i * h / rows - grow, (across * h + 2 * grow) * canvas.square, h / rows + 2 * grow, color, a);
+        }
+    };
+    arrow(1.8f, {0, 0, 0});
+    arrow(0, c);
+}
+
 // A panel with one cut corner, like the game's own menu buttons.
 inline void CutPanel(Canvas& canvas, const Area& area, float cut, const Color& c, float a)
 {

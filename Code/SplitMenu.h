@@ -76,6 +76,7 @@ private:
         bool connected = false;
         unsigned short buttons = 0, previous = 0;
         float lx = 0, ly = 0;
+        float rx = 0, ry = 0;
         unsigned short nav = 0;        // directions to move this frame (with key repeat)
         unsigned short heldDirection = 0;
         float repeatAt = 0;
@@ -138,6 +139,13 @@ private:
     int m_buttonPad = -1;        // the pad that pressed it
     float m_buttonHover = 0;
     int m_dragPad = -1;          // setup screen: the pad the mouse is moving
+    // Setup screen: every pad has a pointer of its own, moved with the right stick; RT or RB is its mouse button.
+    struct SPointer { bool shown = false; float x = 400, y = 300, usedAt = 0; int drag = -1; } m_pointers[MaxPlayers];
+    float m_pointersAt = 0;
+    bool UpdatePointer(int pad, int player, float time);
+    void DropSetupPad(int pad, float x, float y);
+    void ClickRow(float x, float y, bool back);
+    bool Dragged(int pad) const;
     void DrawRect(float x, float y, float w, float h, float r, float g, float b, float a) const;
     void DrawLabel(float x, float y, const char* text, float size, float r, float g, float b, float a, bool center = false) const;
     void DrawLabelWide(float x, float y, const char* text, float size, float sx, float r, float g, float b, float a, bool center) const;

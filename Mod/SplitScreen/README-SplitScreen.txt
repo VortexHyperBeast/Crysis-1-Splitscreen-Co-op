@@ -10,12 +10,15 @@ INSTALL
 1. Drag everything in this zip into the Crysis folder (the folder that
    contains Bin32 and Bin64). In Steam: right-click Crysis > Manage > Browse
    local files. No file of the game is replaced.
-2. Press PLAY in Steam. The game starts in its main menu.
+2. Press PLAY in Steam. If Steam asks what to start, pick "Play Crysis"; the
+   second entry, which has no name, opens the co-op too. The game starts in
+   its main menu.
    Without Steam, start Crysis as usual.
    Any button skips the videos before the main menu.
 3. Click the big SPLITSCREEN CO-OP button on the right (or press F2, or
    BACK + START on any pad). Every player presses START on their pad to join
-   (X leaves); the mouse can drag pads to other players. Pick the screen
+   (X leaves). To give a pad to another player, drag it with the mouse, or
+   move the pointer with the right stick and hold RT. Pick the screen
    layout, who gets keyboard & mouse, chapter and difficulty, then
    START GAME.
    The game reopens with one window per player.

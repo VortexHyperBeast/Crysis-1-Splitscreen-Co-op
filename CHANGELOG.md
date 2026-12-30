@@ -2,7 +2,10 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test147 (release candidate)
+## test148 (not in the game yet)
+- **Co-op menu:** the right stick of any pad moves a pointer; hold RT (or RB) to grab a pad, let go to drop it on a player. RT also clicks the options and START GAME.
+
+## test147
 - **Cutscenes:** the skip line stands in the bottom left corner, below the subtitles, and says that the others still have to hold the button once somebody voted.
 
 ## test146

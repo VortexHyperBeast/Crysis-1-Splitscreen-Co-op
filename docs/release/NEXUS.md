@@ -7,7 +7,7 @@
 
 The full Crysis (2007) campaign in local split-screen co-op: all 11 chapters, 2 to 4 players, one Xbox pad each, and keyboard and mouse for one of them if you like. Shared cutscenes, objectives and vehicles, reviving, and dropping in and out with START. Player 1 is the host: when they leave, the game ends for everyone. Any button skips the videos before the main menu; a cutscene is skipped once every player holds Back (F5 on the keyboard).
 
-*Install:* drag everything in the zip into your Crysis folder (the one with Bin32 and Bin64) and press PLAY in Steam. The first start builds the co-op levels from your own game files. For the normal Crysis, hold SHIFT while you press PLAY.
+*Install:* drag everything in the zip into your Crysis folder (the one with Bin32 and Bin64) and press PLAY in Steam. The first start builds the co-op levels from your own game files. If Steam asks what to start, pick "Play Crysis"; the second entry, which has no name, opens the co-op too. For the normal Crysis, hold SHIFT while you press PLAY.
 
 *Uninstall:* delete the files again; the list is in README-SplitScreen.txt. No file of the game is replaced.
 

@@ -46,7 +46,8 @@
 - **In-game setup**: a big SPLITSCREEN CO-OP button in the main menu. Every
   player presses START to join, and you pick the layout, keyboard & mouse,
   chapter, difficulty and subtitles on one screen. It remembers the chapter
-  your team reached.
+  your team reached. Drag the pads between the views with the mouse, or with a
+  pad's right stick and RT.
 - **Quick to start**: any button skips the videos before the main menu, and
   START GAME starts with whoever has joined.
 - **Drop in, drop out**: press START on a free pad in a running game to join.
@@ -76,7 +77,8 @@
 1. Download the zip from the [latest release](../../releases/latest).
 2. Drag everything in it into your Crysis folder, the one that contains `Bin32`
    and `Bin64`. In Steam: right-click Crysis > Manage > Browse local files.
-3. Press **PLAY** in Steam.
+3. Press **PLAY** in Steam. If Steam asks what to start, pick **Play Crysis**; the
+   second entry, which has no name, opens the co-op too.
 
 That is all. The first start builds the co-op levels from your own game files.
 That took about 10 seconds on a ROG Ally and can take a few minutes on a slow
