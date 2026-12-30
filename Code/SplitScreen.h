@@ -68,6 +68,7 @@ bool PadButtonDown(unsigned short mask);
 bool PadRightTrigger();
 // The player's pad was there and is gone (never for the keyboard player).
 bool PadLost();
+bool NoInput();   // this player has no pad that is on, and not the keyboard either
 // The connection to the co-op server ended (EDisconnectionCause).
 void OnDisconnected(int cause);
 void OnClosing();

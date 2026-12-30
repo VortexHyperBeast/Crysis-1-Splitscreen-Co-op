@@ -1351,17 +1351,29 @@ bool SplitScreen::PadButtonDown(unsigned short mask)
     struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
     return !g_padPaused && g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && (state.buttons & mask) == mask;
 }
+// Asking for a pad that is not there is slow: twice a second is enough.
+static bool PadPresent()
+{
+    static bool s_present = false;
+    static float s_next = 0;
+    static int s_pad = -1;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < s_next && s_pad == g_pad) return s_present;
+    s_next = now + 0.5f;
+    s_pad = g_pad;
+    PadState state = {};
+    return s_present = g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS;
+}
+bool SplitScreen::NoInput()
+{
+    if (g_player <= 0 || g_kbm || !g_getState || !gEnv->pTimer) return false;
+    return g_pad < 0 || !PadPresent();
+}
 bool SplitScreen::PadLost()
 {
-    // Asking for a pad that is not there is slow: twice a second is enough.
     static bool s_seen = false, s_lost = false;
-    static float s_next = 0;
     if (g_kbm || g_pad < 0 || !g_getState || !gEnv->pTimer) return false;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
-    if (now < s_next) return s_lost;
-    s_next = now + 0.5f;
-    PadState state = {};
-    const bool present = g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS;
+    const bool present = PadPresent();
     s_seen = s_seen || present;
     const bool lost = s_seen && !present;
     if (lost != s_lost) CryLogAlways("[SplitScreen] Pad %d %s", g_pad, lost ? "lost: notice shown" : "is back");

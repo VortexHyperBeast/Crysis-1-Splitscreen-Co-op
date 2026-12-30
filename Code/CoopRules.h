@@ -97,7 +97,8 @@ public:
     {
         int id = 0;
         bool vote = true;
-        void SerializeWith(TSerialize ser) { ser.Value("id", id); ser.Value("vote", vote); }
+        int input = -1;   // 0 or 1: no vote, but whether this player's pad is on
+        void SerializeWith(TSerialize ser) { ser.Value("id", id); ser.Value("vote", vote); ser.Value("input", input); }
     };
     struct SkipVoteStateParams
     {
@@ -487,6 +488,9 @@ private:
     bool m_voteActive = false, m_voteSkipped = false, m_voted = false;
     bool m_inputListening = false;
     std::set<int> m_votePlayers, m_voteChannels;
+    std::set<int> m_voteAudience;   // everybody connected; m_votePlayers = those who can press something
+    std::set<int> m_voteAway;       // channels of players whose pad is off
+    int m_inputSent = -1;           // client: what it last told the server about its pad
     string m_voteMissing;
     int m_skipTestRole = 0, m_skipTestStep = 0;
     float m_voteStartedAt = 0;

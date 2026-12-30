@@ -152,6 +152,7 @@ int CCoopRules::BeginCutscene(const string& name)
     m_voteSkipped = false;
     m_voteChannels.clear();
     m_votePlayers.clear();
+    m_voteAudience.clear();
     CryLogAlways("[CrysisCoop] SKIP begin id=%d name=%s", m_voteId, name.c_str());
     UpdateSkipVote();
     return m_voteId;
@@ -180,7 +181,7 @@ void CCoopRules::PublishSkipVote()
                 if (!params.missing.empty()) params.missing += ", ";
                 params.missing += name + 6;
             }
-    for (int channel : m_votePlayers)
+    for (int channel : m_voteAudience)
     {
         params.voted = m_voteChannels.count(channel) != 0;
         GetGameObject()->InvokeRMI(ClSkipVoteState(), params, eRMI_ToClientChannel, channel);
@@ -192,14 +193,17 @@ void CCoopRules::UpdateSkipVote()
     if (gEnv->bServer)
     {
         if (!m_voteActive) return;
-        std::set<int> players;
+        std::set<int> players, audience;
         auto* framework = g_pGame->GetIGameFramework();
         IActorIteratorPtr actors = framework->GetIActorSystem()->CreateActorIterator();
         while (IActor* actor = actors->Next())
-            if (actor->IsPlayer() && framework->GetNetChannel(actor->GetChannelId())) players.insert(actor->GetChannelId());
-        if (players != m_votePlayers)
+            if (actor->IsPlayer() && framework->GetNetChannel(actor->GetChannelId())) audience.insert(actor->GetChannelId());
+        // Nobody waits for a player whose pad is off or unplugged; with the pad back they count again.
+        for (int channel : audience) if (!m_voteAway.count(channel)) players.insert(channel);
+        if (players != m_votePlayers || audience != m_voteAudience)
         {
             m_votePlayers = players;
+            m_voteAudience = audience;
             for (auto it = m_voteChannels.begin(); it != m_voteChannels.end(); )
                 if (!players.count(*it)) it = m_voteChannels.erase(it); else ++it;
             PublishSkipVote();
@@ -211,6 +215,18 @@ void CCoopRules::UpdateSkipVote()
                 m_voteId, unsigned(m_voteChannels.size()), unsigned(players.size()), framework->GetServerTime().GetSeconds());
         }
     }
+    if (!gEnv->bServer && gEnv->bClient && g_pGame->GetIGameFramework()->GetClientActor())
+    {
+        const int input = SplitScreen::NoInput() ? 0 : 1;
+        if (input != m_inputSent)
+        {
+            m_inputSent = input;
+            SkipVoteParams params;
+            params.input = input;
+            GetGameObject()->InvokeRMI(SvSkipVote(), params, eRMI_ToServer);
+        }
+    }
+    if (gEnv->bServer) {}
     else if (gEnv->bClient && SplitScreen::TakeSkipPress(m_voteActive))
     {
         CryLogAlways("[SplitScreen] SKIP pressed id=%d voted=%d", m_voteId, m_voted ? 1 : 0);
@@ -597,7 +613,16 @@ IMPLEMENT_RMI(CCoopRules, ClLobbyState)
 
 IMPLEMENT_RMI(CCoopRules, SvSkipVote)
 {
-    ReceiveSkipVote(g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel), params.id, params.vote);
+    const int channel = g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel);
+    if (params.input == 0) m_voteAway.insert(channel);
+    else m_voteAway.erase(channel);   // a vote needs a pad too
+    if (params.input >= 0)
+    {
+        CryLogAlways("[SplitScreen] SKIP channel=%d %s", channel, params.input ? "can vote" : "has no pad: does not count");
+        UpdateSkipVote();
+        return true;
+    }
+    ReceiveSkipVote(channel, params.id, params.vote);
     return true;
 }
 

@@ -2,7 +2,10 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test149 (not in the game yet)
+## test150 (not in the game yet)
+- **Cutscenes:** a player whose controller is off, unplugged or out of battery no longer counts for the skip vote, so the others can skip without them. With the controller back they count again. The keyboard player always counts.
+
+## test149 (built, not in the game)
 - **Binoculars and scopes in wide views:** with two players top and bottom, the dark frame of the binoculars covered only a box in the middle. The area beside it is black now, and the frame runs into it softly. The same goes for the weapon scopes.
 
 ## test148 (not in the game yet)
