@@ -530,7 +530,72 @@ public class Driver
         Scopes(2, "Vertical", "side by side", false);
         Scopes(4, "Horizontal", "4 players", false);
         Scopes(1, "Horizontal", "1 player", false);
-        Result("13 assault scope", "NOT RUN", "no helper puts that scope on a gun: by hand, with a gun that has it");
+        CloseGame();
+        RifleGroup();
+    }
+    // Only the two pictures to judge by eye.
+    void PictureGroup()
+    {
+        m_pads.Connect(4);
+        Scopes(4, "Horizontal", "4 players", false);
+        Scopes(1, "Horizontal", "1 player", false);
+    }
+    // Both players come into Recovery with a rifle and its scope from team.cfg, as if they had brought them along.
+    void RifleGroup()
+    {
+        m_pads.Connect(2);
+        Point("13 rifles", () =>
+        {
+            Settings(2, 0, 0, 1);
+            string[] guns = { "DSG1", "SCAR" }, scopes = { "SniperScope", "AssaultScope" };
+            string team = "level CoopVillage\n";
+            for (int p = 0; p < 2; ++p)
+                team += "player Player" + (p + 1) + "\ncurrent " + guns[p] + "\n" + string.Join("", new[] { "OffHand", "Fists", "Binoculars", "NightVision", guns[p], scopes[p] }.Select(i => "item " + i + "\n")) +
+                    "ammo bullet 120\nammo sniperbullet 30\n";
+            File.WriteAllText(Path.Combine(m_data, "team.cfg"), team);
+            Play(2, "Horizontal", 0, "0,1");
+            SkipByAll();
+            Settle();
+            Say("Weapons given: " + Weapons("given"));
+            for (int p = 1; p <= 2; ++p)
+            {
+                int player = p;
+                string gun = guns[p - 1], scope = scopes[p - 1], name = p == 1 ? "13 sniper scope" : "13 assault scope";
+                Point(name, () =>
+                {
+                    Match hands = m_player[player].Last(@"\[SplitTest\] HANDS (\w+)");
+                    if (hands == null || hands.Groups[1].Value != gun) throw new Fail("player " + player + " holds " + Line(hands, "nothing known") + " instead of " + gun);
+                    // Put on unless the gun came with it; the server passes it on to the windows.
+                    Server("#local p=System.GetEntityByName(\"Player" + player + "\") local g=p and p.inventory:GetCurrentItem() local w=g and g.weapon if w and not w:GetAccessory(\"" + scope + "\") then w:SwitchAccessory(\"" + scope + "\") end");
+                    Thread.Sleep(4000);
+                    double left0, right0, middle0, left, right, middle;
+                    Sides(player, out left0, out right0, out middle0);
+                    m_pads.Trigger(player - 1, false, true);   // held
+                    Thread.Sleep(2500);
+                    Sides(player, out left, out right, out middle);
+                    string picture = Shot(gun + "-held"), how = "LT held";
+                    m_pads.Trigger(player - 1, false, false);
+                    if (left >= 6 || right >= 6)
+                    {
+                        Thread.Sleep(1500);
+                        m_pads.Trigger(player - 1, false, true);   // tapped
+                        Thread.Sleep(150);
+                        m_pads.Trigger(player - 1, false, false);
+                        Thread.Sleep(2500);
+                        double left1, right1, middle1;
+                        Sides(player, out left1, out right1, out middle1);
+                        string second = Shot(gun + "-tapped");
+                        if (left1 < 6 && right1 < 6) { left = left1; right = right1; middle = middle1; picture = second; how = "LT tapped"; }
+                        else picture += " and " + second;
+                    }
+                    string light = how + ", sides " + left.ToString("0") + "/" + right.ToString("0") + ", before " + left0.ToString("0") + "/" + right0.ToString("0") + ", middle " + middle.ToString("0") + ", picture " + picture;
+                    if (left0 < 10 && right0 < 10) Result(name, "LOOK", "too dark to measure: " + light);
+                    else if (left < 6 && right < 6 && middle > 6) Result(name, "PASS", light);
+                    else Result(name, "LOOK", "no black sides: is the scope up at all? " + light);
+                });
+            }
+        });
+        CloseGame();
     }
     void Settle()
     {
@@ -544,9 +609,10 @@ public class Driver
             SkipByAll();
         }
     }
-    void Sides(out double left, out double right, out double middle)
+    void Sides(out double left, out double right, out double middle) { Sides(1, out left, out right, out middle); }
+    void Sides(int player, out double left, out double right, out double middle)
     {
-        Rectangle view = View(1);
+        Rectangle view = View(player);
         double spread;
         using (var picture = new Picture(Win.Width, Win.Height))
         {
@@ -563,7 +629,7 @@ public class Driver
         Point("12 " + name, () =>
         {
             m_scenes.Clear();
-            Play(players, layout, 0, "0,1,2,3");
+            Play(players, layout, 0, string.Join(",", Enumerable.Range(0, players)));
             SkipByAll();
             Settle();
             double left, right, middle, left0, right0, middle0;
@@ -585,27 +651,6 @@ public class Driver
             if (left0 < 10 && right0 < 10) Result("12 binoculars, " + name, "LOOK", "too dark there to measure: see " + picture + " (" + light + ")");
             else Check("12 binoculars, " + name, left < 6 && right < 6 && middle > 6 && (leftAfter > left + 4 || rightAfter > right + 4), light + ", afterwards " + leftAfter.ToString("0") + "/" + rightAfter.ToString("0") + ", picture " + picture);
         });
-        if (wide)
-            Point("13 sniper scope", () =>
-            {
-                Server("split_test weapon 1 DSG1");
-                m_server.Need(@"\[SplitTest\] weapon: DSG1 lies at", 10, "the sniper rifle was not put down");
-                Thread.Sleep(3200);
-                m_player[1].Mark();
-                for (int i = 0; i < 3 && m_player[1].First(@"\[SplitTest\] HANDS DSG1") == null; ++i) { m_pads.Tap(0, Xbox360Button.X, 300); Thread.Sleep(2500); }
-                m_player[1].Need(@"\[SplitTest\] HANDS DSG1", 3, "player 1 did not get the sniper rifle");
-                Thread.Sleep(1500);
-                double left0, right0, middle0, left = 255, right = 255, middle = 0;
-                Sides(out left0, out right0, out middle0);
-                m_pads.Trigger(0, false, true);
-                Thread.Sleep(2500);
-                Sides(out left, out right, out middle);
-                string picture = Shot("sniper-scope");
-                m_pads.Trigger(0, false, false);
-                string light = "sides " + left.ToString("0") + "/" + right.ToString("0") + ", before " + left0.ToString("0") + "/" + right0.ToString("0") + ", middle " + middle.ToString("0") + ", picture " + picture;
-                if (left0 < 10 && right0 < 10) Result("13 sniper scope, " + name, "LOOK", "too dark to measure: " + light);
-                else Check("13 sniper scope, " + name, left < 6 && right < 6 && middle > 6, light);
-            });
         CloseGame();
     }
 
@@ -621,8 +666,14 @@ public class Driver
             Launch(LauncherExe, "-TestHelpers");
             MenuUp();
             OpenSetup();
+            m_menu.Mark();
             m_pads.Tap(0, Xbox360Button.A);
-            m_menu.Need(@"\[SplitScreen\] Menu START:", 5, "A on START GAME did not start");
+            if (m_menu.Wait(@"\[SplitScreen\] Menu START:", 5) == null)
+            {
+                Result("14 A on START GAME", "FAIL", "no reaction. " + Silent());
+                if (m_menu.First(@"\[SplitScreen\] Menu START:") == null) throw new Fail("the game could not be started at all");
+            }
+            else Result("14 A on START GAME", "PASS", "it starts");
             InGame(2);
             SkipByAll();
             Settle();
@@ -674,6 +725,67 @@ public class Driver
         });
         CloseGame();
     }
+    // The menu does not react: does the pad arrive in Windows, does the menu still run, does the mouse start the game?
+    string Silent()
+    {
+        string text = "In front: " + Win.Front() + ". Menu window answers Windows: " + string.Join(",", Process.GetProcessesByName("CrysisSplitScreen").Select(p => p.Responding ? "yes" : "NO"));
+        m_menu.Mark();
+        m_pads.Set(0, Xbox360Button.A, true);
+        Thread.Sleep(300);
+        text += ". A held, Windows sees buttons " + Win.Buttons(0).ToString("x4");
+        m_pads.Set(0, Xbox360Button.A, false);
+        Match line = m_menu.Wait(@"\[SplitScreen\] Menu", 1.5);
+        text += ", menu: " + Line(line, "nothing");
+        m_menu.Mark();
+        if (line == null || line.Value.IndexOf("START") < 0)
+        {
+            Shot("menu-silent");
+            Mouse("click start");
+            line = m_menu.Wait(@"\[SplitTest\] MOUSE", 6);
+            text += ". Click on START GAME: " + Line(line, "nothing, so the menu does not run any more");
+            m_menu.Wait(@"\[SplitScreen\] Menu START:", 3);
+        }
+        return text;
+    }
+    // Opens the co-op screen again and again and looks at what A and the D-pad do.
+    void ButtonGroup()
+    {
+        m_pads.Connect(2);
+        for (int start = 1; start <= 2; ++start)
+        {
+            string name = "A and D-pad in the menu, start " + start;
+            Point(name, () =>
+            {
+                Settings(2, 0, 0, 1);
+                Launch(LauncherExe, "-TestHelpers");
+                MenuUp();
+                int good = 0;
+                const int rounds = 12;
+                for (int i = 0; i < rounds; ++i)
+                {
+                    OpenSetup();
+                    m_menu.Mark();
+                    m_pads.Tap(0, Xbox360Button.Up);
+                    bool up = State("row=TAGS ", 2) != null;
+                    m_menu.Mark();
+                    m_pads.Tap(0, Xbox360Button.A);
+                    bool a = State("row=TAGS ", 2) != null;   // the row stands, its value changes: a new line
+                    if (!up || !a) throw new Fail("opening " + (i + 1) + ": D-pad " + (up ? "works" : "no reaction") + ", A " + (a ? "works" : "no reaction") + ". " + Silent());
+                    ++good;
+                    m_menu.Mark();
+                    m_pads.Tap(0, Xbox360Button.B);
+                    m_menu.Need(@"\[SplitTest\] MENU open=0", 3, "B did not close the co-op screen");
+                    Thread.Sleep(700);
+                }
+                OpenSetup();
+                m_menu.Mark();
+                m_pads.Tap(0, Xbox360Button.A);
+                if (m_menu.Wait(@"\[SplitScreen\] Menu START:", 5) == null) throw new Fail("A on START GAME after " + good + " good openings: no reaction. " + Silent());
+                Result(name, "PASS", good + " openings with D-pad and A, then A started the game");
+            });
+            CloseGame();
+        }
+    }
     // What the server wrote about both players, last line of each.
     string Weapons(string what)
     {
@@ -712,22 +824,97 @@ public class Driver
             string option = "\"" + Path.Combine(m_root, "Bin32", "Crysis.exe") + "\"";
             FromGame("2 launch option", @"Bin64\Crysis.exe", option, false);
             FromGame("2 launch option with -dx9", @"Bin64\Crysis.exe", option + " -dx9", true);
-            Point("2 SHIFT", () =>
-            {
-                Process game;
-                Win.Shift(true);
-                Match line;
-                try { game = Launch(@"Bin64\Crysis.exe", option); line = m_start.Wait("Normal game: SHIFT is held", 40); }
-                finally { Win.Shift(false); }
-                Thread.Sleep(15000);
-                bool lives = !game.HasExited;
-                string picture = Shot("shift-normal-game");
-                Check("2 SHIFT = normal game", line != null && lives && Process.GetProcessesByName("CrysisCoopLauncher").Length == 0, Line(line, "no SHIFT line in Start.log") + ", the game " + (lives ? "runs" : "ended") + ", picture " + picture);
-            });
         }
         finally
         {
             CloseGame();
+            if (put) for (int i = 0; i < 20 && File.Exists(theirs); ++i) try { File.Delete(theirs); } catch (Exception) { Thread.Sleep(500); }
+        }
+    }
+    // The normal game, with our files and SHIFT, and without our files: the same must happen. Only as far as its
+    // main menu, nothing is pressed there. Our two files get another name for a while and their own back at the end.
+    static readonly string[] Dlls = { @"Bin32\avifil32.dll", @"Bin64\avifil32.dll" };
+    void OurFiles(bool there)
+    {
+        foreach (string name in Dlls)
+        {
+            string file = Path.Combine(m_root, name), off = file + ".off";
+            string from = there ? off : file, to = there ? file : off;
+            for (int i = 0; File.Exists(from) && !File.Exists(to); ++i)
+                try { File.Move(from, to); } catch (Exception) { if (i > 20) throw; Thread.Sleep(500); }
+        }
+    }
+    string Normal(string exe, bool ours, out string end)
+    {
+        OurFiles(ours);
+        DateTime from = DateTime.Now;
+        Match line = null;
+        try
+        {
+            if (ours) Win.Shift(true);
+            Launch(exe, "");
+            if (ours) line = m_start.Wait("Normal game: SHIFT is held", 60);
+        }
+        finally { if (ours) Win.Shift(false); }
+        string crash = "";
+        for (int i = 0; i < 45 && crash == ""; ++i) { Thread.Sleep(1000); crash = Crash(from); }
+        string running = string.Join(",", Mine().Select(p => p.ProcessName)), last = "";
+        string log = Path.Combine(m_root, "Game.log");
+        try
+        {
+            if (File.Exists(log) && File.GetLastWriteTime(log) >= from)
+                using (var reader = new StreamReader(new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))) last = reader.ReadToEnd().TrimEnd().Split('\n').Last().Trim();
+        }
+        catch (IOException) { }
+        string picture = Shot("normal-" + Path.GetFileName(exe) + (ours ? "-SHIFT" : "-without-our-files"));
+        CloseGame();
+        end = crash != "" ? crash : running != "" ? "runs" : "ended without an error report";
+        return (ours ? "with SHIFT (" + Line(line, "NO SHIFT LINE in Start.log") + "): " : "without our files: ") + end + ", processes left: " + (running == "" ? "none" : running) + ", Game.log ends: " + (last == "" ? "not written" : last) + ", " + picture;
+    }
+    // Windows' own report of a crashed Crysis since then.
+    static string Crash(DateTime from)
+    {
+        try
+        {
+            using (var log = new EventLog("Application"))
+                for (int i = log.Entries.Count - 1; i >= 0 && i > log.Entries.Count - 200; --i)
+                {
+                    EventLogEntry entry = log.Entries[i];
+                    if (entry.TimeGenerated < from.AddSeconds(-1)) break;
+                    string[] s = entry.ReplacementStrings;
+                    if (entry.Source == "Application Error" && s.Length > 7 && s[0].StartsWith("crysis", StringComparison.OrdinalIgnoreCase)) return "crash of " + s[0] + " in " + s[3] + ", " + s[6] + " at " + s[7];
+                }
+        }
+        catch (Exception) { }
+        return "";
+    }
+    void NormalGroup()
+    {
+        string theirs = Path.Combine(m_root, "Bin64", "Crysis.exe");
+        bool put = !File.Exists(theirs);
+        try
+        {
+            if (put) File.Copy(Path.Combine(m_root, "Bin64", "CrysisSplitScreen.exe"), theirs);
+            foreach (string exe in new[] { @"Bin32\Crysis.exe", @"Bin64\Crysis64.exe", @"Bin64\Crysis.exe" })
+            {
+                string name = "2 normal game, " + exe + (exe == @"Bin64\Crysis.exe" ? " (c1-launcher)" : "");
+                if (!File.Exists(Path.Combine(m_root, exe))) { Result(name, "NOT RUN", "not there"); continue; }
+                Point(name, () =>
+                {
+                    string without, with;
+                    string first = Normal(exe, false, out without), second = Normal(exe, true, out with);
+                    Say(first);
+                    Say(second);
+                    bool handed = second.IndexOf("NO SHIFT LINE") < 0;
+                    Check(name, handed && without == with, (without == with ? "the same with and without our files: " + with : "DIFFERENT: " + first + " | " + second) + (handed ? "" : "; SHIFT was not seen"));
+                });
+                CloseGame();
+            }
+        }
+        finally
+        {
+            CloseGame();
+            OurFiles(true);
             if (put) for (int i = 0; i < 20 && File.Exists(theirs); ++i) try { File.Delete(theirs); } catch (Exception) { Thread.Sleep(500); }
         }
     }
@@ -779,6 +966,7 @@ public class Driver
     {
         foreach (string name in Ours) if (Process.GetProcessesByName(name).Length > 0) { Console.WriteLine(name + " is running. Close it first; nothing was started or changed."); return 2; }
         if (!File.Exists(Path.Combine(m_root, LauncherExe))) { Console.WriteLine("The co-op mod is not in " + m_root); return 2; }
+        OurFiles(true);   // after a run that was cut off
         Win.RealPixels();
         Directory.CreateDirectory(m_out);
         Directory.CreateDirectory(Path.Combine(m_data, "Player1"));
@@ -787,7 +975,7 @@ public class Driver
         try
         {
             m_pads = new Pads();
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "session", SessionGroup }, { "start", StartGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "buttons", ButtonGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);

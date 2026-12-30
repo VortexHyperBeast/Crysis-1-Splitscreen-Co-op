@@ -1,13 +1,14 @@
 # Runs the check list of a split-screen test build by itself, with four virtual pads (ViGEm).
 #   powershell -ExecutionPolicy Bypass -File split-drive.ps1 -Crysis "<Crysis folder>" -ViGEm "<folder of Nefarius.ViGEm.Client 1.21.256>" -Group setup
-# Groups: setup, skips, scopes, session, start, all (these five), steam (waits until PLAY is pressed in Steam).
+# Groups: setup, skips, scopes, session, start, all (these five), rifles (scopes of point 13), pictures (binoculars, 4 and 1 player),
+# buttons (A and D-pad in the menu, many times), normal (the normal game with and without our files), steam (waits until PLAY is pressed in Steam).
 # Results: Crysis\_splittest\drive-<time>\RESULTS.txt, one line per point: PASS, FAIL, LOOK (a picture to look at) or NOT RUN.
 # Takes over mouse, keyboard and screen. It stops only game processes that began after it, and puts the co-op's
 # settings and progress back at the end. The virtual pads need places 1 to 4: switch real controllers off.
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,
-    [ValidateSet('setup', 'skips', 'scopes', 'session', 'start', 'steam', 'all')][string[]]$Group = @('all'),
+    [ValidateSet('setup', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'buttons', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
     [string]$Out
 )
 $ErrorActionPreference = 'Stop'

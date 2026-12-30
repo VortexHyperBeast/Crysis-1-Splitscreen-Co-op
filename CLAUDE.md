@@ -63,7 +63,8 @@ fed by its own pad.
 - Resolution and scaling changes during a game passed on the Ally (test135).
 - Each pre-release also has `CrysisSplitScreen-public.zip` = the same files without the PDB, for the public release.
 - Everything learned per build up to test135 (logs, test commands, chapter details, limits): `docs/HISTORY.md`. Grep it, don't read it whole.
-- Test driver: `scripts/split-drive.ps1` + `scripts/split-drive/*.cs` (C# 5) runs the check list by itself with 4 ViGEm pads: groups setup, skips, scopes, session, start, steam; needs ViGEm driver and client package. Not run on a device yet.
+- Test driver: `scripts/split-drive.ps1` + `scripts/split-drive/*.cs` (C# 5) runs the check list by itself with 4 ViGEm pads: groups setup, skips, scopes, rifles, pictures, session, buttons, start, normal, steam; needs ViGEm driver and client package. First run on ROG-ALLY-2 (test151): 25 of 31 lines passed; rifles, pictures, buttons, normal are new and not run yet.
+- Open on test151: in one run the co-op screen heard neither A nor the D-pad after BACK+START (cause unknown; A worked in two other points of the same round; group `buttons` looks for it). Normal game by SHIFT crashed in CrySystem.dll (0xc000008f) at start: group `normal` compares with and without our avifil32.dll.
 - Test helpers: `-TestHelpers`, commands in `Code/SplitTest.h`. CONTINUE starts a chapter from its beginning. Several monitors are switched off (`kSeveralMonitors`, `SeveralMonitors` in Launcher.cs).
 
 ## Known bugs (unfixed)

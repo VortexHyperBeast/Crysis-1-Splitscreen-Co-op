@@ -92,6 +92,7 @@ public static class Win
     public static int Width { get { return GetSystemMetrics(0); } }
     public static int Height { get { return GetSystemMetrics(1); } }
     public static bool PadOn(int slot) { PadState state; return XInputGetState(slot, out state) == 0; }
+    public static int Buttons(int slot) { PadState state; return XInputGetState(slot, out state) == 0 ? state.Buttons : -1; }
 
     static string ProcessName(IntPtr window)
     {
