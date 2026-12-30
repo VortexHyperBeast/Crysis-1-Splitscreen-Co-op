@@ -88,6 +88,8 @@ disk; a progress screen shows how far it is. Then click
 No file of the game is replaced and nothing is downloaded.
 
 **The normal Crysis:** hold **SHIFT** while you press PLAY.
+That starts Crysis as it was before the mod; if it crashes on your PC without
+the mod, it still crashes then.
 
 **Already using c1-launcher?** Leave it as it is, with or without its launch option
 in Steam: the mod does not replace its `Crysis.exe`. The co-op always runs in

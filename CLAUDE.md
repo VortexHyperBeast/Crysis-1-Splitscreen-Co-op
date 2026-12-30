@@ -45,12 +45,17 @@ fed by its own pad.
 - Split-screen must be set up from the in-game menu, not only launcher args.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
-## Current state (2026-12-29)
+## Current state (2026-12-30)
+- **PAUSED 2026-12-30 by the owner (tokens). Do nothing until they say go on.** Next step: read the result of the driver round on ROG-ALLY-2 (saved in the project memory).
+- **test151 = latest build** and in the project's `release-0.1.0-beta` folder (zip sha256 3e91d9bd...); not published. Test PC now: ROG-ALLY-2 only (ROG-ALLY-1 is off limits until the owner says so).
+- Passed on ROG-ALLY-2 (test151): both Steam entries, launch option with and without -dx9, one press on START GAME with a pad off, arrows by mouse and RT, pointers and dragging, START GAME by RT, skip by B/START/BACK/F5, players without a pad don't block the vote, views stay visible after skips, binoculars with 2 players (top/bottom, side by side).
+- Open: (a) A on START GAME did nothing in the session run (cause unknown), (b) does the normal game's crash also come without our files, (c) point 14 (leave/come back, host quits, CONTINUE), (d) sniper and assault scope, (e) binocular pictures with 4 players and 1 player.
+- Driver for these: commit afac4a7, groups `buttons` (a), `normal` (b), `session` (c), `rifles` (d), `pictures` (e); new groups not run by us yet. A path with spaces needed quote marks on ROG-ALLY-2: get that line and put it into the script.
 - Goal now: a public drag-and-drop build (GitHub release, maybe Nexus Mods). Don't publish the official release until the owner has seen it and says so. Drafts: `docs/release/` (README for main, release notes).
 - **Start from Steam** (works with the real game on the Ally since test139, option 1 = Bin32): `Code/Start` = `avifil32.dll` in Bin32 and Bin64. Steam's PLAY runs `Bin32\Crysis.exe` (seen on the Ally); it loads CryGame -> CryAction -> CrySystem.dll, which imports AVIFIL32, and Windows takes ours first (seen on the Ally). It passes every function on, and takes the first GetProcAddress call after that (from CryAction; test137/138 waited for Crysis.exe, which never calls again) to run `CrysisCoopLauncher.exe -FromGame` and wait. Exit code 0/11 = end, 10 = go on as the normal game. SHIFT, `-mod`, `-normal`, `+map`, `+connect` or no Mods\CrysisCoop = normal game. Log: `Documents\My Games\Crysis SplitScreen\Start.log`; loaded at all: `%TEMP%\CrysisCoopStart.txt`. Test: `scripts/build-start.ps1` (runs in every build). The code that changed Steam's launch options (test135) is removed.
 - Player 1 = host (owner, 2026-12-29): when they quit, `EndForAll` in Launcher.cs closes everybody; crash or lost pad is not quitting. Players 2-4 drop in and out.
 - Videos before the menu (test146): any button skips all (`SkipsVideo`, PatchMenus.cmake); after a game the launcher passes `-split_novideos 1`. They still play when nobody presses.
-- test146 passed on the Ally (videos, START GAME with who joined, Alt+F4 while loading, CONTINUE weapons, skip vote). test147 only moves the skip line into the bottom left corner; passed = **release candidate** (zip sha256 30231904...). Final files are in the project folder `release-0.1.0-beta`; the owner publishes.
+- test146 passed on the Ally (videos, START GAME with who joined, Alt+F4 while loading, CONTINUE weapons, skip vote). test147 only moves the skip line into the bottom left corner; passed. The owner publishes.
 - test151 = test150 + the main menu takes the keyboard once after its start (`FocusMenu`; log "Main menu has the keyboard"). The cause of the blank view (test148 fix) is not proven: not reproduced on either Ally.
 - test150 = test149 + players without a pad that is on do not count for the skip vote (`NoInput`, `m_voteAway`; not run in the game yet).
 - test149 = test148 + black beside the 16:9 binocular/scope movies in wider views (`SplitScopeSides.inc`; not run in the game yet).
@@ -64,7 +69,7 @@ fed by its own pad.
 - Each pre-release also has `CrysisSplitScreen-public.zip` = the same files without the PDB, for the public release.
 - Everything learned per build up to test135 (logs, test commands, chapter details, limits): `docs/HISTORY.md`. Grep it, don't read it whole.
 - Test driver: `scripts/split-drive.ps1` + `scripts/split-drive/*.cs` (C# 5) runs the check list by itself with 4 ViGEm pads: groups setup, skips, scopes, rifles, pictures, session, buttons, start, normal, steam; needs ViGEm driver and client package. First run on ROG-ALLY-2 (test151): 25 of 31 lines passed; rifles, pictures, buttons, normal are new and not run yet.
-- Open on test151: in one run the co-op screen heard neither A nor the D-pad after BACK+START (cause unknown; A worked in two other points of the same round; group `buttons` looks for it). Normal game by SHIFT crashed in CrySystem.dll (0xc000008f) at start: group `normal` compares with and without our avifil32.dll.
+- (a) in detail: after BACK+START the co-op screen heard neither A nor the D-pad; A worked in two other points of the same round. (b): crash in CrySystem.dll, 0xc000008f, at start with SHIFT.
 - Test helpers: `-TestHelpers`, commands in `Code/SplitTest.h`. CONTINUE starts a chapter from its beginning. Several monitors are switched off (`kSeveralMonitors`, `SeveralMonitors` in Launcher.cs).
 
 ## Known bugs (unfixed)
