@@ -2,6 +2,9 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test149 (not in the game yet)
+- **Binoculars and scopes in wide views:** with two players top and bottom, the dark frame of the binoculars covered only a box in the middle. The area beside it is black now, and the frame runs into it softly. The same goes for the weapon scopes.
+
 ## test148 (not in the game yet)
 - **Co-op menu:** the right stick of any pad moves a pointer; hold RT (or RB) to grab a pad, let go to drop it on a player. RT also clicks the options and START GAME.
 - **Cutscenes:** B, START or BACK votes to skip, with one press instead of a hold (F5 on the keyboard). A vote stays: pressing again took it back before. The line names the players who still have to press.
