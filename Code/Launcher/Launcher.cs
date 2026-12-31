@@ -657,6 +657,9 @@ class Launcher
         arguments.AddRange(new[] { "-root", "\"" + root + "\"", "-mod", "CrysisCoop", "-coop_ai", "-coop_quietlog", chapter.Switches,
             "-coop_lobby", "" + m_start, "-coop_difficulty", "" + m_difficulty, "-split_players", "" + m_players, "-split_session", "" + m_pid, "-userpath", "\"" + root + "\"", "-logfile", "CoopServer.log",
             "+con_restricted", "0", "+g_startFirstTime", "0", "+sv_port", "" + m_port, "+sv_bind", "127.0.0.1", "+sv_lanonly", "1", "+sv_cheatprotection", "0",
+            // Bits a second for each player. With the game's own value the windows showed people who were moved far away at
+            // their old place for up to a minute; these windows are on this PC, so there is no reason to save.
+            "+sv_bandwidth", "1000000",
             "+sv_gamerules", "InstantAction", "+sv_maxplayers", "4", "+g_timelimit", "0", "+coop_upnp", "0", "+coop_nat", "0",
             "+map", "\"" + chapter.Level + " x\"" });
         Say("Starting the server: " + chapter.Name + " (" + chapter.Level + ")..." + (m_code != null ? "  Your code: " + m_code : ""));
