@@ -546,6 +546,14 @@ public class Driver
         Scopes(4, "Horizontal", "4 players", false);
         Scopes(1, "Horizontal", "1 player", false);
     }
+    void BringRifles(string[] guns, string[] scopes)
+    {
+        string team = "level CoopVillage\n";
+        for (int p = 0; p < 2; ++p)
+            team += "player Player" + (p + 1) + "\ncurrent " + guns[p] + "\n" + string.Join("", new[] { "OffHand", "Fists", "Binoculars", "NightVision", guns[p], scopes[p] }.Select(i => "item " + i + "\n")) +
+                "ammo bullet 120\nammo sniperbullet 30\n";
+        File.WriteAllText(Path.Combine(m_data, "team.cfg"), team);
+    }
     // Both players come into Recovery with a rifle and its scope from team.cfg, as if they had brought them along.
     void RifleGroup()
     {
@@ -554,11 +562,7 @@ public class Driver
         {
             Settings(2, 0, 0, 1);
             string[] guns = { "DSG1", "SCAR" }, scopes = { "SniperScope", "AssaultScope" };
-            string team = "level CoopVillage\n";
-            for (int p = 0; p < 2; ++p)
-                team += "player Player" + (p + 1) + "\ncurrent " + guns[p] + "\n" + string.Join("", new[] { "OffHand", "Fists", "Binoculars", "NightVision", guns[p], scopes[p] }.Select(i => "item " + i + "\n")) +
-                    "ammo bullet 120\nammo sniperbullet 30\n";
-            File.WriteAllText(Path.Combine(m_data, "team.cfg"), team);
+            BringRifles(guns, scopes);
             Play(2, "Horizontal", 0, m_pads.List(2));
             SkipByAll();
             Settle();
@@ -673,6 +677,9 @@ public class Driver
     {
         m_pads.Connect(2);
         Settings(2, 0, 0, 1);
+        // Not the chapter's own weapons, so that kept ones can be told from newly given ones.
+        string[] guns = { "DSG1", "SCAR" };
+        BringRifles(guns, new[] { "SniperScope", "AssaultScope" });
         string stored = "";
         Point("14 start", () =>
         {
@@ -699,11 +706,27 @@ public class Driver
                 m_player[2].Fresh(DateTime.UtcNow);
                 m_pads.Tap(1, Xbox360Button.Start, 200);
                 m_launcher.Need("player 2 joins", 15, "START did not bring player 2 back");
-                Match hands = m_player[2].Need(@"\[SplitTest\] HANDS (?!no player|nothing)(\w+)", 150, "player 2 came back without anything in the hands");
-                Check("14 player 2 leaves and comes back", true, "before: " + Line(before, "?") + "; after: " + hands.Value);
-                Thread.Sleep(5000);
+                m_player[2].Need(@"\[SplitTest\] HANDS (?!no player|nothing)(\w+)", 150, "player 2 came back without anything in the hands");
+                // The first thing in the hands can be the multiplayer pistol, for a moment.
+                Thread.Sleep(12000);
+                Match hands = m_player[2].Last(@"\[SplitTest\] HANDS (\w+)");
+                Check("14 player 2 leaves and comes back", before != null && hands.Groups[1].Value == before.Groups[1].Value, "before: " + Line(before, "?") + "; after: " + hands.Value + "; given: " + Weapons("given"));
             });
-            stored = Weapons("stored");
+            Point("14 next chapter", () =>
+            {
+                // Weapons are stored when a chapter ends: end it, into the same one, which begins with a scene.
+                m_server.Mark();
+                for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                Server("split_test next village");
+                if (m_server.Wait(@"\[SplitTest\] next: ", 6) == null) throw new Fail("this build has no \"split_test next\" (it came with test153)");
+                m_server.Need(@"SKIP begin id=(\d+)", 300, "the chapter did not begin again with its scene");
+                SceneOn();
+                SkipByAll();
+                Settle();
+                stored = Weapons("stored");
+                string now = Weapons("given");
+                Check("14 weapons go on into the next chapter", guns.All(g => stored.Contains("hands=" + g) && now.Contains("hands=" + g)), "stored: " + stored + " | given: " + now);
+            });
             Point("14 host", () =>
             {
                 DateTime left = DateTime.UtcNow;
@@ -732,8 +755,8 @@ public class Driver
                 SkipByAll();
                 Thread.Sleep(5000);
                 string read = Weapons("read"), given = Weapons("given");
-                if (stored == "") Result("14 CONTINUE keeps the weapons", "NOT RUN", "the first game stored no weapons at its start; now read: " + read + " given: " + given);
-                else Check("14 CONTINUE keeps the weapons", read == stored, "stored: " + stored + " | read: " + read + " | given: " + given);
+                if (stored == "") Result("14 CONTINUE keeps the weapons", "NOT RUN", "the first game stored no weapons; now read: " + read + " given: " + given);
+                else Check("14 CONTINUE keeps the weapons", read == stored && guns.All(g => given.Contains("hands=" + g)), "stored: " + stored + " | read: " + read + " | given: " + given);
             });
         });
         CloseGame();

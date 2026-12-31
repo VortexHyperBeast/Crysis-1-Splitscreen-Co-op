@@ -1123,7 +1123,8 @@ void PlaceWeapon(CActor* player, const char* name)
     CryLogAlways("[SplitTest] weapon: no free floor around %s", player->GetEntity()->GetName());
 }
 
-// An accessory they carry, put on the weapon in their hands: the way the weapon menu does it.
+// An accessory they carry, put on the weapon in their hands: their own window asks for it, as the weapon menu does.
+// A request made here on the server would go nowhere.
 void Attach(CActor* player, const char* accessory)
 {
     IItem* item = player->GetCurrentItem();
@@ -1133,7 +1134,9 @@ void Attach(CActor* player, const char* accessory)
     const bool on = weapon && weapon->GetAccessory(accessory);
     CryLogAlways("[SplitTest] attach: %s, %s on %s, carried=%d already on=%d", player->GetEntity()->GetName(), accessory,
         weapon ? weapon->GetEntity()->GetClass()->GetName() : "no weapon", carried ? 1 : 0, on ? 1 : 0);
-    if (weapon && carried && !on) weapon->SwitchAccessory(accessory);
+    string ask;
+    ask.Format("attach %s", accessory);
+    if (weapon && carried && !on) Rules()->SendFlowEvent(CCoopRules::eFlow_TestLook, player->GetEntity()->GetName(), ask);
 }
 
 void GiveGrenades(CActor* player)
@@ -1409,6 +1412,13 @@ void Command(IConsoleCmdArgs* args)
     }
     else if (!stricmp(verb, "stop")) { g_finish = false; g_shooter = 0; CryLogAlways("[SplitTest] stopped"); }
     else if (!stricmp(verb, "end")) TraceEnd();
+    else if (!stricmp(verb, "next") && *arg(2))
+    {
+        // What the levels' own exits do: keep the weapons, then change the level.
+        CryLogAlways("[SplitTest] next: %s", arg(2));
+        Rules()->StoreTeamInventory();
+        Rules()->EndLevel(arg(2));
+    }
     else if (!stricmp(verb, "enter") && *arg(2)) EnterByName(arg(2));
     else if (!stricmp(verb, "fire") && args->GetArgCount() > 4) Fire(arg(2), arg(3), arg(4));
     else if (!stricmp(verb, "scenes")) Scene("");
@@ -1865,6 +1875,15 @@ void SplitTest::Look(const char* player, const char* what)
     if (!Enabled() || gEnv->bServer || !local || stricmp(player, local->GetEntity()->GetName())) return;
     int item = 0, wanted = 1;
     Vec3 from(ZERO);
+    char accessory[64] = {};
+    if (sscanf(what, "attach %63s", accessory) == 1)
+    {
+        IItem* held = static_cast<CActor*>(local)->GetCurrentItem();
+        CWeapon* weapon = held ? static_cast<CWeapon*>(held->GetIWeapon()) : nullptr;
+        CryLogAlways("[SplitTest] ATTACH %s asked for %s", accessory, weapon ? weapon->GetEntity()->GetClass()->GetName() : "no weapon");
+        if (weapon) weapon->SwitchAccessory(accessory);
+        return;
+    }
     if (sscanf(what, "ladder %f %f %d", &from.x, &from.y, &wanted) == 3)
     {
         Vec3 stand, look;
