@@ -2,13 +2,18 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+<<<<<<< HEAD
 ## Online co-op, step 1 (own branch, not in the game yet)
 - Players on two or more PCs in one game, up to 4 in total, each PC with its own split-screen. So far only with launcher options (`-Host`, `-Join <code>`); the menu comes in step 2.
 - Step 2: ONLINE CO-OP button below SPLITSCREEN CO-OP. SPLITSCREEN CO-OP YES / NO, HOST, JOIN; typing the code with controller, keyboard, mouse or Ctrl + V; a waiting screen with the code and the players of all PCs, where the host presses START; the code in the pause menu. Its settings and its CONTINUE are separate from split-screen's.
+- Step 3: when joining fails or the game ends, the menu comes back and says why, with the code still typed in.
 - The host's launcher makes a 12-character join code for each network address (home network, VPN). A wrong code or another version of the mod is refused with a message.
 - Split-screen on one PC works as before and still opens nothing to the network.
 
 ## test153 (not built yet)
+=======
+## test153
+>>>>>>> 65b671136f441381e699dd3d80e44b751dd9fd06
 - **Leaving:** a window that hangs while it closes is ended after a few seconds, so its place is free again and player 1 leaving always ends the game.
 - **Keyboard player on a pad:** when their pad goes off they get the notice too, and START on another pad within two minutes gives them that one instead of adding a player.
 - **No more silent end:** when the server stops for the third time, the last window keeps crashing or the main menu crashes at the start, a message says what happened and where the log is.

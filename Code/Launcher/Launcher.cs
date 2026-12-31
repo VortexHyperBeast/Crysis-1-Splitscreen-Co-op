@@ -945,9 +945,10 @@ class Launcher
         if (!m_layoutGiven && shared.W >= 2.1 * shared.H) m_layout = "Vertical";
         Say("Screen: " + shared.W + "x" + shared.H);
         Say("Crysis split-screen co-op: " + m_players + " players, layout " + m_layout + ", chapter " + m_chapter);
-        if (m_testData.Length == 0)
+        StopOrphanServer();
+        // Tests of online co-op have a second game on the same PC.
+        if (m_testData.Length == 0 && !(m_test && (m_hosting || m_join.Length > 0)))
         {
-            StopOrphanServer();
             if (Running(GameExe) || Running(ServerExe)) throw new Problem("A split-screen game is already running. Close it first.");
         }
         if (m_hosting) StartHosting();
