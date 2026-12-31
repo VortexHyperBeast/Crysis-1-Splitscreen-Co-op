@@ -1415,6 +1415,8 @@ int ScriptProtection(IFunctionHandler* handler)
     return handler->EndFunction(text);
 }
 
+#include "SplitTestVehicles.inc"
+
 void Command(IConsoleCmdArgs* args)
 {
     if (!gEnv->bServer || !Rules()) return;
@@ -1552,6 +1554,7 @@ void Command(IConsoleCmdArgs* args)
         Rules()->SendFlowEvent(CCoopRules::eFlow_TestBack, name, times);
         CryLogAlways("[SplitTest] back %s: %s", name.c_str(), times.c_str());
     }
+    else if (VehicleCommand(verb, arg(2), arg(3), arg(4), arg(5))) return;
     else CryLogAlways("[SplitTest] unknown: %s (see SplitTest.h)", args->GetCommandLine());
 }
 }
@@ -1596,6 +1599,7 @@ void SplitTest::Update(CCoopRules& rules)
         g_finishStep = g_finishNudges = g_finishStory = 0;
         g_shooter = g_rider = g_protect = g_enter = g_watch = g_lookPlayer = g_aimPlayer = 0;
         g_fired.clear();
+        g_seating.clear();
     }
     if (now >= s_next)
     {
@@ -1616,6 +1620,7 @@ void SplitTest::Update(CCoopRules& rules)
     UpdateShoot(now);
     UpdateAim(now);
     UpdateRide(now);
+    UpdateSeating(now);
     UpdateWatch(now);
     UpdateProtect(now);
 }
@@ -1649,7 +1654,7 @@ void LogGunInput(IActor* actor, IVehicle* vehicle)
     IActionMapManager* manager = g_pGame->GetIGameFramework()->GetIActionMapManager();
     IActionMapIteratorPtr maps = manager->CreateActionMapIterator();
     while (IActionMap* map = maps ? maps->Next() : nullptr)
-        for (const char* action : { "attack1", "attack1_xi", "xi_v_rotateyaw", "xi_v_rotatepitch", "xi_rotateyaw", "v_rotateyaw" })
+        for (const char* action : { "attack1", "attack1_xi", "xi_v_rotateyaw", "xi_v_rotatepitch", "xi_rotateyaw", "v_rotateyaw", "v_changeseat", "v_changeseat1", "v_changeseat2" })
         {
             const char* keys[4] = {};
             SActionMapBindInfo info = {};
