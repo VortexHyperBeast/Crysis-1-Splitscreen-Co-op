@@ -3940,6 +3940,8 @@ const wchar_t* const ModFiles[] = {
     L"Libs\\UI\\HUD_CoopDowned.gfx",
     L"Scripts\\AI\\Behaviors\\Personalities\\FollowerNPC\\FollowerNPCIdle.lua",
     L"Scripts\\Entities\\Triggers\\AreaTrigger.lua",
+    L"Textures\\SplitScreen\\controller-xbox.dds",
+    L"Textures\\SplitScreen\\controller-playstation.dds",
     L"Scripts\\AI\\Behaviors\\Personalities\\Cover2\\Cover2CallReinforcements.lua",
     L"Scripts\\Entities\\Others\\InteractiveEntity.lua",
     L"Scripts\\Entities\\Others\\Mine.lua",
@@ -3998,6 +4000,19 @@ void RemoveStrayFiles(const Paths& paths, const std::wstring& relative = L"")
                 FileFailure("Fazla dosya kaldırılamadı", folder + L"\\" + name);
             Print("Mod klasöründe tanınmayan dosya Removed klasörüne taşındı: Game\\%s", Utf8(child).c_str());
         }
+    }
+}
+
+// The test builds 166 to 169 did not know the controller pictures and moved them away: they come back.
+void BringBackPictures(const Paths& paths)
+{
+    for (const wchar_t* file : {L"Textures\\SplitScreen\\controller-xbox.dds", L"Textures\\SplitScreen\\controller-playstation.dds"})
+    {
+        const std::wstring target = paths.mod + L"\\Game\\" + file, removed = paths.mod + L"\\Removed\\" + file;
+        if (Exists(target) || !Exists(removed))
+            continue;
+        MakeDirs(target.substr(0, target.find_last_of(L'\\')));
+        MoveFileExW(removed.c_str(), target.c_str(), 0);   // without them the page draws a controller of its own
     }
 }
 
@@ -4487,6 +4502,7 @@ int wmain(int argc, wchar_t** argv)
         if (IsCancelled())
             throw Cancelled{};
         RemoveStrayFiles(paths);
+        BringBackPictures(paths);
         const std::string generator = Sha256(paths.exe);
         struct PendingMap
         {

@@ -112,9 +112,11 @@ void LogState(CPlayer* player)
     CItem* item = static_cast<CItem*>(player->GetCurrentItem());
     IWeapon* weapon = item ? item->GetIWeapon() : nullptr;
     const uint32 actions = player->GetPlayerInput() ? player->GetPlayerInput()->GetActions() : 0;
+    const CWeapon* gun = weapon ? static_cast<CWeapon*>(item) : nullptr;   // raised, firing, busy: then the game refuses to aim
     string state;
-    state.Format("lying=%d crouched=%d sprint=%d zoom=%d vehicle=%d menu=%d", (actions & ACTION_PRONE) ? 1 : 0, (actions & ACTION_CROUCH) ? 1 : 0, (actions & ACTION_SPRINT) ? 1 : 0,
-        weapon && weapon->IsZoomed() ? 1 : 0, g_context == Vehicle ? 1 : 0, g_menu ? 1 : 0);
+    state.Format("lying=%d crouched=%d sprint=%d zoom=%d vehicle=%d menu=%d raised=%d firing=%d busy=%d", (actions & ACTION_PRONE) ? 1 : 0, (actions & ACTION_CROUCH) ? 1 : 0, (actions & ACTION_SPRINT) ? 1 : 0,
+        weapon && weapon->IsZoomed() ? 1 : 0, g_context == Vehicle ? 1 : 0, g_menu ? 1 : 0,
+        gun && gun->IsWeaponRaised() ? 1 : 0, weapon && const_cast<CWeapon*>(gun)->IsFiring() ? 1 : 0, item && item->IsBusy() ? 1 : 0);
     static string s_logged;
     if (state != s_logged) CryLogAlways("[SplitTest] CONTROLS state %s", state.c_str());
     s_logged = state;
