@@ -162,6 +162,8 @@ public:
     static constexpr int kSeatLost = -8;       // UseEntityParams.index: the server has this player in a vehicle, their own client does not
     static constexpr int kMateSeat = -9;       // UseEntityParams.index: this client has that other player in another seat than the server, or in none
     static constexpr int kBoardVehicle = -7;   // UseEntityParams.index: any free seat of that vehicle
+    // Client: where the server has this player who is down, if it said so in the last 3 s.
+    bool DownedPlace(EntityId player, Vec3& pos) const;
     struct UseEntityParams
     {
         EntityId entity = 0;
@@ -427,6 +429,7 @@ private:
         TVehicleSeatId seat = 0;
         float tryAt = 0;
         float giveUpAt = 0;
+        bool again = false;   // only out and in again: nobody left, so it does not matter where the team is
     };
     mutable std::map<EntityId, SeatReturn> m_seatReturns;   // mutable: a respawn (GetSpawnLocation) adds to it
     void UpdateSeatReturns();
@@ -441,6 +444,8 @@ private:
     void SendPlaceChecks();
     void CheckPlace(const string& name, const string& place);
     std::map<EntityId, int> m_placeOff;          // client: checks in a row with this player far off
+    struct DownPlace { Vec3 pos = Vec3(ZERO); float at = -100; };
+    std::map<EntityId, DownPlace> m_downPlace;   // client: where the server has the players who are down
     std::map<EntityId, int> m_seatOff;           // client: checks in a row with this player in another seat than on the server
     std::map<EntityId, float> m_seatedAgain;     // server: when this player was last seated again for another window
     // Who is in the game, under which name and how good their connection is: for the pause menu of every window.

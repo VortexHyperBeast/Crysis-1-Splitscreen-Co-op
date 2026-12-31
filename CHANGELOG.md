@@ -18,6 +18,8 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - A window that has somebody hundreds of metres from their place over a bad connection puts them right within about two seconds (before, up to 40 s).
 - An old message of an online game no longer opens the online page at the next start of Crysis.
 - Setup screen: a mouse click that the game's input misses (such as the first one into a window that was not in front) counts all the same.
+- Reviving works where the server has a downed player too, not only where their body lies in one's own window.
+- A driver whose engine was off in their own window after a change of drivers over a slow connection gets it started; a driver alone and far from the team is no longer left outside when their seat is repaired.
 - A teammate whom one window shows in the wrong seat, or beside the vehicle they sit in, is put right after about four seconds.
 - A boat somebody moved is at its new place for players who join later; a wrong seat within the same vehicle is repaired.
 - Online: B held on the host's waiting screen asks once when others are in; short presses of START count; a line about Windows' network question.

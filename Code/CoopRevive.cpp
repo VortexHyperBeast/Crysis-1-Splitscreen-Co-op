@@ -573,7 +573,7 @@ void CCoopRevive::UpdateClient(float frameTime, CCoopRules& rules, CHUD* hud)
         // Who is down now: announce a teammate once as they fall, find the nearest within reach,
         // and mark the nearest downed one (while down, the nearest who can come).
         std::set<EntityId> downedNow;
-        float nearest = ReviveReach, nearestMarked = FLT_MAX;
+        float nearest = ReviveReach, nearestMarked = FLT_MAX, nearestServer = FLT_MAX;
         const Vec3 pos = local->GetEntity()->GetWorldPos();
         const bool canRevive = !downed && CanRevive(local);
         IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
@@ -581,7 +581,15 @@ void CCoopRevive::UpdateClient(float frameTime, CCoopRules& rules, CHUD* hud)
         {
             if (!next->IsPlayer() || next->GetEntityId() == localId || next->GetHealth() <= 0) continue;
             IEntity* entity = next->GetEntity();
-            const float distance = Downed(next->GetEntityId()) ? BodyDistance(entity, pos) : entity->GetWorldPos().GetDistance(pos);
+            float distance = Downed(next->GetEntityId()) ? BodyDistance(entity, pos) : entity->GetWorldPos().GetDistance(pos);
+            // The body can lie elsewhere in this window: where the server has it counts as well.
+            Vec3 there;
+            if (Downed(next->GetEntityId()) && rules.DownedPlace(next->GetEntityId(), there))
+            {
+                const float server = there.GetDistance(pos);
+                if (server < nearestServer) nearestServer = server;
+                distance = min(distance, server);
+            }
             if (!Downed(next->GetEntityId()))
             {
                 if (downed && Standing(static_cast<CActor*>(next)) && distance < nearestMarked)
@@ -614,6 +622,14 @@ void CCoopRevive::UpdateClient(float frameTime, CCoopRules& rules, CHUD* hud)
             }
         }
         m_seenDowned.swap(downedNow);
+        // USE while somebody is down and nothing comes of it: the log says why.
+        static bool s_told = false;
+        if (!m_useHeld) s_told = false;
+        else if (!s_told && !target && !downed)
+        {
+            s_told = true;
+            CryLogAlways("[CrysisCoop] REVIVE use without a target: nearest %.1f m, by the server's place %.1f m, can revive=%d", nearestMarked == FLT_MAX ? -1.0f : nearestMarked, nearestServer == FLT_MAX ? -1.0f : nearestServer, canRevive ? 1 : 0);
+        }
     }
     else m_seenDowned.clear();
     // A revive under way: the download bar on both sides, in place of the use prompt and the marker.

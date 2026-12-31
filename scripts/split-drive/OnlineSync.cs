@@ -114,7 +114,8 @@ public partial class Driver
             Thread.Sleep(1000);
             Place[] back = Places();
             stuck = "; backwards " + Text(Way(after[driver], back[driver])) + " m; car " + car.Groups[1].Value + " put at " + car.Groups[2].Value + "," + car.Groups[3].Value + ", driver was at " + Text(before[driver].X) + "," + Text(before[driver].Y) +
-                "; the driver's window: " + Line(m_player[driver].Last(@"\[SplitTest\] [Ss][Pp][Ee][Ee][Dd][^\r\n]*"), "nothing about its speed") + "; the server: " + Line(log.Last(@"\[SplitTest\] [Ss][Pp][Ee][Ee][Dd][^\r\n]*"), "nothing");
+                "; the driver's window: " + Line(m_player[driver].Last(@"\[SplitTest\] [Ss][Pp][Ee][Ee][Dd][^\r\n]*"), "nothing about its speed") + "; the server: " + Line(log.Last(@"\[SplitTest\] [Ss][Pp][Ee][Ee][Dd][^\r\n]*"), "nothing") +
+                "; seats: " + Line(log.Last("(VEHICLE seat lost|rejoin:)"), "no word") + "; engine: " + Line(m_player[driver].Last("VEHICLE engine of"), "no word");
         }
         string text = "player " + driver + " drove " + Text(way) + " m, player " + rider + " is " + Text(Way(after[driver], after[rider])) + " m from them" + stuck;
         bool good = way > 20 && after[rider].Vehicle == after[driver].Vehicle && after[driver].Vehicle != "none";

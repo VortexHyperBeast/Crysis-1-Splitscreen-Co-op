@@ -1992,6 +1992,14 @@ void CCoopRules::SendPlaceChecks()
     }
 }
 
+bool CCoopRules::DownedPlace(EntityId player, Vec3& pos) const
+{
+    const auto found = m_downPlace.find(player);
+    if (found == m_downPlace.end() || fabsf(gEnv->pTimer->GetAsyncTime().GetSeconds() - found->second.at) > 3) return false;
+    pos = found->second.pos;
+    return true;
+}
+
 // Client: twice in a row further off than somebody gets in the time that the message took.
 void CCoopRules::CheckPlace(const string& name, const string& place)
 {
@@ -2000,6 +2008,8 @@ void CCoopRules::CheckPlace(const string& name, const string& place)
     Vec3 there;
     char kind = 0;
     if (!actor || !actor->IsPlayer() || actor->IsClient() || sscanf(place.c_str(), "%f,%f,%f,%c", &there.x, &there.y, &there.z, &kind) != 4) return;
+    if (kind == 'd') { DownPlace& down = m_downPlace[entity->GetId()]; down.pos = there; down.at = gEnv->pTimer->GetAsyncTime().GetSeconds(); }
+    else m_downPlace.erase(entity->GetId());
     IVehicle* vehicle = actor->GetLinkedVehicle();
     // In or out of the seat only on one side, or in another one: that comes first.
     const char* seated = strchr(strchr(strchr(strchr(place.c_str(), ',') + 1, ',') + 1, ',') + 1, ',');
@@ -2149,6 +2159,17 @@ void CCoopRules::CheckOwnSeat(const string& name, const string& state)
             agrees ? 1 : 0, vehicle ? vehicle->GetEntity()->GetName() : "none", seat ? int(seat->GetSeatId()) : 0, at.x, at.y, at.z,
             eye.x, eye.y, eye.z, view.x, view.y, view.z, name.c_str(), state.c_str());
     }
+    // At the wheel with the engine off: a late word that somebody else got out has stopped it in this window, and
+    // without the engine no press moves the vehicle (test169, 120 ms and 3 % loss: throttle 0, engine 0).
+    IVehicleMovement* movement = agrees && seat->IsDriver() && !vehicle->IsDestroyed() && !m_vehicleLockFilter ? vehicle->GetMovement() : nullptr;
+    const bool off = movement && local->GetHealth() > 0 && movement->GetMovementType() != IVehicleMovement::eVMT_Air && !movement->IsPowered();
+    static int s_engineOff = 0;
+    if (!off) s_engineOff = 0;
+    else if (++s_engineOff >= 2)
+    {
+        s_engineOff = 0;
+        CryLogAlways("[CrysisCoop] VEHICLE engine of %s is off with this player at the wheel: started again (%d)", name.c_str(), movement->StartEngine(local->GetEntityId()) ? 1 : 0);
+    }
     if (agrees || local->GetHealth() <= 0) { m_seatMismatches = 0; return; }
     if (++m_seatMismatches < 3) return;
     m_seatMismatches = -5;
@@ -2215,7 +2236,7 @@ void CCoopRules::UpdateSeatReturns()
                 close = close || mate->GetEntity()->GetWorldPos().GetSquaredDistance(vehicle->GetEntity()->GetWorldPos()) < 50.0f * 50.0f;
             }
             if (enemies) why = "enemies in it";
-            else if (!friends && others && !close) why = "team moved on without it";
+            else if (!wanted.again && !friends && others && !close) why = "team moved on without it";
             else
             {
                 // Their own seat even if a scripted ride has locked it meanwhile.
@@ -3025,7 +3046,7 @@ IMPLEMENT_RMI(CCoopRules, SvUseEntity)
         if (seat->IsDriver() && vehicle->GetStatus().speed > 1) return true;
         auto last = m_seatedAgain.find(mate->GetEntityId());
         if (last != m_seatedAgain.end() && now >= last->second && now - last->second < 30) return true;
-        const SeatReturn again = { vehicle->GetEntityId(), seat->GetSeatId(), now + 0.5f, now + 5 };
+        const SeatReturn again = { vehicle->GetEntityId(), seat->GetSeatId(), now + 0.5f, now + 5, true };
         const bool out = !LetsOutHurt(*vehicle) ? false : seat->Exit(false, true);   // nobody is put out in the air, on the water or in a scripted ride
         if (out)
         {
@@ -3042,7 +3063,7 @@ IMPLEMENT_RMI(CCoopRules, SvUseEntity)
         IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(actor->GetEntityId()) : nullptr;
         if (!seat || SceneHolding() || m_seatReturns.count(actor->GetEntityId())) return true;
         const float now = gEnv->pTimer->GetCurrTime();
-        const SeatReturn again = { vehicle->GetEntityId(), seat->GetSeatId(), now + 0.5f, now + 5 };
+        const SeatReturn again = { vehicle->GetEntityId(), seat->GetSeatId(), now + 0.5f, now + 5, true };
         const bool out = seat->Exit(false, true);
         if (out) m_seatReturns[actor->GetEntityId()] = again;
         CryLogAlways("[CrysisCoop] VEHICLE seat lost on the client of %s: seated again in %s seat=%d (out=%d)", actor->GetEntity()->GetName(),

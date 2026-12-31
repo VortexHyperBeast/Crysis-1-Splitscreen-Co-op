@@ -1332,7 +1332,7 @@ public partial class Driver
             if (helper == 1) KeyOne(0x21, 5000, false);
             else { m_pads.Set(Slot(helper), Xbox360Button.X, true); Thread.Sleep(5000); m_pads.Set(Slot(helper), Xbox360Button.X, false); }
             Match hold = log.Last(@"REVIVE hold "), up = log.Wait(@"REVIVE up ", 3), late = log.First(@"REVIVE bleedout");
-            Check("online 2 player " + helper + " revives player " + hurt, up != null && late == null, Line(up, "nobody got up") + "; last hold: " + Line(hold, "none arrived at the server"));
+            Check("online 2 player " + helper + " revives player " + hurt, up != null && late == null, Line(up, "nobody got up") + "; last hold: " + Line(hold, "none arrived at the server") + "; the window of player " + helper + ": " + Line(m_player[helper].Last("REVIVE use without a target"), "no word"));
             if (up == null) Server("split_test revive " + hurt);
             Thread.Sleep(2000);
         });
