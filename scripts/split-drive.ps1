@@ -1,5 +1,6 @@
 # Runs the check list of a split-screen test build by itself, with four virtual pads (ViGEm).
 #   powershell -ExecutionPolicy Bypass -File split-drive.ps1 -Crysis "<Crysis folder>" -ViGEm "<folder of Nefarius.ViGEm.Client 1.21.256>" -Group setup
+# front (who has the keyboard, real F2, first click: needs a PC where the game's windows come to the front; all other groups feed keys and clicks into the game if not),
 # Groups: setup, skips, scopes, session, start, all (these five), rifles (scopes of point 13), pictures (binoculars, 4 and 1 player),
 # buttons (A and D-pad in the menu, many times), quit (BACK and START in the main menu do not end the game), hang (a window hangs while closing),
 # pad (the keyboard player's pad goes off), faults (port taken, launcher killed, server stops three times),
@@ -20,7 +21,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,
-    [ValidateSet('setup', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'names', 'suit', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'tour', 'long', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'count', 'onlinefaults', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
+    [ValidateSet('setup', 'front', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'names', 'suit', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'tour', 'long', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'count', 'onlinefaults', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
     [string]$Out,
     [ValidateSet('village', 'rescue', 'harbor', 'tank', 'mine', 'core', 'ice', 'sphere', 'ascension', 'fleet')][string[]]$Levels = @(),
     [ValidateRange(1, 4)][int]$Players = 4,

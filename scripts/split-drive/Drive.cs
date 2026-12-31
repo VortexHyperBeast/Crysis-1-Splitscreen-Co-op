@@ -145,6 +145,15 @@ public partial class Driver
         m_menu.Mark();
         WriteWhole(Path.Combine(m_data, "mouse.txt"), (fed ? "feed " : "") + command + "\r\n");
     }
+    // A key for the main menu.
+    bool MenuKey(byte scan)
+    {
+        Process[] windows = Process.GetProcessesByName("CrysisSplitScreen");
+        if (windows.Length == 0) return false;
+        if (!Feeds(windows[0])) return Win.Key(scan, 120);
+        WriteWhole(Path.Combine(m_data, "mouse.txt"), "feed hold " + scan + " 120\r\n");
+        return true;
+    }
     // The same for a player's window in the game.
     void MouseIn(int player, string command) { WriteWhole(Path.Combine(m_data, "Player" + player, "mouse.txt"), (Feeds(Win.Player(player)) ? "feed " : "") + command + "\r\n"); }
     static string At(PointF at) { return ((int)Math.Round(at.X)) + "," + ((int)Math.Round(at.Y)); }
@@ -451,6 +460,36 @@ public partial class Driver
         if (cancel) m_pads.Tap(pad, Xbox360Button.B);
         pointer.Hold(false);
         Thread.Sleep(500);
+    }
+
+    // What only a game window in front can show: who has the keyboard, the first click, real keys. For a PC where nothing else keeps the front.
+    void FrontGroup()
+    {
+        m_pads.Connect(2);
+        Settings(2, 0, 0, 1);
+        Launch(LauncherExe, "-TestHelpers");
+        MenuUp();
+        Point("front 1 the main menu has the keyboard", () =>
+        {
+            Match focus = m_menu.Need("Main menu has the keyboard: (yes|NO)", 25, "Menu.log does not say who has the keyboard");
+            Check("front 1 the main menu has the keyboard", focus.Groups[1].Value == "yes", focus.Value + "; in front: " + Win.Front());
+        });
+        Point("front 2 F2 through Windows", () =>
+        {
+            m_menu.Mark();
+            bool sent = Win.Key(0x3C, 120);
+            Check("front 2 F2 through Windows", sent && m_menu.Wait("Menu opened", 4) != null, sent ? "sent" : "not sent, in front: " + Win.Front());
+            if (!sent) OpenSetup();
+            Thread.Sleep(1200);
+        });
+        Point("front 3 the first click", () =>
+        {
+            m_menu.Mark();
+            WriteWhole(Path.Combine(m_data, "mouse.txt"), "click more0\r\n");   // never fed
+            bool counted = State("players=3", 5) != null;
+            Check("front 3 the first click", counted, Line(m_menu.First(@"\[SplitTest\] MOUSE"), "no click in the log") + "; by Windows only: " + (m_menu.First("a click came from Windows only") != null));
+        });
+        CloseGame();
     }
 
     // ---- Points 7, 9, 10, 11 and LOOK SPEED
@@ -815,10 +854,10 @@ public partial class Driver
                 Match focus = m_menu.Need("Main menu has the keyboard: (yes|NO)", 90, "the menu did not report the keyboard");
                 MenuUp();
                 m_menu.Mark();
-                bool sent = Win.Key(0x3C, 120);
+                bool sent = MenuKey(0x3C);
                 Match open = m_menu.Wait("Menu opened", 5);
                 bool alone = Process.GetProcessesByName("CrysisHeadlessServer").Length == 0 && Process.GetProcessesByName("CrysisSplitScreen").Length == 1;
-                Check("14 LEAVE GAME by player 1, menu with the keyboard", open != null && alone && focus.Groups[1].Value == "yes",
+                Check("14 LEAVE GAME by player 1, menu with the keyboard", open != null && alone && (m_fed || focus.Groups[1].Value == "yes"),
                     focus.Value + "; F2 " + (sent ? "sent" : "not sent, in front: " + Win.Front()) + ", co-op screen " + (open != null ? "opened" : "did not open") + ", " + (alone ? "only the menu is left" : "other windows or the server still run"));
                 if (open == null) OpenSetup();
             });
@@ -2154,12 +2193,12 @@ public partial class Driver
         Match focus = m_menu.Wait("Main menu has the keyboard: (yes|NO)", 25);
         string atVideos = Win.Front();
         bool skipped = false;
-        for (int i = 0; i < 6 && !skipped; ++i) { Win.Key(0x39, 120); skipped = m_menu.Wait("Videos before the menu skipped", 2) != null; }   // space
+        for (int i = 0; i < 6 && !skipped; ++i) { MenuKey(0x39); skipped = m_menu.Wait("Videos before the menu skipped", 2) != null; }   // space
         Thread.Sleep(4000);
         string atMenu = Win.Front();
         bool opened = false;
-        for (int i = 0; i < 8 && !opened; ++i) { Win.Key(0x3C, 120); opened = m_menu.Wait("Menu opened", 3) != null; }
-        bool good = focus != null && focus.Groups[1].Value == "yes" && skipped && opened;
+        for (int i = 0; i < 8 && !opened; ++i) { MenuKey(0x3C); opened = m_menu.Wait("Menu opened", 3) != null; }
+        bool good = focus != null && (m_fed || focus.Groups[1].Value == "yes") && skipped && opened;
         Check(name, good, Line(focus, "no keyboard line in Menu.log") + "; in front at the videos: " + atVideos + ", in the menu: " + atMenu + "; a key skipped the videos: " + (skipped ? "yes" : "no") + "; F2 opened the co-op: " + (opened ? "yes" : "no") + "; " + Line(m_start.First("Started:"), ""));
         if (!play || !opened) return;
         Thread.Sleep(1000);
@@ -2184,7 +2223,7 @@ public partial class Driver
         {
             m_pads = new Pads();
             Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "front", FrontGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);

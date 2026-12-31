@@ -2009,7 +2009,13 @@ void CSplitMenu::UpdateTestMouse()
     // 0 = to the place, 1 = press, 2-11 = drag, 12 = let go; 20 = let the key go.
     if (test.step == 20)
     {
-        if (test.fed) FeedInput(eDI_Keyboard, test.fedKey, false);
+        if (test.fed)
+        {
+            // Whether the engine let go of the key by itself on the way (it may, in a window that is not in front).
+            const SInputSymbol* symbol = gEnv->pInput->LookupSymbol(eDI_Keyboard, EKeyId(test.fedKey));
+            if (symbol && symbol->state == eIS_Released) CryLogAlways("[SplitTest] MOUSE %s: LET GO EARLY by the engine", test.text.c_str());
+            FeedInput(eDI_Keyboard, test.fedKey, false);
+        }
         else keybd_event(0, BYTE(test.scan), test.flags | KEYEVENTF_KEYUP, 0);
         CryLogAlways("[SplitTest] MOUSE %s: sent", test.text.c_str());
         test.step = -1;
