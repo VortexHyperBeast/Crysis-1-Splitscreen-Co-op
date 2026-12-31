@@ -1879,6 +1879,13 @@ bool Afloat(IVehicle& vehicle)
 }
 }
 
+bool CCoopRules::LetsOutHurt(IVehicle& vehicle) const
+{
+    IVehicleMovement* movement = vehicle.GetMovement();
+    return SplitScreen::AutoStartPlayers() > 0 && !m_vehicleLockFilter && !SceneHolding() && !vehicle.IsDestroyed() && vehicle.GetDamageRatio() < 1 &&
+        !(movement && movement->GetMovementType() == IVehicleMovement::eVMT_Air) && !Afloat(vehicle);
+}
+
 // Once a second: a vehicle that was moved and has stood still for 3 s is told to all windows, three times and then
 // every 15 s. A window that lost its last move, or joined after it, showed it at its old place for good.
 void CCoopRules::SendParkChecks()

@@ -87,6 +87,11 @@ private:
         int hitType = 0;
     };
     std::map<EntityId, Down> m_down;
+    // Hit for the last time in a seat: they get out first and go down beside the vehicle, when the windows have seen it.
+    struct Leaving { float since = 0; Down hit; };
+    std::map<EntityId, Leaving> m_leaving;
+    bool LeaveSeat(CActor* actor, CCoopRules& rules);
+    void UpdateLeaving(CCoopRules& rules);
     // Just revived: takes no damage until this time.
     std::map<EntityId, float> m_grace;
     // The downed player each reviving channel holds the use key over.

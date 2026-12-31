@@ -53,8 +53,8 @@ powershell -ExecutionPolicy Bypass -File scripts\split-drive.ps1 -Crysis <folder
    **suit** (about 12 minutes; needs a build with `Code/SplitLook.cpp`): SUIT in the pause menu, both windows, arms, firing, down, revive, death,
    not in a seat, coming back, next chapter. LOOK lines need eyes: no T-pose, gun in the hand, Korean arms. By hand once: the four suit modes
    and cloak (switch while cloaked: it changes after the cloak), ladder, swimming, a scene.
-5. Last, in this order: **vehicles, vehdeath, latejoin, seats, guns, vehback, onlinefaults, vehonline, count** (every kind of vehicle: seats, guns, driving, getting out; deaths in seats and wrecks). Dying in a seat is final:
-   by design for now, no fail.
+5. Last, in this order: **vehicles, vehdeath, latejoin, seats, guns, vehback, onlinefaults, vehonline, count** (every kind of vehicle: seats, guns, driving, getting out; deaths in seats and wrecks). "Badly hurt in the seat"
+   (builds with the lobby): in ground vehicles they get out and go down beside it; in aircraft and boats they die, LOOK is right there.
 
 By hand or by a look at the pictures that the script made:
 

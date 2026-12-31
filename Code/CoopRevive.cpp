@@ -124,7 +124,7 @@ void CCoopRevive::ReleaseFilters()
 
 bool CCoopRevive::Downed(EntityId player)
 {
-    if (gEnv->bServer) return s_server && s_server->m_down.count(player) != 0;
+    if (gEnv->bServer) return s_server && (s_server->m_down.count(player) != 0 || s_server->m_leaving.count(player) != 0);
     int seconds = 0;
     auto* storage = g_pGame->GetSynchedStorage();
     return storage && storage->GetEntityValue(player, DownedKey, seconds) && seconds > 0;
@@ -153,8 +153,10 @@ int CCoopRevive::ScriptDownPlayer(IFunctionHandler* handler)
     handler->GetParam(2, shooter);
     handler->GetParam(3, weapon);
     handler->GetParam(4, type);
-    if (!s_server->DownPlayer(ActorById(EntityId(target.n)), *s_rules)) return handler->EndFunction(false);
-    Down& down = s_server->m_down[EntityId(target.n)];
+    CActor* actor = ActorById(EntityId(target.n));
+    const bool leaving = s_server->LeaveSeat(actor, *s_rules);
+    if (!leaving && !s_server->DownPlayer(actor, *s_rules)) return handler->EndFunction(false);
+    Down& down = leaving ? s_server->m_leaving[EntityId(target.n)].hit : s_server->m_down[EntityId(target.n)];
     down.shooter = EntityId(shooter.n);
     down.weapon = EntityId(weapon.n);
     down.hitType = type;
@@ -173,7 +175,46 @@ int CCoopRevive::ScriptAbsorbs(IFunctionHandler* handler)
         if (left > 0 && left <= ReviveGrace) return handler->EndFunction(true);
         s_server->m_grace.erase(grace);
     }
-    return handler->EndFunction(s_server->m_down.count(id) != 0);
+    return handler->EndFunction(s_server->m_down.count(id) != 0 || s_server->m_leaving.count(id) != 0);
+}
+
+bool CCoopRevive::LeaveSeat(CActor* actor, CCoopRules& rules)
+{
+    if (s_forceDeath || !actor || !actor->IsPlayer() || actor->GetSpectatorMode()) return false;
+    if (m_leaving.count(actor->GetEntityId())) return true;
+    IVehicle* vehicle = actor->GetLinkedVehicle();
+    IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(actor->GetEntityId()) : nullptr;
+    if (!seat || !rules.LetsOutHurt(*vehicle) || rules.StartHolding() || !TeamStanding(rules, actor->GetEntityId())) return false;
+    if (!seat->Exit(false, true)) return false;
+    m_leaving[actor->GetEntityId()].since = gEnv->pTimer->GetCurrTime();
+    actor->SetHealth(DownedHealth);
+    SetAIHidden(actor, true);
+    CryLogAlways("[CrysisCoop] REVIVE out of the seat channel=%u vehicle=%s", actor->GetChannelId(), vehicle->GetEntity()->GetName());
+    return true;
+}
+
+void CCoopRevive::UpdateLeaving(CCoopRules& rules)
+{
+    const float now = gEnv->pTimer->GetCurrTime();
+    for (auto it = m_leaving.begin(); it != m_leaving.end(); )
+    {
+        const EntityId id = it->first;
+        const float since = now - it->second.since;
+        CActor* actor = ActorById(id);
+        const bool gone = !actor || actor->GetHealth() <= 0 || actor->GetSpectatorMode();
+        // A ragdoll cannot start in a seat, so every window has to have the player out before.
+        if (!gone && since >= 0 && (since < 0.6f || (actor->GetLinkedVehicle() && since < 2))) { ++it; continue; }
+        const Down hit = it->second.hit;
+        it = m_leaving.erase(it);
+        if (!actor) continue;
+        if (gone) { SetAIHidden(actor, false); continue; }
+        const bool lies = DownPlayer(actor, rules);
+        Down& down = m_down[id];
+        down.shooter = hit.shooter;
+        down.weapon = hit.weapon;
+        down.hitType = hit.hitType;
+        if (!lies) Finish(id, rules, false, "seat");
+    }
 }
 
 bool CCoopRevive::DownPlayer(CActor* actor, CCoopRules& rules)
@@ -313,6 +354,7 @@ void CCoopRevive::UpdateServer(float frameTime, CCoopRules& rules)
         script->AddFunction(function);
         m_scriptInstalled = true;
     }
+    UpdateLeaving(rules);
     if (m_down.empty())
     {
         m_holds.clear();

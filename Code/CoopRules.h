@@ -184,6 +184,7 @@ public:
     Vec3 RespawnPoint() const;
     // Server: a scene holds the team in place.
     IVehicle* BoardableVehicle(CActor& actor) const;
+    bool LetsOutHurt(IVehicle& vehicle) const;   // somebody badly hurt in it can lie down beside it
     static EntityId GameUseTarget(IActor& actor);   // what the game itself offers the use key
     bool SceneHolding() const { return m_sceneHoldCount > 0; }
     bool SkipVoteOpen() const { return m_voteActive; }
