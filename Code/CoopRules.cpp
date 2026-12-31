@@ -1301,6 +1301,8 @@ bool CCoopRules::OnClientEnteredGame(int channelId, bool isReset)
             GetGameObject()->InvokeRMI(ClFlowEvent(), params, eRMI_ToClientChannel, channelId);
         }
         UpdateTracked(channelId);
+        // This window has every vehicle where the level put it.
+        for (auto& entry : m_parked) { entry.second.sent = 0; entry.second.next = 0; }
         for (const auto& entry : m_corpses)
             if (entry.second.cleaned)
                 GetGameObject()->InvokeRMI(ClRetireCorpse(), EntityParams(entry.first), eRMI_ToClientChannel, channelId);
@@ -1844,6 +1846,92 @@ void CCoopRules::SendSeatChecks()
     }
 }
 
+static bool PlayerDrives(IVehicle& vehicle)
+{
+    for (TVehicleSeatId id = 1; id <= TVehicleSeatId(vehicle.GetSeatCount()); ++id)
+        if (IVehicleSeat* seat = vehicle.GetSeatById(id))
+            if (seat->IsDriver() && seat->GetPassenger())
+            {
+                IActor* actor = g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(seat->GetPassenger());
+                if (actor && actor->IsPlayer()) return true;
+            }
+    return false;
+}
+
+// Once a second: a vehicle that was moved and has stood still for 3 s is told to all windows, three times and then
+// every 15 s. A window that lost its last move, or joined after it, showed it at its old place for good.
+void CCoopRules::SendParkChecks()
+{
+    static float s_next = 0;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < s_next || !m_coop || SceneHolding()) return;
+    s_next = now + 1;
+    IVehicleIteratorPtr vehicles = g_pGame->GetIGameFramework()->GetIVehicleSystem()->CreateVehicleIterator();
+    while (IVehicle* vehicle = vehicles->Next())
+    {
+        IEntity* entity = vehicle->GetEntity();
+        if (!entity || !entity->GetGuid() || entity->IsHidden() || entity->GetParent()) continue;
+        const Vec3 pos = entity->GetWorldPos();
+        const Quat turn = entity->GetWorldRotation();
+        auto found = m_parked.find(entity->GetId());
+        if (found == m_parked.end())
+        {
+            Parked& fresh = m_parked[entity->GetId()];
+            fresh.first = fresh.pos = pos;
+            fresh.turn = turn;
+            fresh.since = now;
+            continue;
+        }
+        Parked& car = found->second;
+        if (pos.GetDistance(car.pos) > 0.1f || fabsf(turn | car.turn) < 0.9995f)
+        {
+            car.pos = pos;
+            car.turn = turn;
+            car.since = now;
+            car.sent = 0;
+            car.next = 0;
+        }
+        if (pos.GetDistance(car.first) > 1) car.moved = true;
+        if (!car.moved || now - car.since < 3 || now < car.next || PlayerDrives(*vehicle)) continue;
+        car.next = now + (++car.sent < 3 ? 4.0f : 15.0f);
+        string guid, place;
+        guid.Format("%llx", entity->GetGuid());
+        place.Format("%.3f,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f", pos.x, pos.y, pos.z, turn.w, turn.v.x, turn.v.y, turn.v.z);
+        SendFlowEvent(eFlow_ParkCheck, guid, place);
+    }
+}
+
+// Client: a vehicle stands there on the server. Twice in a row somewhere else here: it is put there.
+void CCoopRules::CheckParked(const string& guid, const string& place)
+{
+    IEntity* entity = EntityByGuid(guid);
+    IVehicle* vehicle = entity ? g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(entity->GetId()) : nullptr;
+    QuatT there;
+    if (!vehicle || entity->IsHidden() || entity->GetParent() || PlayerDrives(*vehicle) ||
+        sscanf(place.c_str(), "%f,%f,%f,%f,%f,%f,%f", &there.t.x, &there.t.y, &there.t.z, &there.q.w, &there.q.v.x, &there.q.v.y, &there.q.v.z) != 7) return;
+    there.q.Normalize();
+    ParkedOff& off = m_parkedOff[entity->GetId()];
+    const float away = entity->GetWorldPos().GetDistance(there.t);
+    // About 20 degrees; a wreck lies a little differently on every PC.
+    if (away < (vehicle->IsDestroyed() ? 3.0f : 1.0f) && fabsf(entity->GetWorldRotation() | there.q) > 0.985f) { off.seen = 0; return; }
+    if (vehicle->IsDestroyed() && away < 3) return;
+    if (off.corrected && off.pos.GetDistance(there.t) > 1) off.corrected = 0;
+    if (++off.seen < 2 || off.corrected >= 3) return;   // it does not stay there on this PC: leave it alone
+    off.seen = 0;
+    off.pos = there.t;
+    ++off.corrected;
+    CryLogAlways("[SplitScreen] Vehicle %s stood %.1f m from where the server has it: put there", entity->GetName(), away);
+    entity->SetWorldTM(Matrix34::Create(entity->GetScale(), there.q, there.t));
+    if (IPhysicalEntity* physics = entity->GetPhysics())
+    {
+        pe_action_set_velocity stop;
+        stop.v = stop.w = Vec3(ZERO);
+        physics->Action(&stop);
+        pe_action_awake wake;
+        physics->Action(&wake);
+    }
+}
+
 // Client: the server says that this player sits there. If this client does not agree three times in a row,
 // it asks to be seated again: otherwise the view stays behind and no press reaches the vehicle.
 void CCoopRules::CheckOwnSeat(const string& name, const string& state)
@@ -2108,6 +2196,11 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
     if (params.kind == eFlow_SeatCheck)
     {
         CheckOwnSeat(params.text, params.arg);
+        return true;
+    }
+    if (params.kind == eFlow_ParkCheck)
+    {
+        CheckParked(params.text, params.arg);
         return true;
     }
     ++s_receivedFlowEvents;
@@ -5720,6 +5813,7 @@ void CCoopRules::PostUpdate(float frameTime)
             UpdateSeatTransfers();
             UpdateSeatReturns();
             SendSeatChecks();
+            SendParkChecks();
         }
         // Lua equips the multiplayer loadout after RevivePlayer returns. Replace
         // it here, once per revive, with what the source's opening graph gives.

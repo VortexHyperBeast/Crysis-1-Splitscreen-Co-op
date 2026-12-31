@@ -234,7 +234,7 @@ public:
         eFlow_Progress, eFlow_Material, eFlow_MusicLogic, eFlow_Fade, eFlow_Staging, eFlow_Collider, eFlow_Airstrike, eFlow_Transform,
         eFlow_SuitMode, eFlow_CameraShake, eFlow_ItemAnimation, eFlow_PlayerLink, eFlow_GameToken, eFlow_VTOLReset, eFlow_VTOLPlace, eFlow_MaterialParam,
         eFlow_Relay, eFlow_LineStop, eFlow_Rotate, eFlow_ActorBeam, eFlow_NanoMaterial, eFlow_Dialog, eFlow_VehicleTransition,
-        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle, eFlow_TestSwap, eFlow_TestLook, eFlow_TestSync };
+        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle, eFlow_TestSwap, eFlow_TestLook, eFlow_TestSync, eFlow_ParkCheck };
     // Safe seat transfers (Exit -> delay -> Enter) so CVehicle::NetSerialize on clients
     // never unlinks a passenger moved to a lower-indexed seat in the same frame.
     bool TransferPlayerSeat(EntityId playerId, IVehicle* vehicle, TVehicleSeatId targetSeat);
@@ -429,6 +429,13 @@ private:
     std::map<EntityId, SeatReturn> m_seatReturns;
     void UpdateSeatReturns();
     void SendSeatChecks();
+    // Vehicles that stand somewhere else than the level put them: the network tells their place only while they move.
+    struct Parked { Vec3 first, pos; Quat turn; float since = 0, next = 0; int sent = 0; bool moved = false; };
+    std::map<EntityId, Parked> m_parked;
+    struct ParkedOff { int seen = 0, corrected = 0; Vec3 pos; };
+    std::map<EntityId, ParkedOff> m_parkedOff;   // client
+    void SendParkChecks();
+    void CheckParked(const string& guid, const string& place);
     void CheckOwnSeat(const string& name, const string& state);
     int m_seatMismatches = 0;
     IVehicle* FreeTeamVehicle(CActor& actor, IVehicle* except) const;
