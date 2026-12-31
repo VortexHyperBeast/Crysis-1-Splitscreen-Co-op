@@ -49,6 +49,8 @@ powershell -ExecutionPolicy Bypass -File scripts\split-drive.ps1 -Crysis <folder
    BUTTON NAMES to PLAYSTATION and back, the name after leaving and coming back. Pictures "names-...": list see-through and beside the menu,
    nothing cut off or on top of each other; AB and K on list, message and tags; symbols (cross, circle, square, triangle) only in player 1's view.
    In all groups: a line "stood ... m from where the server has them" is the repair of the 6 m fault: count them, no fail.
+5. **vehicles**, then **vehdeath** last (every kind of vehicle: seats, guns, driving, getting out; deaths in seats and wrecks). Dying in a seat is final:
+   by design for now, no fail.
 
 By hand or by a look at the pictures that the script made:
 
