@@ -1198,12 +1198,17 @@ public class Driver
             if (car == null) throw new NotRun(Line(log.Last(@"\[SplitTest\] flat"), "no answer to \"flat\""));
             log.Need("ride seated=1", 10, "player 1 did not get the driver's seat");
             double x = Number(car.Groups[2].Value), y = Number(car.Groups[3].Value), z = Number(car.Groups[4].Value), ax = Number(car.Groups[5].Value), ay = Number(car.Groups[6].Value);
-            // Beside the car, 2.8 m to its right, looking at it.
-            Server("split_test goto 4 " + Text(x + ay * 2.8) + " " + Text(y - ax * 2.8) + " " + Text(z) + " " + Text(Math.Atan2(ay, ax) * 180 / Math.PI));
-            Thread.Sleep(3000);
-            m_pads.Tap(Slot(4), Xbox360Button.X, 200);
-            Thread.Sleep(2500);
-            Place[] before = Places();
+            // Beside the car, looking at it: to its right first, then nearer, then to its left.
+            Place[] before = null;
+            foreach (double side in new[] { 2.8, 2.2, -2.8, -2.2 })
+            {
+                Server("split_test goto 4 " + Text(x + ay * side) + " " + Text(y - ax * side) + " " + Text(z) + " " + Text(Math.Atan2(side > 0 ? ay : -ay, side > 0 ? ax : -ax) * 180 / Math.PI));
+                Thread.Sleep(3000);
+                m_pads.Tap(Slot(4), Xbox360Button.X, 200);
+                Thread.Sleep(2500);
+                before = Places();
+                if (before[4].Vehicle != "none") break;
+            }
             if (before[4].Vehicle == "none") throw new Fail("player 4 did not get in: " + Line(m_player[4].Last("VEHICLE use on foot"), "their X did not arrive"));
             KeyOne(0x11, 8000, false);
             Place[] after = Places();
@@ -1305,7 +1310,7 @@ public class Driver
     {
         string running = string.Join(", ", Process.GetProcessesByName("CrysisSplitScreen").Select(p => p.Id + (p.Responding ? " answers" : " DOES NOT ANSWER")));
         m_menu.Fresh(m_menu.Since);
-        string lines = string.Join(" / ", m_menu.All(@"\[Split(?:Screen|Test)\] (?:Menu|MENU|Main menu)").Select(m => m.Value).Reverse().Take(6).Reverse());
+        string lines = string.Join(" / ", m_menu.All(@"\[Split(?:Screen|Test)\] (?:Menu|MENU|Main menu)").Select(m => m.Value).Reverse().Take(12).Reverse());
         return "windows: " + (running == "" ? "none" : running) + "; in front: " + Win.Front() + "; pad 1 on: " + Win.PadOn(m_pads.Place(0)) + "; last lines: " + lines;
     }
     // OK on the page with the launcher's message. A second press tells whether only the first one got lost.
@@ -1353,11 +1358,14 @@ public class Driver
         Tap(Xbox360Button.A);
         NeedOnline("host page=setup", 5, "A on HOST did not open the setup");
         Thread.Sleep(500);
+        // Point 1 went through 1 player, which takes the other pads out: START brings them in again.
+        for (int p = 1; p < players; ++p) { m_pads.Tap(p, Xbox360Button.Start, 200); Thread.Sleep(300); }
         DateTime now = DateTime.UtcNow;
         m_launcher.Mark(); m_server.Fresh(now);
         for (int p = 1; p <= 4; ++p) m_player[p].Fresh(now);
         Tap(Xbox360Button.A);
-        m_menu.Need(@"\[SplitScreen\] Menu START:", 5, "A on HOST GAME did nothing");
+        Match start = m_menu.Need(@"\[SplitScreen\] Menu START:", 5, "A on HOST GAME did nothing");
+        if (!start.Value.Contains("-Players " + players + " ")) throw new Fail("the menu does not start " + players + " players: " + start.Value);
         m_menu.Fresh(DateTime.UtcNow);
         m_players = players;
         m_launcher.Need("All players started", 420, "the host's windows did not start");
