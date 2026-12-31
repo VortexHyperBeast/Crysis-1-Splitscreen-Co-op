@@ -715,6 +715,8 @@ bool ReadTeamFile(SplitScreen::Team& team, RECT (&cinema)[4])
         else if (!strcmp(key, "layout")) team.layout = v[0];
         else if (!strcmp(key, "joining")) team.joining = v[0];
         else if (!strcmp(key, "sound")) team.sound = v[0];
+        else if (!strcmp(key, "online")) team.online = v[0];
+        else if (!strcmp(key, "begin")) team.begin = v[0] != 0;
         else if (!strcmp(key, "remote")) team.remote = unsigned(v[0]);
         else if (!strcmp(key, "connected")) team.connected = unsigned(v[0]);
         else if (!strcmp(key, "end")) end = v[0];
@@ -932,6 +934,8 @@ bool SplitScreen::RequestPads(const int (&pads)[4])
     return WriteRequest(text + seq);
 }
 bool SplitScreen::RequestLayout(int layout) { return WriteRequest(layout == 1 ? "layout Vertical" : "layout Horizontal"); }
+bool SplitScreen::RequestBegin() { return WriteRequest("begin"); }
+bool SplitScreen::MayBegin() { return !Flag("split_online") || g_team.begin; }
 float SplitScreen::Notice(string& text)
 {
     const float age = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() - g_noticeAt : 100;
@@ -1009,7 +1013,7 @@ void UpdateProgress()
     const string folder = SplitScreen::DataFolder();
     if (folder.empty()) return;
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
-    if (FILE* file = fopen((folder + "\\progress.cfg").c_str(), "w"))
+    if (FILE* file = fopen((folder + (Flag("split_online") ? "\\online-progress.cfg" : "\\progress.cfg")).c_str(), "w"))
     {
         fprintf(file, "chapter %s\nlevel %s\n", chapter, name);
         fclose(file);
@@ -1318,7 +1322,7 @@ static string TeamFile()
     const string folder = SplitScreen::DataFolder();
     if (folder.empty()) return "";
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
-    return folder + "\\team.cfg";
+    return folder + (Flag("split_online") ? "\\online-team.cfg" : "\\team.cfg");
 }
 void SplitScreen::WriteTeam(const string& text)
 {

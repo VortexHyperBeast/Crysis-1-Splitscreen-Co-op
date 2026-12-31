@@ -51,7 +51,8 @@ class Launcher
     bool m_menu, m_steam, m_fromGame, m_sound1, m_tags, m_test, m_layoutGiven;
     // Online co-op (Online.cs): -Host lets other PCs in, -Join <code> plays in another PC's game.
     // -TestData B: with folders of its own, for a second launcher on the same PC; -TestPads 2,3: it sees only these pads.
-    bool m_hosting;
+    // -Begin: does not wait for the host's START in the waiting screen.
+    bool m_hosting, m_begin;
     string m_join = "", m_testData = "", m_testPads = "";
 
     readonly string m_root, m_bin, m_mod;
@@ -117,6 +118,7 @@ class Launcher
             string name = args[i].TrimStart('-', '/').ToLowerInvariant();
             switch (name)
             {
+            case "begin": m_begin = true; plain = false; continue;
             case "host": m_hosting = true; plain = false; continue;
             case "steam": m_steam = true; continue;
             case "fromgame": m_fromGame = m_steam = true; continue;
@@ -220,7 +222,7 @@ class Launcher
             {
                 Say("Campaign complete. Back to the menu.");
                 // The next campaign begins at the beginning, not at the last chapter.
-                if (m_guest == null) try { File.WriteAllText(DataFile("progress.cfg"), "chapter 0\nlevel CoopIntro\n"); } catch (Exception) { }
+                if (m_guest == null) try { File.WriteAllText(DataFile(ProgressFile), "chapter 0\nlevel CoopIntro\n"); } catch (Exception) { }
                 ShowMenu();
             }
             else if (m_toMenu)
@@ -244,7 +246,7 @@ class Launcher
         try { if (process != null && !process.HasExited) { process.Kill(); if (wait) process.WaitForExit(10000); } } catch (Exception) { }
     }
 
-    void ShowSplash() { if (m_splash == null) m_splash = new Splash(m_fromGame && m_menu); }
+    void ShowSplash() { if (m_splash == null) m_splash = new Splash(m_fromGame && m_menu, m_hosting || m_join.Length > 0 ? "ONLINE CO-OP" : "SPLITSCREEN CO-OP"); }
     void HideSplash() { if (m_splash != null) { m_splash.Close(); m_splash = null; } }
 
     // ---- The files of the mod and of the game
@@ -513,7 +515,7 @@ class Launcher
             View cinema = Cinema(player, views) ?? new View(0, 0, 0, 0);
             text.Append("p" + player + " 1 " + m_padOf[player - 1] + " " + views[player].Text(" ") + " " + cinema.Text(" ") + "\n");
         }
-        if (Online) text.Append("remote " + RemotePlayers() + "\n");
+        if (Online) text.Append("online " + (m_host != null ? 1 : 2) + "\nbegin " + (m_begin ? 1 : 0) + "\nremote " + RemotePlayers() + "\n");
         text.Append("end " + m_sequence + "\n");
         for (int i = 0; i < 20; ++i)
             try { File.WriteAllText(DataFile("session.cfg"), text.ToString()); return; } catch (Exception) { Thread.Sleep(25); }
@@ -529,6 +531,11 @@ class Launcher
         try { text = File.ReadAllText(file).Trim(); } catch (Exception) { return; }
         if (!text.EndsWith(" end")) return;   // still being written
         try { File.Delete(file); } catch (Exception) { }
+        if (text == "begin end")
+        {
+            if (m_host != null && !m_begin) { m_begin = true; m_lastSignature = ""; Say("Player " + player + " begins the game."); }
+            return;
+        }
         Match layout = Regex.Match(text, "^layout (Horizontal|Vertical) end$");
         if (layout.Success)
         {
@@ -641,12 +648,13 @@ class Launcher
         if (m_serverExtraArgs.Length > 0) arguments.Add(m_serverExtraArgs);
         if (m_test) arguments.Add("-split_test -devmode");
         if (m_testData.Length > 0) arguments.Add("-split_data " + m_testData);
+        if (m_host != null) arguments.Add("-split_online 1");
         arguments.AddRange(new[] { "-root", "\"" + root + "\"", "-mod", "CrysisCoop", "-coop_ai", "-coop_quietlog", chapter.Switches,
             "-coop_lobby", "" + m_start, "-coop_difficulty", "" + m_difficulty, "-split_players", "" + m_players, "-split_session", "" + m_pid, "-userpath", "\"" + root + "\"", "-logfile", "CoopServer.log",
             "+con_restricted", "0", "+g_startFirstTime", "0", "+sv_port", "" + m_port, "+sv_bind", "127.0.0.1", "+sv_lanonly", "1", "+sv_cheatprotection", "0",
             "+sv_gamerules", "InstantAction", "+sv_maxplayers", "4", "+g_timelimit", "0", "+coop_upnp", "0", "+coop_nat", "0",
             "+map", "\"" + chapter.Level + " x\"" });
-        Say("Starting the server: " + chapter.Name + " (" + chapter.Level + ")...");
+        Say("Starting the server: " + chapter.Name + " (" + chapter.Level + ")..." + (m_code != null ? "  Your code: " + m_code : ""));
         m_server = StartExe(ServerExe, arguments);
         try { File.WriteAllText(DataFile("server.txt"), m_server.Id + " " + m_server.StartTime.Ticks); } catch (Exception) { }
         DateTime deadline = DateTime.UtcNow.AddSeconds(240);
@@ -750,6 +758,9 @@ class Launcher
 
     // ---- Online co-op: up to four players over all PCs
 
+    // Online games have a CONTINUE of their own.
+    string ProgressFile { get { return m_hosting ? "online-progress.cfg" : "progress.cfg"; } }
+
     bool Online { get { return m_host != null || m_guest != null; } }
     // The players on other PCs, one bit each.
     int RemotePlayers()
@@ -796,15 +807,20 @@ class Launcher
             return hash.ComputeHash(file).Take(8).ToArray();
     }
 
+    string m_code;   // the home network's
     // One code for each address of this PC: another PC at home needs the first one, one in a VPN the VPN's.
     void StartHosting()
     {
         m_host = new OnlineHost(JoinCode.NewSecret(), Build(), Say);
         var text = new StringBuilder();
-        foreach (var address in JoinCode.Addresses())
+        List<KeyValuePair<string, IPAddress>> addresses = JoinCode.Addresses();
+        IPAddress first = addresses.Count > 0 ? addresses[0].Value : null;
+        foreach (var address in addresses)
         {
             string code = JoinCode.Make(address.Value, m_host.Port, m_host.Secret);
-            text.Append(code + " " + address.Value + " " + address.Key + "\n");
+            if (m_code == null) m_code = code;
+            string network = address.Value.Equals(first) ? "HOME NETWORK" : Regex.Replace(address.Key.ToUpperInvariant(), "[^ -~]", "?");
+            text.Append(code + " " + address.Value + " " + network + "\n");
             Say("Online: hosting at " + address.Value + " (" + address.Key + "), UDP port " + m_host.Port + ". Code " + code);
         }
         if (text.Length == 0) throw new Problem("This PC is in no network, so nobody could join. Connect it to your home network or start your VPN.");
@@ -1071,7 +1087,7 @@ class Launcher
         foreach (int player in playing) Kill(m_clients[player], true);
         try
         {
-            Match reached = Regex.Match(File.ReadAllText(DataFile("progress.cfg")), @"^chapter (\d+)", RegexOptions.Multiline);
+            Match reached = Regex.Match(File.ReadAllText(DataFile(ProgressFile)), @"^chapter (\d+)", RegexOptions.Multiline);
             if (reached.Success && int.Parse(reached.Groups[1].Value) < Chapters.Length) m_start = int.Parse(reached.Groups[1].Value);
         }
         catch (IOException) { }

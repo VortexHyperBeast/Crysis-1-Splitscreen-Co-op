@@ -49,6 +49,8 @@ struct Team
     int joining = 0;           // a player whose window is being opened, 1-based
     int sound = 0;             // the only player with sound, 1-based; 0 = all of them
     unsigned connected = 0;    // pads that are on, one bit each
+    int online = 0;            // online co-op: 1 = this PC is the host, 2 = it plays in another PC's game
+    bool begin = false;        // online, host: the host pressed START, the game may begin
     unsigned remote = 0;       // players on other PCs (online co-op), one bit each
     TeamPlayer players[4];
 };
@@ -56,6 +58,10 @@ const Team& CurrentTeam();
 // Asks the launcher for other pads (index per player, -1 = none) or another two-player layout.
 bool RequestPads(const int (&pads)[4]);
 bool RequestLayout(int layout);
+// Online co-op, host: everybody is here, the game may begin.
+bool RequestBegin();
+// Server: false while an online game waits for the host's START.
+bool MayBegin();
 // What just changed in the team, for a few seconds. Returns how visible it is, 0..1.
 float Notice(string& text);
 // Pad turning speed: split-screen views count as 16:9 whatever their shape.

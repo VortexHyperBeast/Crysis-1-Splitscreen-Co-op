@@ -1,5 +1,7 @@
 # Online co-op step 1: check list for test154 on ROG-ALLY-1
 
+(`-Begin` is only for builds after test154: leave it out there.)
+
 Two launchers on one PC play the parts of two PCs. A = host, B = guest. Four windows, so take it like a 4P test.
 Zip: `CrysisSplitScreen-public.zip` of pre-release `CrysisSplitScreen-0.1.0-test154`,
 sha256 `3c0c3e2e7e21b065390cfbb979d8509fd51197ee74c20656498adf7c23cf3ec9`. It is not a release candidate: put the
@@ -10,7 +12,7 @@ $env:SPLIT_NOPAUSE = '1'    # errors go to Launcher.log, no message box
 $l = 'C:\Program Files (x86)\Steam\steamapps\common\Crysis\Mods\CrysisCoop\Bin64\CrysisCoopLauncher.exe'
 $g = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games'
 Remove-Item "$g\Crysis SplitScreen A\online.txt" -ErrorAction SilentlyContinue
-$a = Start-Process $l -PassThru -ArgumentList '-Host -Players 2 -Chapter 2 -KeyboardPlayer 0 -Pads 0,1 -TestHelpers -TestData A -TestPads 0,1 -TestRects 1=0,0,960,540;2=960,0,960,540'
+$a = Start-Process $l -PassThru -ArgumentList '-Host -Begin -Players 2 -Chapter 2 -KeyboardPlayer 0 -Pads 0,1 -TestHelpers -TestData A -TestPads 0,1 -TestRects 1=0,0,960,540;2=960,0,960,540'
 # wait until online.txt is there, then:
 $code = (Get-Content "$g\Crysis SplitScreen A\online.txt" -TotalCount 1).Split(' ')[0]
 $b = Start-Process $l -PassThru -ArgumentList "-Join $code -Players 2 -KeyboardPlayer 0 -Pads 2,3 -TestHelpers -TestData B -TestPads 2,3 -TestRects 1=0,540,960,540;2=960,540,960,540"

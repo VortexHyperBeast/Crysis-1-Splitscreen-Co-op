@@ -4,6 +4,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 
 ## Online co-op, step 1 (own branch, not in the game yet)
 - Players on two or more PCs in one game, up to 4 in total, each PC with its own split-screen. So far only with launcher options (`-Host`, `-Join <code>`); the menu comes in step 2.
+- Step 2: ONLINE CO-OP button below SPLITSCREEN CO-OP. SPLITSCREEN CO-OP YES / NO, HOST, JOIN; typing the code with controller, keyboard, mouse or Ctrl + V; a waiting screen with the code and the players of all PCs, where the host presses START; the code in the pause menu. Its settings and its CONTINUE are separate from split-screen's.
 - The host's launcher makes a 12-character join code for each network address (home network, VPN). A wrong code or another version of the mod is refused with a message.
 - Split-screen on one PC works as before and still opens nothing to the network.
 

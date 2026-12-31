@@ -173,8 +173,10 @@ class Splash
     public volatile bool Front;          // come to the front once
     volatile bool m_close;
 
-    public Splash(bool keys)
+    readonly string m_title;
+    public Splash(bool keys, string titleText)
     {
+        m_title = titleText;
         Keys = keys;
         var thread = new Thread(Run) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
@@ -203,7 +205,7 @@ class Splash
             {
                 form.Controls.Clear();
                 title = Line(form, form.Height / 22f, Color.FromArgb(158, 219, 122), 0.42f);
-                title.Text = "SPLITSCREEN CO-OP";
+                title.Text = m_title;
                 line = Line(form, form.Height / 48f, Color.Gainsboro, 0.53f);
                 hint = Line(form, form.Height / 60f, Color.Gray, 0.93f);
                 back = new Panel { BackColor = Color.FromArgb(30, 38, 34), Visible = false };

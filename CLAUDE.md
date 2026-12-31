@@ -76,7 +76,7 @@ fed by its own pad.
 - `Code/Launcher/Online.cs`: only the launchers talk between PCs (one UDP port on the host, 64087 first; the server then takes the next port). Server and windows stay on 127.0.0.1; the launchers pass their packets on. No UPnP, no Steam; both could replace the sockets there.
 - `-Host`: codes in `Launcher.log` and `online.txt` (one per address). `-Join CODE`: the host gives out numbers 2-4 (PlayerN stays unique); `m_profileOf` / `-split_profile` keeps this PC's own settings folders. `remote` in session.cfg = players on other PCs (enemy strength, JOINED/LEFT lines).
 - Two launchers on one PC: `-TestData B` (folder "Crysis SplitScreen B", `-split_data B`), `-TestPads 2,3`, `-TestRects` (counted from this launcher's player 1). Tested in the build: `scripts/online-test.cs` and two launchers in `build-start.ps1`.
-- Rules: host = player 1; host quits = all quit; skip votes over all PCs; CONTINUE only on the host. To do: 2 menu ONLINE CO-OP (SPLITSCREEN YES/NO, HOST, JOIN), 3 rejoin and messages, 4 full test. Release after the first split-screen beta.
+- Rules: host = player 1; host quits = all quit; skip votes over all PCs; CONTINUE only on the host. Step 2 written: `Code/SplitOnline.h` (pages, no engine types: draws outside the game), `SetOnline`/`Choose`/`DrawGathering` in SplitMenu.cpp; own files `online.cfg`, `online-progress.cfg`, `online-team.cfg`; the lobby waits for the host's START (`MayBegin`, session.cfg `begin`; launcher `-Begin` skips it). To do: 3 rejoin and messages, 4 full test. Release after the first split-screen beta.
 
 ## Known bugs (unfixed)
 - Server thinks a bare-handed player holds a pistol; spare ammo can differ server vs client.

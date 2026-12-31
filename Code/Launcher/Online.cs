@@ -85,7 +85,9 @@ static class JoinCode
                 {
                     byte[] b = entry.Address.GetAddressBytes();
                     if (b.Length != 4 || b[0] == 127 || b[0] == 0 || (b[0] == 169 && b[1] == 254)) continue;
-                    found.Add(Tuple.Create(gateway ? 0 : 1, adapter.Name, entry.Address));
+                    // Those of virtual machines last: nobody outside this PC reaches them.
+                    bool inside = new[] { "Hyper-V", "VirtualBox", "VMware", "WSL" }.Any(v => adapter.Description.Contains(v) || adapter.Name.Contains(v));
+                    found.Add(Tuple.Create(inside ? 2 : gateway ? 0 : 1, adapter.Name, entry.Address));
                 }
             }
             catch (Exception) { }   // an adapter that is just going away

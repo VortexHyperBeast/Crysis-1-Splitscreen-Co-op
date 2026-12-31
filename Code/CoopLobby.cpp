@@ -68,8 +68,9 @@ void CCoopLobby::UpdateServer(CCoopRules& rules)
     if (!shortTeam) m_shortSince = -1;
     else if (m_shortSince < 0) m_shortSince = gEnv->pTimer->GetCurrTime();
     const bool startShort = shortTeam && gEnv->pTimer->GetCurrTime() - m_shortSince >= 120;
-    if (startShort) CryLogAlways("[CrysisCoop] LOBBY missing players: starting with %u of %d", unsigned(channels.size()), SplitScreen::AutoStartPlayers());
-    if (startShort || (allReady && !channels.empty() && int(channels.size()) >= SplitScreen::AutoStartPlayers()))
+    if (startShort && SplitScreen::MayBegin()) CryLogAlways("[CrysisCoop] LOBBY missing players: starting with %u of %d", unsigned(channels.size()), SplitScreen::AutoStartPlayers());
+    // Online co-op: not before the host's START, so that the players on other PCs have time to join.
+    if (SplitScreen::MayBegin() && (startShort || (allReady && !channels.empty() && int(channels.size()) >= SplitScreen::AutoStartPlayers())))
     {
         m_done = true;
         g_started = true;

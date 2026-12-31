@@ -46,6 +46,8 @@ public:
     bool OnInputEvent(const SInputEvent& event) override;
 
     enum { MaxPlayers = 4 };
+    // ONLINE CO-OP uses the same setup page for the players of this PC, between two pages of its own (SplitOnline.h).
+    enum EPage { Page_Setup, Page_Choice, Page_Code };
     enum ERow { Row_Players, Row_Layout, Row_Keyboard, Row_Chapter, Row_Difficulty, Row_Subtitles, Row_Sound, Row_Tags, Row_Start, Row_Cancel, Row_Count };
 
 private:
@@ -90,6 +92,32 @@ private:
 
     static void ReadDirections(SPad& pad);
     void Open();
+    // Online co-op
+    void OpenOnline(int pad);
+    void SetOnline(bool online);
+    void SetOnlineSplit(bool split);
+    void Choose(int choice, int pad);
+    void PressKey(int key);
+    void TypeLetter(int letter);
+    void PasteCode();
+    void OnlineInput(int up, int side, bool accept, bool back, int pad);
+    void Back();                         // one page back, or closed
+    int MostPlayers() const { return !m_online ? int(MaxPlayers) : m_onlineSplit ? MaxPlayers - 1 : 1; }
+    int ButtonAt(float x, float y) const;
+    void DrawGathering();
+    int ReadCodes();
+    bool m_online = false;               // the open screen is ONLINE CO-OP
+    bool m_onlineSplit = true;           // SPLITSCREEN CO-OP: YES
+    bool m_joinGame = false;             // JOIN, not HOST
+    EPage m_page = Page_Setup;
+    int m_choice = 1, m_key = 0;         // selected on the pages Choice and Code
+    string m_code;
+    int m_splitChapter = 0;              // the split-screen setup's own, while the online one is open
+    bool m_askOnline = false;            // which of the two buttons was pressed
+    string m_codes[3], m_networks[3];    // of the host's game, for the waiting screen and the pause menu
+    float m_codesRead = -10;
+    unsigned short m_gatherButtons = 0xFFFF;
+    float m_gatherLeave = -1;            // since when B is held there; 0 = it has left
     void Close();
     void ShowFlashMenu(bool show);
     bool OnMainMenu() const;
@@ -139,7 +167,8 @@ private:
     bool m_buttonFocused = false;   // chosen with the D-pad or the arrow keys
     float m_buttonFocusedAt = 0;
     int m_buttonPad = -1;        // the pad that pressed it
-    float m_buttonHover = 0;
+    int m_button = 0;            // which one is pressed or chosen: 0 SPLITSCREEN CO-OP, 1 ONLINE CO-OP
+    float m_buttonHover = 0, m_onlineHover = 0;
     int m_dragPad = -1;          // setup screen: the pad the mouse is moving
     // Setup screen: every pad has a pointer of its own, moved with the right stick; RT or RB is its mouse button.
     struct SPointer { bool shown = false; float x = 400, y = 300, usedAt = 0; int drag = -1; } m_pointers[MaxPlayers];
