@@ -12,6 +12,8 @@ class CCoopRules;
 //                                        then leaves the level: walks everyone into the exit, else reports it as entered, else starts the ending scene
 //   split_test enter <trigger>           puts everyone in the area that the trigger watches
 //   split_test stop                      stops finish and shoot
+//   split_test next <level>              ends the chapter at once and goes to village, rescue, harbor, tank, mine, core, ice, sphere,
+//                                        ascension or fleet with the weapons carried now; the one being played starts anew
 //   split_test end                       what leads to the level end: graph nodes, trigger names, positions, token values
 //   split_test fire <entity> <node> <port>  activates one output port of a node in that entity's graph
 //   split_test scenes                    the level's cutscenes
