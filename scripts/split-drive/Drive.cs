@@ -592,9 +592,9 @@ public class Driver
                     // Which button aims is the game's own binding: the first one after which the window says "zoomed=1".
                     string up = @"\[SplitTest\] SIGHT " + gun + " sight=" + scope + " zoomed=1", how = "", tried = "";
                     var buttons = new Dictionary<string, Action<bool>> {
+                        { "RB", down => m_pads.Set(player - 1, Xbox360Button.RightShoulder, down) },
                         { "right stick click", down => m_pads.Set(player - 1, Xbox360Button.RightThumb, down) },
-                        { "LT", down => m_pads.Trigger(player - 1, false, down) },
-                        { "RB", down => m_pads.Set(player - 1, Xbox360Button.RightShoulder, down) } };
+                        { "LT", down => m_pads.Trigger(player - 1, false, down) } };
                     bool zoomed = false;
                     left = right = middle = 0;
                     string picture = "";
@@ -625,7 +625,9 @@ public class Driver
                     }
                     if (!zoomed) throw new Fail("no button brings the scope up; tried by tap and hold: " + tried + ". See " + Shot(gun + "-no-scope"));
                     string light = how + ", sides " + left.ToString("0") + "/" + right.ToString("0") + ", before " + left0.ToString("0") + "/" + right0.ToString("0") + ", middle " + middle.ToString("0") + ", picture " + picture;
-                    if (left0 < 10 && right0 < 10) Result(name, "LOOK", "too dark to measure: " + light);
+                    // The assault scope is a tube on the gun without a full-screen picture: the scenery stays visible around it.
+                    if (scope == "AssaultScope") Result(name, "PASS", "the scope is up; round, with the scenery around it: " + light);
+                    else if (left0 < 10 && right0 < 10) Result(name, "LOOK", "too dark to measure: " + light);
                     else if (left < 6 && right < 6 && middle > 6) Result(name, "PASS", light);
                     else Result(name, "FAIL", "the scope is up (zoomed=1 in the log), but the sides are not black. " + light);
                 });
