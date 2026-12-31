@@ -6,6 +6,8 @@
 # online (two launchers as two PCs, 3 free controller places: controls, revive, car, scene, leaving, wrong code, LEAVE GAME by the host),
 # sync (four players from two launchers over a slow and lossy connection: server and windows compared; about 25 minutes), tour (the same
 # through all chapters, about 45 minutes), far (how long the other windows show somebody at an old place; about 15 minutes), farsplit (the same in splitscreen, four players), long (30 minutes of play: drop-outs, memory, frame rate, traffic),
+# vehlist (every vehicle, seat and fixed gun of every chapter, written to vehicles.txt), vehicles (every kind: X, all seats, guns, drive, get out,
+# windows compared), vehdeath (driver, gunner, passenger die; destroyed with the crew in it). These take -Levels and -Players,
 # onlinemenu (the ONLINE CO-OP menu by pad: HOST, waiting screen, CONTINUE, code, search, address), normal (the normal game with and without our files), steam (waits until PLAY is pressed in Steam).
 # Results: Crysis\_splittest\drive-<time>\RESULTS.txt, one line per point: PASS, FAIL, LOOK (a picture to look at) or NOT RUN.
 # Takes over mouse, keyboard and screen. It stops only game processes that began after it, and puts the co-op's
@@ -14,8 +16,10 @@
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,
-    [ValidateSet('setup', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'tour', 'long', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
-    [string]$Out
+    [ValidateSet('setup', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'tour', 'long', 'vehlist', 'vehicles', 'vehdeath', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
+    [string]$Out,
+    [ValidateSet('village', 'rescue', 'harbor', 'tank', 'mine', 'core', 'ice', 'sphere', 'ascension', 'fleet')][string[]]$Levels = @(),
+    [ValidateRange(1, 4)][int]$Players = 4
 )
 $ErrorActionPreference = 'Stop'
 $Crysis = (Resolve-Path -LiteralPath $Crysis).Path
@@ -29,4 +33,7 @@ $references = @($library.FullName, 'System.dll', 'System.Core.dll', 'System.Draw
 if ($library.DirectoryName -match 'netstandard') { $references += [Reflection.Assembly]::Load('netstandard, Version=2.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51').Location }
 Add-Type -Path (Get-ChildItem (Join-Path $PSScriptRoot 'split-drive') -Filter '*.cs' | ForEach-Object { $_.FullName }) -ReferencedAssemblies $references
 if ($Group -contains 'all') { $Group = @('setup', 'skips', 'scopes', 'session', 'start') }
-exit (New-Object SplitDrive.Driver($Crysis, $Out)).Run([string[]]$Group)
+$driver = New-Object SplitDrive.Driver($Crysis, $Out)
+$driver.Levels = [string[]]$Levels
+$driver.Count = $Players
+exit $driver.Run([string[]]$Group)
