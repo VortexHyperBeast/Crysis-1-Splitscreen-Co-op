@@ -2355,6 +2355,9 @@ void CSplitMenu::OpenControls(int player, int pad)
 {
     m_controlsHost = SplitControls::Host();
     m_controlsHost.game = m_paused;
+    // The engine's numbers in the corner, only with -devmode: not on the test's pictures.
+    ICVar* numbers = SplitTest::Enabled() ? gEnv->pConsole->GetCVar("r_DisplayInfo") : nullptr;
+    if (numbers && numbers->GetIVal()) { CryLogAlways("[SplitTest] CONTROLS r_DisplayInfo was %d", numbers->GetIVal()); numbers->Set(0); }
     m_controlsHost.pad = pad;
     m_controlsPad = pad;
     m_controlsInput = SplitControlsPage::Input();

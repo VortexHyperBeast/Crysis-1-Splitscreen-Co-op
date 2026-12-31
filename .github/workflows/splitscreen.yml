@@ -120,6 +120,14 @@ jobs:
           foreach ($f in 'Bin64/CrysisCoop.dll','Bin64/CrysisCoop.pdb','Bin64/CrysisCoopLevels.exe','Bin64/CrysisCoopLauncher.exe','LICENSE-CryENGINE2-SDK.txt') {
             if (-not (Test-Path "$stage/Mods/CrysisCoop/$f")) { throw "Missing $f" }
           }
+          # The levels tool moves every file that it does not know out of Mods\CrysisCoop\Game at the first start.
+          $known = @(& "$stage/Mods/CrysisCoop/Bin64/CrysisCoopLevels.exe" --list-mod-files)
+          if ($known.Count -lt 5) { throw 'CrysisCoopLevels.exe --list-mod-files gave no list.' }
+          $game = (Resolve-Path "$stage/Mods/CrysisCoop/Game").Path
+          foreach ($file in Get-ChildItem $game -Recurse -File) {
+            $relative = $file.FullName.Substring($game.Length + 1)
+            if ($known -notcontains $relative) { throw "Add Game\$relative to ModFiles in Code/Levels/CoopLevels.cpp: it would be moved away at the first start." }
+          }
           if (Get-ChildItem -Recurse $stage -Include *.pak,*.gfx,*.swf) { throw 'Game files must not be packaged.' }
           $short = "${{ github.sha }}".Substring(0, 7)
           $name = "CrysisSplitScreen-$env:SPLIT_VERSION-test${{ github.run_number }}"

@@ -79,7 +79,7 @@ fed by its own pad.
 - Test helpers: `-TestHelpers`, commands in `Code/SplitTest.h`. CONTINUE starts a chapter from its beginning. Several monitors are switched off (`kSeveralMonitors`, `SeveralMonitors` in Launcher.cs).
 
 ## Controls page (merged into the online branch as b467d1f, built as test169; 2026-12-31)
-- Not run in the game yet when merged. Next: driver group `controls` on ROG-ALLY-1. Unproven: loading the .dds files, the directly raised actions, keyboard keys per player.
+- test169 on ROG-ALLY-1: works, night vision too, two faults. (1) Pictures missing: `CrysisCoopLevels.exe` moves every file that is not in its `ModFiles` out of `Game` at each start; the two .dds are in the list now, come back from `Removed` (`BringBackPictures`), and Package fails for a shipped file that is not in the list. (2) Aim on RT did not zoom right after a shot: probably the test step (it waits now; the state line says raised/firing/busy); not proven. Next: group `controls` again, with point 9 (four players, JUMP on K after a new start). Loading of the .dds by the engine still unproven.
 
 ## Online co-op (branch `claude/project-thread-ki7h9z` only; owner said go 2026-12-31: home network + VPN, join code)
 - `Code/Launcher/Online.cs`: only the launchers talk between PCs (one UDP port on the host, 64087 first; the server then takes the next port). Server and windows stay on 127.0.0.1; the launchers pass their packets on. No UPnP, no Steam; both could replace the sockets there.

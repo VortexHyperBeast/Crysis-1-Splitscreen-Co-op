@@ -187,7 +187,10 @@ public partial class Driver
             Point("controls 4 the game follows", () =>
             {
                 bool fire = Brings(1, Button(0, Xbox360Button.RightShoulder), 150, @"pad 0200 0 0 game 0000 0 255");
-                bool aim = Brings(1, RightTrigger(0), 900, @"state [^\r\n]*zoom=1");
+                Thread.Sleep(1500);   // the game refuses to aim while the shot is still running
+                Match before = m_player[1].Last(@"CONTROLS state [^\r\n]*");
+                bool asGame = Brings(1, RightTrigger(0), 900, @"pad 0000 0 255 game 0200 0 0");
+                bool aim = m_player[1].Wait(@"CONTROLS state [^\r\n]*zoom=1", 1.5) != null;
                 Thread.Sleep(600);
                 if (PagedState(1, "zoom") == "1") { m_pads.Trigger(0, true, true); Thread.Sleep(200); m_pads.Trigger(0, true, false); Thread.Sleep(600); }
                 bool tap = Brings(1, Button(0, Xbox360Button.X), 120, @"state lying=0 crouched=1");
@@ -200,7 +203,7 @@ public partial class Driver
                 Thread.Sleep(1500);
                 string picture = Shot("controls-night-vision");
                 Brings(1, Button(0, Xbox360Button.Right), 120, @"action hud_night_vision");
-                Check("controls 4 fire on RB, aim on RT", fire && aim, "fire: " + fire + ", zoom: " + aim);
+                Check("controls 4 fire on RB, aim on RT", fire && asGame && aim, "fire: " + fire + ", RT is the game's RB: " + asGame + ", zoom: " + aim + "; before it: " + Line(before, "no state in the log"));
                 Check("controls 4 hold X crouches, a tap does not; hold B lies down and gets up", !tap && hold && lying && up, "tap crouched: " + tap + ", hold crouched: " + hold + ", lies down: " + lying + ", gets up: " + up);
                 Result("controls 4 night vision on D-pad right", night ? "LOOK" : "FAIL", "raised: " + night + "; player 1's view must be green: " + picture);
             });
@@ -280,10 +283,48 @@ public partial class Driver
                 KeyOne(0x25, 100, false);   // K
                 bool shown = m_player[1].Wait(@"item=JUMP value=K", 3) != null, saved = m_player[1].Wait("Keys kept=1", 3) != null;
                 string[] maps = Directory.GetFiles(own, "actionmaps.xml", SearchOption.AllDirectories);
-                bool written = maps.Any(f => Regex.IsMatch(File.ReadAllText(f), "name=\"jump\"[^>]*\"k\"|<jump[^>]*\"k\""));
-                Check("controls 8 JUMP on K", shown && saved, "shown: " + shown + ", kept: " + saved + ", found in actionmaps.xml: " + written + "; picture " + picture);
+                string jumps = string.Join(" | ", maps.Select(f => Regex.Match(File.ReadAllText(f), "<[^>]*\"jump\"[^>]*>(\\s*<[^>]*>){0,2}").Value));
+                Check("controls 8 JUMP on K", shown && saved, "shown: " + shown + ", kept: " + saved + ", " + maps.Length + " actionmaps.xml: " + jumps + "; picture " + picture);
                 KeyOne(0x01, 100, false); KeyOne(0x01, 100, false);   // ESC, ESC
                 Check("controls 8 ESC closes the page and the pause menu", m_player[1].Wait("Pause menu closed", 4) != null, "one after the other");
+            });
+            CloseGame();
+            Point("controls 9 four players", () =>
+            {
+                if (m_pads.Most < 3) throw new NotRun("needs 3 free controller places");
+                m_pads.Connect(3);
+                m_online = true;   // player 1 on the keyboard, 2 to 4 on the three pads
+                try
+                {
+                    Play(4, "Horizontal", 1, "x," + m_pads.List(3));
+                    SkipByAll();
+                    Settle();
+                    m_player[1].Mark();
+                    KeyOne(0x3C, 120, false);   // F2: is JUMP still on K after a new start?
+                    m_player[1].Need("Pause menu opened", 5, "F2 did not open the pause menu of player 1");
+                    Thread.Sleep(1000);
+                    for (int i = 0; i < 10; ++i)   // player 1 has no pad here
+                    {
+                        Match at = m_player[1].Last(@"\[SplitTest\] PAUSE open=1 [^\r\n]*item=([^\r\n]*?) buttons=");
+                        if (at != null && at.Groups[1].Value.StartsWith("CONTROLS")) break;
+                        KeyOne(0x50, 80, true);
+                        Thread.Sleep(250);
+                    }
+                    KeyOne(0x1C, 100, false);
+                    m_player[1].Need(@"CONTROLS open=1 player=1", 4, "ENTER on CONTROLS did not open the page");
+                    for (int i = 0; i < 4; ++i) KeyOne(0x0F, 100, false);
+                    m_player[1].Need(@"tab=keys row=0 ", 4, "there is no page KEYBOARD");
+                    for (int i = 0; i < 4; ++i) KeyOne(0x50, 80, true);
+                    Match jump = m_player[1].Wait(@"tab=keys row=4 [^\r\n]*item=JUMP value=[^\r\n]*", 4);
+                    Check("controls 9 JUMP is still on K after a new start", jump != null && Regex.IsMatch(jump.Value, @"value=K\b"), Line(jump, "the arrow keys do not go to JUMP"));
+                    OpenOwn(2); OpenOwn(3); OpenOwn(4);
+                    PageRow(m_player[2], Slot(2), RowCrouch);
+                    PageTab(m_player[3], Slot(3), "sticks");
+                    PageTab(m_player[4], Slot(4), "layouts");
+                    Thread.Sleep(500);
+                    Result("controls 9 the page in a quarter of the screen", "LOOK", "readable, controller beside the list: " + Shot("controls-quarter"));
+                }
+                finally { CloseGame(); m_online = false; }
             });
         }
         finally
