@@ -29,6 +29,7 @@ public:
     bool IsPaused() const { return m_paused; }
     // The SPLITSCREEN CO-OP button drawn over the game's own menus: true = the mouse is on it, not for them.
     bool ButtonMouse(int x, int y, EHARDWAREMOUSEEVENT event);
+    void WindowsClick(EHARDWAREMOUSEEVENT event);
     // D-pad, arrow keys and A for the same button: true = used up, the menu does nothing with it.
     bool ButtonKey(const SInputEvent& event);
     // The end credits, full screen. Returns true once they have rolled through.
@@ -271,6 +272,7 @@ private:
     void UpdateTestMouse();
     bool TestPoint(const char* name, float& x, float& y) const;
     struct STestMouse { bool drag = false; int step = -1, scan = 0; unsigned long flags = 0; float x = 0, y = 0, toX = 0, toY = 0, next = 0; bool front = false; string text; } m_testMouse;
+    float m_windowsClickAt = -1, m_inputClickAt = -1;   // the last left click by Windows' messages and by the input system
     void LogState(bool mainMenu);   // -split_test: the screen in words, for test scripts
     string m_loggedState;
     int m_reached = -1;   // chapter the last session reached (progress.cfg), or -1

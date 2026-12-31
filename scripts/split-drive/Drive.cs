@@ -81,8 +81,28 @@ public partial class Driver
         try { File.Delete(Path.Combine(m_data, "server.txt")); } catch (Exception) { }
         Thread.Sleep(1500);
     }
+    // The game keeps only its last five logs: those of every start go beside the results.
+    int m_starts;
+    bool m_started;
+    void SaveLogs()
+    {
+        try
+        {
+            string folder = Path.Combine(m_out, "logs", (++m_starts).ToString("00") + "-" + m_group);
+            Directory.CreateDirectory(folder);
+            // The second launcher of the online groups has a folder of its own beside the first.
+            string games = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "My Games");
+            foreach (string data in Directory.GetDirectories(games, "Crysis SplitScreen*"))
+            foreach (string file in Directory.GetFiles(data, "*.log", SearchOption.AllDirectories))
+                if (File.GetLastWriteTime(file) > m_begin && file.IndexOf("Old logs", StringComparison.OrdinalIgnoreCase) < 0) File.Copy(file, Path.Combine(folder, file.Substring(games.Length + 1).Replace("Crysis SplitScreen", "").Trim(' ', '\\').Replace('\\', '-')), true);
+        }
+        catch (Exception error) { Say("Logs not copied: " + error.Message); }
+    }
+    string m_group = "";
     void NewGame()
     {
+        if (m_started) SaveLogs();
+        m_started = true;
         DateTime now = DateTime.UtcNow.AddSeconds(-1);
         m_launcher.Mark();
         m_menu.Fresh(now); m_server.Fresh(now); m_start.Fresh(now);
@@ -261,10 +281,11 @@ public partial class Driver
 
         Point("4 mouse", () =>
         {
-            // A click into a window that is not in front only brings it there: the first one goes to an empty place.
-            Mouse("click 400,450");
-            Match first = m_menu.Wait(@"\[SplitTest\] MOUSE[^\r\n]*", 5);
-            Say("First click: " + Line(first, "not in the log") + "; in front now: " + Win.Front());
+            // test169 lost this one: the very first click after the start.
+            Mouse("click more0");
+            bool first = State("players=3", 5) != null;
+            Check("4 the first click counts", first, Line(m_menu.First(@"\[SplitTest\] MOUSE"), "no click in the log") + "; by Windows only: " + (m_menu.First("a click came from Windows only") != null) + "; " + Now());
+            Players(2);
             string why = "";
             why += Click("more0", "players=3") + Click("less0", "players=2");
             why += Click("more1", "screen=Vertical") + Click("less1", "screen=Horizontal");
@@ -2107,8 +2128,11 @@ public partial class Driver
             foreach (string group in groups)
             {
                 Say("== " + group);
+                m_group = group;
+                m_started = false;
                 if (!Point(group, all[group])) { }
                 CloseGame();
+                SaveLogs();
                 for (int i = 0; i < 4; ++i) m_pads.Rest(i);
             }
         }

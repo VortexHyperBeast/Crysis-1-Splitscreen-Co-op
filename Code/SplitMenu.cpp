@@ -880,6 +880,20 @@ void CSplitMenu::Update()
     if (!m_framework) return;
     if (SplitTest::Enabled()) UpdateTestMouse();
     if (m_inGame) { UpdateInGame(); return; }
+    if (!m_open) m_windowsClickAt = -1;
+    else if (m_windowsClickAt >= 0 && fabsf(m_inputClickAt - m_windowsClickAt) < 0.25f) m_windowsClickAt = -1;
+    else if (m_windowsClickAt >= 0 && Now() - m_windowsClickAt > 0.25f)
+    {
+        m_windowsClickAt = -1;
+        CryLogAlways("[SplitScreen] Menu: a click came from Windows only");
+        SInputEvent click;
+        click.deviceId = eDI_Mouse;
+        click.keyId = eKI_Mouse1;
+        click.keyName = "mouse1";
+        click.state = eIS_Pressed;
+        OnInputEvent(click);
+        m_dragPad = -1;   // the button may be up again by now
+    }
     PollPads();
     const bool mainMenu = OnMainMenu();
     if (SplitTest::Enabled()) LogState(mainMenu);
@@ -1425,9 +1439,18 @@ bool CSplitMenu::StrayClick(const SInputEvent& event) const
     return Now() < m_mouseFrom && (event.keyId == eKI_Mouse1 || event.keyId == eKI_Mouse2);
 }
 
+// The same click by Windows' messages while the screen is open. The input system can miss one, such as the click that
+// brings the window to the front; test169 lost the first click on the setup screen.
+void CSplitMenu::WindowsClick(EHARDWAREMOUSEEVENT event)
+{
+    // The game makes such events from pads too: only with the real button down.
+    if (m_open && event == HARDWAREMOUSEEVENT_LBUTTONDOWN && GetKeyState(VK_LBUTTON) < 0 && Now() >= m_mouseFrom) m_windowsClickAt = Now();
+}
+
 bool CSplitMenu::OnInputEvent(const SInputEvent& event)
 {
     if (!m_framework) return false;
+    if (event.keyId == eKI_Mouse1 && event.state == eIS_Pressed) m_inputClickAt = Now();
     if ((m_open || m_mouseShown) && StrayClick(event))
     {
         if (SplitTest::Enabled()) CryLogAlways("[SplitTest] MENU click of the opening button ignored");
