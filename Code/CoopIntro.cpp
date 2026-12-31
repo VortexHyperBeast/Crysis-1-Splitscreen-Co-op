@@ -3,6 +3,7 @@
 #include "CoopIntro.h"
 #include "CoopGame.h"
 #include "CoopRules.h"
+#include "SplitScreen.h"
 #include "CoopPlayer.h"
 #include "Item.h"
 #include "Player.h"
@@ -1713,6 +1714,8 @@ void CCoopIntro::Update(CCoopGame& game)
 void CCoopIntro::Update(float)
 {
     if (!m_enabled || !m_inGame || m_stage < -1 || m_stage == 3 || !gEnv->pRenderer) return;
+    // Drawn after our own screens: the black before the opening would hide the waiting screen and the join code on it.
+    if (SplitScreen::Enabled() && SplitScreen::LobbyWaiting()) return;
     // These fades come from Island's single-player FlowGraphs, and only those
     // stay black. The shared scene boundaries are covered while the next part
     // is queued only where the source is black there too.

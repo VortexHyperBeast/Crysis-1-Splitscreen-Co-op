@@ -54,6 +54,7 @@ class Launcher
     // -Begin: does not wait for the host's START in the waiting screen.
     bool m_hosting, m_begin;
     string m_join = "", m_testData = "", m_testPads = "";
+    IPAddress m_address;   // -Address: where the host is, for a VPN that cannot be searched
 
     readonly string m_root, m_bin, m_mod;
     string m_data, m_log;
@@ -150,6 +151,7 @@ class Launcher
             case "chapter": m_chapter = value; break;
             case "pads": m_pads = value; break;
             case "join": m_join = value; break;
+            case "address": if (!IPAddress.TryParse(value, out m_address) || m_address.GetAddressBytes().Length != 4) throw new Problem("-Address must be the host's address, like 100.64.1.20."); break;
             case "testdata":
                 if (!Regex.IsMatch(value, "^[A-Za-z0-9]{1,8}$")) throw new Problem("-TestData must be 1 to 8 letters or digits.");
                 m_testData = value;
@@ -814,17 +816,16 @@ class Launcher
     // One code for each address of this PC: another PC at home needs the first one, one in a VPN the VPN's.
     void StartHosting()
     {
-        m_host = new OnlineHost(JoinCode.NewSecret(), Build(), Say);
+        m_host = new OnlineHost(JoinCode.New(), Build(), Say);
+        m_code = JoinCode.Spaced(m_host.Secret);
         var text = new StringBuilder();
         List<KeyValuePair<string, IPAddress>> addresses = JoinCode.Addresses();
         IPAddress first = addresses.Count > 0 ? addresses[0].Value : null;
         foreach (var address in addresses)
         {
-            string code = JoinCode.Make(address.Value, m_host.Port, m_host.Secret);
-            if (m_code == null) m_code = code;
             string network = address.Value.Equals(first) ? "HOME NETWORK" : Regex.Replace(address.Key.ToUpperInvariant(), "[^ -~]", "?");
-            text.Append(code + " " + address.Value + " " + network + "\n");
-            Say("Online: hosting at " + address.Value + " (" + address.Key + "), UDP port " + m_host.Port + ". Code " + code);
+            text.Append(JoinCode.Text(m_host.Secret) + " " + address.Value + " " + network + "\n");
+            Say("Online: hosting at " + address.Value + " (" + address.Key + "), UDP port " + m_host.Port + ". Code " + m_code);
         }
         if (text.Length == 0) throw new Problem("This PC is in no network, so nobody could join. Connect it to your home network or start your VPN.");
         File.WriteAllText(DataFile("online.txt"), text.ToString());
@@ -833,12 +834,12 @@ class Launcher
     // Into the host's game: its numbers for this PC's players. The options count this PC's own players from 1.
     int[] JoinHost()
     {
-        IPEndPoint host;
-        int secret;
-        if (!JoinCode.Read(m_join, out host, out secret)) throw new Problem("The code " + m_join + " is not complete or has a typing mistake. It has 12 letters and digits, like 7ZK2-M4QX-09TB.");
-        Say("Joining the game at " + host.Address + "...");
-        m_guest = new OnlineGuest(host, secret, Build(), Say);
+        int code;
+        if (!JoinCode.Read(m_join, out code)) throw new Problem("The code " + m_join + " is not complete. It has 6 digits, like 123 456.");
+        Say("Looking for the game with the code " + JoinCode.Spaced(code) + (m_address != null ? ", also at " + m_address : "") + "...");
+        m_guest = new OnlineGuest(code, m_address, Build(), Say);
         m_guest.Connect(15);
+        Say("Found it at " + m_guest.Host + ".");
         var numbers = new List<int>();
         for (int i = 1; i <= m_players; ++i)
         {

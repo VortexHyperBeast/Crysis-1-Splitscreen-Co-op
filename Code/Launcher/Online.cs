@@ -4,6 +4,10 @@
 // player. So nothing reaches the server from a PC that did not know the code, and another way to connect
 // can replace the two UDP sockets here without a change in the game.
 //
+// The code is a random number for one game and says nothing about where the host is: JOIN asks for a host on every network
+// of its PC (HELLO as a broadcast to the ports in JoinCode.Ports), any host answers with a CHALLENGE, and only the one
+// with this code lets the PC in. The code itself never travels. Some VPNs carry no broadcast: there the host's address is typed too.
+//
 // One UDP port on the host (64087 if it is free). Every packet starts with its kind:
 //   HELLO guest(8)                             CHALLENGE guest(8) nonce(16)
 //   PROOF guest(8) build(8) mac(32)            WELCOME guest(8) token(4) mac(32) / REFUSED guest(8) reason
@@ -21,60 +25,39 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
-// Address, port and password of a host in 12 characters. Letters that look like digits are read as digits.
+// The code of a hosted game: six digits, shown as 123 456.
 static class JoinCode
 {
-    const string Letters = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     public static readonly int[] Ports = { 64087, 47087, 37087, 28087, 17087 };
-    public const int SecretBits = 20;
 
-    static int Check(ulong value) { value *= 0x9E3779B97F4A7C15UL; return (int)(value >> 59); }
-
-    public static string Make(IPAddress address, int port, int secret)
+    public static int New()
     {
-        byte[] b = address.GetAddressBytes();
-        ulong value = ((ulong)b[0] << 24 | (ulong)b[1] << 16 | (ulong)b[2] << 8 | b[3]) << 23 | (ulong)Array.IndexOf(Ports, port) << 20 | (uint)secret;
-        value = value << 5 | (uint)Check(value);
-        var text = new StringBuilder();
-        for (int i = 11; i >= 0; --i) { text.Append(Letters[(int)(value >> (5 * i) & 31)]); if (i == 8 || i == 4) text.Append('-'); }
-        return text.ToString();
+        // Numbers at the end of the range are thrown away, so that every code is equally likely.
+        for (;;) { uint value = BitConverter.ToUInt32(Wire.Random(4), 0); if (value < 4294000000u) return (int)(value % 1000000); }
     }
+    public static string Text(int code) { return code.ToString("D6"); }
+    public static string Spaced(int code) { return Text(code).Insert(3, " "); }
 
-    // False: a typing mistake.
-    public static bool Read(string text, out IPEndPoint host, out int secret)
+    public static bool Read(string text, out int code)
     {
-        host = null; secret = 0;
-        ulong value = 0;
+        code = 0;
         int count = 0;
-        foreach (char c in text.ToUpperInvariant())
+        foreach (char c in text)
         {
-            if (c == '-' || c == ' ') continue;
-            int digit = Letters.IndexOf(c == 'O' ? '0' : c == 'I' || c == 'L' ? '1' : c == 'U' ? 'V' : c);
-            if (digit < 0 || ++count > 12) return false;
-            value = value << 5 | (uint)digit;
+            if (c == ' ' || c == '-') continue;
+            if (c < '0' || c > '9' || ++count > 6) return false;
+            code = code * 10 + (c - '0');
         }
-        if (count != 12 || Check(value >> 5) != (int)(value & 31)) return false;
-        value >>= 5;
-        int port = (int)(value >> 20 & 7);
-        if (port >= Ports.Length) return false;
-        secret = (int)(value & 0xFFFFF);
-        uint a = (uint)(value >> 23);
-        host = new IPEndPoint(new IPAddress(new[] { (byte)(a >> 24), (byte)(a >> 16), (byte)(a >> 8), (byte)a }), Ports[port]);
-        return true;
-    }
-
-    public static int NewSecret()
-    {
-        var bytes = new byte[4];
-        using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes);
-        return BitConverter.ToInt32(bytes, 0) & ((1 << SecretBits) - 1);
+        return count == 6;
     }
 
     // This PC's addresses that another PC may reach: the one with a way to the internet (the home network)
     // first, then the others, such as a VPN's.
-    public static List<KeyValuePair<string, IPAddress>> Addresses()
+    public static List<KeyValuePair<string, IPAddress>> Addresses() { return Networks().Select(n => new KeyValuePair<string, IPAddress>(n.Item2, n.Item3)).ToList(); }
+    // The same with the address that reaches everybody in that network, or null if it has none (a VPN from PC to PC).
+    public static List<Tuple<int, string, IPAddress, IPAddress>> Networks()
     {
-        var found = new List<Tuple<int, string, IPAddress>>();
+        var found = new List<Tuple<int, string, IPAddress, IPAddress>>();
         foreach (NetworkInterface adapter in NetworkInterface.GetAllNetworkInterfaces())
             try
             {
@@ -87,18 +70,20 @@ static class JoinCode
                     if (b.Length != 4 || b[0] == 127 || b[0] == 0 || (b[0] == 169 && b[1] == 254)) continue;
                     // Those of virtual machines last: nobody outside this PC reaches them.
                     bool inside = new[] { "Hyper-V", "VirtualBox", "VMware", "WSL" }.Any(v => adapter.Description.Contains(v) || adapter.Name.Contains(v));
-                    found.Add(Tuple.Create(inside ? 2 : gateway ? 0 : 1, adapter.Name, entry.Address));
+                    byte[] mask = entry.IPv4Mask == null ? null : entry.IPv4Mask.GetAddressBytes();
+                    IPAddress all = mask == null || mask.Length != 4 || mask[0] == 0 || mask[3] >= 254 ? null : new IPAddress(b.Select((part, i) => (byte)(part | ~mask[i])).ToArray());
+                    found.Add(Tuple.Create(inside ? 2 : gateway ? 0 : 1, adapter.Name, entry.Address, all));
                 }
             }
             catch (Exception) { }   // an adapter that is just going away
-        return found.OrderBy(f => f.Item1).Select(f => new KeyValuePair<string, IPAddress>(f.Item2, f.Item3)).ToList();
+        return found.OrderBy(f => f.Item1).ToList();
     }
 }
 
 static class Wire
 {
     public const byte Hello = 0xC1, Challenge = 0xC2, Proof = 0xC3, Welcome = 0xC4, Refused = 0xC5, Ping = 0xC6, Status = 0xC7, Ask = 0xC8, Answer = 0xC9, Game = 0xCA, Bye = 0xCB;
-    public const byte WrongCode = 1, OtherVersion = 2;
+    public const byte WrongCode = 1, OtherVersion = 2, Waiting = 3;
     public const byte Take = 1, Free = 2;
     public const int GameHeader = 6;
 
@@ -120,7 +105,11 @@ static class Wire
         for (int i = 0; i < other.Length; ++i) difference |= packet[from + i] ^ other[i];
         return difference == 0;
     }
-    public static byte[] Key(int secret) { return Encoding.ASCII.GetBytes("CrysisCoop online 1 " + secret); }
+    // Slow on purpose: a listener in the same network who tries all codes on what they heard needs hours, not a second.
+    public static byte[] Key(int code)
+    {
+        using (var slow = new Rfc2898DeriveBytes("CrysisCoop online 2 " + JoinCode.Text(code), Encoding.ASCII.GetBytes("CrysisCoop split-screen"), 50000)) return slow.GetBytes(32);
+    }
 
     public static Socket Open(IPAddress address, int port)
     {
@@ -167,7 +156,8 @@ class OnlineHost
     readonly byte[] m_key, m_build, m_salt = Wire.Random(16);
     readonly List<Guest> m_guests = new List<Guest>();
     readonly bool[] m_own = new bool[5];
-    readonly Dictionary<string, long> m_wrong = new Dictionary<string, long>();   // addresses with a wrong code, until when they wait
+    class Wrong { public int Count; public long Until; }
+    readonly Dictionary<string, Wrong> m_wrong = new Dictionary<string, Wrong>();   // addresses with a wrong code, until when they wait
     readonly Action<string> m_say;
     volatile bool m_closed;
     int m_serverPort;
@@ -218,7 +208,7 @@ class OnlineHost
             foreach (Guest guest in m_guests) CloseStreams(guest);
             m_closed = true;
         }
-        m_socket.Close();
+        if (m_socket != null) m_socket.Close();
     }
 
     void Send(byte[] packet, EndPoint to) { try { m_socket.SendTo(packet, to); } catch (Exception) { } }
@@ -248,7 +238,7 @@ class OnlineHost
                 for (int p = 1; p <= 4; ++p) if (m_own[p]) taken |= (byte)(1 << (p - 1));
                 byte flags = (byte)((m_ready ? 1 : 0) | (m_complete ? 2 : 0));
                 foreach (Guest guest in m_guests) Send(Wire.Make(Wire.Status, guest.Token, new[] { flags, taken }), guest.Address);
-                foreach (string address in m_wrong.Where(w => w.Value < now).Select(w => w.Key).ToArray()) m_wrong.Remove(address);
+                foreach (string address in m_wrong.Where(w => w.Value.Until + 600000 < now).Select(w => w.Key).ToArray()) m_wrong.Remove(address);
             }
             Thread.Sleep(1000);
         }
@@ -308,12 +298,18 @@ class OnlineHost
         if (data[0] == Wire.Hello) { Send(Wire.Make(Wire.Challenge, id, nonce), from); return; }
         if (length < 49) return;
         string address = from.Address.ToString();
-        long until;
-        if (m_wrong.TryGetValue(address, out until) && Wire.Now < until) return;   // one try every two seconds
+        // One try every two seconds, from the fifth wrong one on one a minute: a million codes take a year or two.
+        Wrong wrong;
+        if (m_wrong.TryGetValue(address, out wrong) && Wire.Now < wrong.Until)
+        {
+            if (wrong.Count >= 5) Send(Wire.Make(Wire.Refused, id, new[] { Wire.Waiting }), from);
+            return;
+        }
         byte[] build = Wire.Part(data, 9, 8);
         if (!Wire.Same(data, 17, Wire.Mac(m_key, Encoding.ASCII.GetBytes("guest"), nonce, id, build)))
         {
-            m_wrong[address] = Wire.Now + 2000;
+            if (wrong == null) m_wrong[address] = wrong = new Wrong();
+            wrong.Until = Wire.Now + (++wrong.Count < 5 ? 2000 : 60000);
             m_say("Online: wrong code from " + from + ".");
             Send(Wire.Make(Wire.Refused, id, new[] { Wire.WrongCode }), from);
             return;
@@ -324,6 +320,7 @@ class OnlineHost
             Send(Wire.Make(Wire.Refused, id, new[] { Wire.OtherVersion }), from);
             return;
         }
+        m_wrong.Remove(address);
         Guest guest = m_guests.FirstOrDefault(g => Wire.Same(g.Id, 0, id));
         if (guest == null)
         {
@@ -411,25 +408,30 @@ class OnlineGuest
     }
 
     readonly object m_lock = new object(), m_asking = new object();
-    readonly IPEndPoint m_host;
+    // Somebody who answered the search: a host, whatever its code.
+    class Offer { public Socket Socket; public IPEndPoint From; public byte[] Nonce; public byte Refused; public long AskedAt; }
+
+    IPEndPoint m_host;
+    readonly int m_code;
+    readonly IPAddress m_address;
+    readonly int[] m_ports;
     readonly byte[] m_key, m_build, m_id = Wire.Random(8);
     readonly Action<string> m_say;
-    readonly Socket m_socket;
+    Socket m_socket;
     readonly Door[] m_doors = new Door[5];
     byte[] m_token, m_nonce;
-    byte m_refused;
     long m_seen;
     int m_askNumber, m_answered = -1, m_answer;
     volatile bool m_closed, m_ended, m_ready, m_complete;
     volatile int m_taken;
 
-    public OnlineGuest(IPEndPoint host, int secret, byte[] build, Action<string> say)
+    // address: where the host is, for networks without broadcast; null = search only.
+    public OnlineGuest(int code, IPAddress address, byte[] build, Action<string> say) : this(code, address, build, say, JoinCode.Ports) { }
+    public OnlineGuest(int code, IPAddress address, byte[] build, Action<string> say, int[] ports)
     {
-        m_host = host; m_key = Wire.Key(secret); m_build = build; m_say = say;
-        m_socket = Wire.Open(null, 0);
-        try { m_socket.Connect(host); } catch (SocketException error) { m_socket.Close(); throw new Problem("The host's address " + host.Address + " cannot be reached: " + error.Message); }
-        Wire.Run(Receive);
+        m_code = code; m_address = address; m_ports = ports; m_key = Wire.Key(code); m_build = build; m_say = say;
     }
+    public IPEndPoint Host { get { return m_host; } }
 
     public bool Ready { get { return m_ready && Silent < 5; } }      // the host's server takes players
     public bool Complete { get { return m_complete; } }
@@ -437,25 +439,102 @@ class OnlineGuest
     public int Taken { get { return m_taken; } }
     public double Silent { get { return (Wire.Now - Interlocked.Read(ref m_seen)) / 1000.0; } }
 
-    // Knocks until the host answers.
+    // Windows sends a broadcast into one network only, so every address of this PC has a socket of its own.
+    List<KeyValuePair<Socket, IPAddress[]>> Doorbells()
+    {
+        var bells = new List<KeyValuePair<Socket, IPAddress[]>>();
+        Action<IPAddress, IPAddress[]> add = (own, to) =>
+        {
+            try
+            {
+                Socket socket = Wire.Open(own, 0);
+                socket.EnableBroadcast = true;
+                socket.Blocking = false;
+                bells.Add(new KeyValuePair<Socket, IPAddress[]>(socket, to));
+            }
+            catch (SocketException) { }   // an adapter that is just going away
+        };
+        // Its own address: a second game on this PC.
+        foreach (var network in JoinCode.Networks())
+            add(network.Item3, network.Item4 == null ? new[] { network.Item3 } : new[] { network.Item3, network.Item4, IPAddress.Broadcast });
+        if (m_address != null) add(IPAddress.Any, new[] { m_address });
+        return bells;
+    }
+
+    // Asks everywhere until the host with this code lets us in.
     public void Connect(int seconds)
     {
-        long until = Wire.Now + seconds * 1000;
-        while (Wire.Now < until)
+        var bells = Doorbells();
+        var offers = new List<Offer>();
+        var buffer = new byte[2048];
+        byte[] hello = Wire.Make(Wire.Hello, m_id);
+        long begin = Wire.Now, until = begin + seconds * 1000, next = 0, first = 0;
+        try
         {
-            Knock();
-            for (int i = 0; i < 25; ++i)
+            while (Wire.Now < until)
             {
-                lock (m_lock)
+                if (Wire.Now >= next)
                 {
-                    if (m_token != null) { Wire.Run(Tick); return; }
-                    if (m_refused == Wire.WrongCode) throw new Problem("The host does not know this code. Ask for the one on the host's screen now; every game has a new one.");
-                    if (m_refused == Wire.OtherVersion) throw new Problem("The host has another version of the split-screen co-op. Both PCs need the same one.");
+                    next = Wire.Now + (Wire.Now - begin < 1500 ? 500 : 1000);
+                    foreach (var bell in bells) foreach (IPAddress to in bell.Value) foreach (int port in m_ports)
+                        try { bell.Key.SendTo(hello, new IPEndPoint(to, port)); } catch (SocketException) { }
                 }
-                Thread.Sleep(20);
+                foreach (var bell in bells)
+                    for (int i = 0; i < 50; ++i)
+                    {
+                        EndPoint sender = new IPEndPoint(IPAddress.Any, 0);
+                        int length;
+                        try { if (bell.Key.Available == 0) break; length = bell.Key.ReceiveFrom(buffer, ref sender); } catch (SocketException) { continue; }
+                        if (length < 10 || !Wire.Same(buffer, 1, m_id)) continue;
+                        var from = (IPEndPoint)sender;
+                        Offer offer = offers.FirstOrDefault(o => o.Socket == bell.Key && o.From.Equals(from));
+                        if (buffer[0] == Wire.Challenge && length >= 25)
+                        {
+                            if (offer == null && offers.Count < 64) offers.Add(new Offer { Socket = bell.Key, From = from, Nonce = Wire.Part(buffer, 9, 16) });
+                            if (first == 0) first = Wire.Now;
+                        }
+                        else if (offer != null && buffer[0] == Wire.Refused) offer.Refused = buffer[9];
+                        else if (offer != null && buffer[0] == Wire.Welcome && length >= 45)
+                        {
+                            byte[] token = Wire.Part(buffer, 9, 4);
+                            if (!Wire.Same(buffer, 13, Wire.Mac(m_key, Encoding.ASCII.GetBytes("host"), offer.Nonce, m_id, token))) continue;
+                            Enter(offer, token);
+                            return;
+                        }
+                    }
+                // One after the other: the same host can answer in two networks, and the way that lets us in is the one to stay on.
+                Offer asked = offers.FirstOrDefault(o => o.Refused == 0 && o.AskedAt != 0 && Wire.Now - o.AskedAt < 700);
+                Offer open = asked != null ? null : offers.Where(o => o.Refused == 0).OrderBy(o => o.AskedAt).FirstOrDefault();
+                if (open != null)
+                {
+                    open.AskedAt = Wire.Now;
+                    try { open.Socket.SendTo(Wire.Make(Wire.Proof, m_id, m_build, Wire.Mac(m_key, Encoding.ASCII.GetBytes("guest"), open.Nonce, m_id, m_build)), open.From); } catch (SocketException) { }
+                }
+                // Everybody who answered has said no; nobody else answers.
+                if (first != 0 && Wire.Now - first > 2500 && offers.All(o => o.Refused != 0)) break;
+                Thread.Sleep(5);
             }
         }
-        throw new Problem("No answer from the host (" + m_host.Address + "). Is the game hosted right now, and are both PCs in the same network or in the same VPN? If Windows Firewall asked on the host's PC, it has to be allowed there.");
+        finally { foreach (var bell in bells) if (bell.Key != m_socket) bell.Key.Close(); }
+        string code = JoinCode.Spaced(m_code);
+        if (offers.Any(o => o.Refused == Wire.OtherVersion)) throw new Problem("The host has another version of the split-screen co-op. Both PCs need the same one.");
+        if (offers.Any(o => o.Refused == Wire.Waiting)) throw new Problem("Too many wrong codes from this PC. Wait a minute, then try again with the code on the host's screen.");
+        if (offers.Any(o => o.Refused == Wire.WrongCode)) throw new Problem("The host does not know the code " + code + ". Look at the host's screen: every game has a new one.");
+        throw new Problem("No game with the code " + code + " was found" + (m_address != null ? ", at " + m_address + " neither" : "") + ". Is it hosted right now, and are both PCs in the same network or VPN? " +
+            "If Windows Firewall asked on the host's PC, it has to be allowed there. Some VPNs, such as Tailscale, cannot be searched: there, also type in the address on the host's screen.");
+    }
+
+    void Enter(Offer offer, byte[] token)
+    {
+        m_host = offer.From;
+        m_nonce = offer.Nonce;
+        m_token = token;
+        m_socket = offer.Socket;
+        m_socket.Blocking = true;
+        try { m_socket.Connect(m_host); } catch (SocketException error) { throw new Problem("The host's address " + m_host.Address + " cannot be reached: " + error.Message); }
+        Interlocked.Exchange(ref m_seen, Wire.Now);
+        Wire.Run(Receive);
+        Wire.Run(Tick);
     }
 
     void Send(byte[] packet) { try { m_socket.Send(packet); } catch (Exception) { } }
@@ -565,7 +644,6 @@ class OnlineGuest
                     m_nonce = Wire.Part(data, 9, 16);
                     Send(Wire.Make(Wire.Proof, m_id, m_build, Wire.Mac(m_key, Encoding.ASCII.GetBytes("guest"), m_nonce, m_id, m_build)));
                 }
-                else if (kind == Wire.Refused) m_refused = data[9];
                 else if (kind == Wire.Welcome && length >= 45 && m_nonce != null)
                 {
                     byte[] token = Wire.Part(data, 9, 4);
@@ -615,6 +693,6 @@ class OnlineGuest
             m_closed = true;
             foreach (Door door in m_doors) if (door != null) door.Socket.Close();
         }
-        m_socket.Close();
+        if (m_socket != null) m_socket.Close();
     }
 }

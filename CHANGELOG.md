@@ -6,7 +6,8 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - Players on two or more PCs in one game, up to 4 in total, each PC with its own split-screen. So far only with launcher options (`-Host`, `-Join <code>`); the menu comes in step 2.
 - Step 2: ONLINE CO-OP button below SPLITSCREEN CO-OP. SPLITSCREEN CO-OP YES / NO, HOST, JOIN; typing the code with controller, keyboard, mouse or Ctrl + V; a waiting screen with the code and the players of all PCs, where the host presses START; the code in the pause menu. Its settings and its CONTINUE are separate from split-screen's.
 - Step 3: when joining fails or the game ends, the menu comes back and says why, with the code still typed in.
-- The host's launcher makes a 12-character join code for each network address (home network, VPN). A wrong code or another version of the mod is refused with a message.
+- Join code: six digits, shown as 123 456. JOIN looks for the host by itself on every network of the PC (home network, VPN). Where a VPN cannot be searched (Tailscale), the host's address can be typed in after a search that found nothing. A wrong code or another version of the mod is refused with a message; whoever tries codes has to wait.
+- Fixed after the first test in the game (test156): the waiting screen was black in Contact (the opening's fade lay over it); a short press in the pause menu could get lost at low frame rates; SPLITSCREEN CO-OP NO changed the number of players of YES.
 - Split-screen on one PC works as before and still opens nothing to the network.
 
 ## test153

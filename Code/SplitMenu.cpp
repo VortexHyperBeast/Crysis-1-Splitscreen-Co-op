@@ -234,7 +234,7 @@ char KeyLetter(EKeyId key)
         if (entry.key == key)
         {
             const UINT typed = MapVirtualKeyA(entry.scan, 1);   // MAPVK_VSC_TO_VK: 'A'-'Z' and '0'-'9' are their own codes
-            return (typed >= '0' && typed <= '9') || (typed >= 'A' && typed <= 'Z') ? SplitOnline::Letter(int(typed)) : 0;
+            return (typed >= '0' && typed <= '9') || (typed >= 'A' && typed <= 'Z') ? char(typed) : 0;
         }
     return 0;
 }
@@ -251,7 +251,9 @@ void CSplitMenu::SetOnline(bool online)
         m_online = true;
         m_chapter = 0;
         Load();
-        m_players = min(m_players, MostPlayers());
+        // Saved is the setup of YES, whatever was chosen last.
+        m_players = clamp_tpl(m_players, 2, MaxPlayers - 1);
+        if (!m_onlineSplit) { m_onlineSplit = true; SetOnlineSplit(false); }
         for (int p = m_players; p < MaxPlayers; ++p) m_padOf[p] = -1;
         if (m_keyboardPlayer > m_players) m_keyboardPlayer = 1;
         return;
@@ -272,6 +274,21 @@ void CSplitMenu::OpenOnline(int pad)
 
 void CSplitMenu::SetOnlineSplit(bool split)
 {
+    if (split != m_onlineSplit)
+    {
+        if (split)
+        {
+            m_players = m_splitPlayers;
+            m_keyboardPlayer = m_splitKeyboard;
+            for (int p = 0; p < MaxPlayers; ++p) m_padOf[p] = m_splitPads[p];
+        }
+        else
+        {
+            m_splitPlayers = m_players;
+            m_splitKeyboard = m_keyboardPlayer;
+            for (int p = 0; p < MaxPlayers; ++p) m_splitPads[p] = m_padOf[p];
+        }
+    }
     m_onlineSplit = split;
     m_players = split ? clamp_tpl(m_players, 2, MostPlayers()) : 1;
     for (int p = m_players; p < MaxPlayers; ++p) m_padOf[p] = -1;
@@ -295,53 +312,73 @@ void CSplitMenu::Choose(int choice, int pad)
 void CSplitMenu::Back()
 {
     m_messageUntil = 0;
+    if (m_online && m_page == Page_Code && m_atAddress)
+    {
+        if (!SplitOnline::AddressFits(m_address.c_str())) m_address = "";   // half an address is none
+        m_atAddress = false;
+        m_key = SplitOnline::CodeFits(m_code.c_str()) ? int(SplitOnline::Key_Join) : 0;
+        return;
+    }
     if (!m_online || m_page == Page_Choice) Close();
     else if (m_page == Page_Code && m_onlineSplit) { m_page = Page_Setup; m_row = Row_Start; }
     else m_page = Page_Choice;
 }
 
+// Stays until the next key, or long enough to be read.
+void CSplitMenu::ShowTypingMessage(const char* text)
+{
+    m_message = text;
+    m_messageUntil = Now() + 15;
+}
+
 void CSplitMenu::TypeLetter(int letter)
 {
-    if (!letter || m_code.size() >= size_t(SplitOnline::kCodeLength)) return;
-    const char text[2] = {char(letter), 0};
-    m_code += text;
+    const char typed = SplitOnline::Letter(letter, m_atAddress);
+    string& text = Typed();
+    const size_t most = m_atAddress ? SplitOnline::kAddressLength : SplitOnline::kCodeLength;
+    if (!typed || text.size() >= most) return;
+    const char one[2] = {typed, 0};
+    text += one;
     m_messageUntil = 0;
-    if (m_code.size() < size_t(SplitOnline::kCodeLength)) return;
-    m_key = SplitOnline::Key_Join;
-    if (SplitOnline::CodeFits(m_code.c_str())) return;
-    m_message = "THERE IS A TYPING MISTAKE IN THIS CODE";
-    m_messageUntil = Now() + 8;
+    if (!m_atAddress && text.size() == most) m_key = SplitOnline::Key_Join;
 }
 
 void CSplitMenu::PasteCode()
 {
     string text;
+    const size_t most = m_atAddress ? SplitOnline::kAddressLength : SplitOnline::kCodeLength;
     if (OpenClipboard(nullptr))
     {
         if (HANDLE data = GetClipboardData(CF_TEXT))
             if (const char* from = static_cast<const char*>(GlobalLock(data)))
             {
-                for (int i = 0; i < 64 && from[i] && text.size() < size_t(SplitOnline::kCodeLength); ++i)
-                    if (const char letter = SplitOnline::Letter(from[i])) { const char one[2] = {letter, 0}; text += one; }
+                // One digit more than fits is no code but some other number.
+                for (int i = 0; i < 64 && from[i] && text.size() <= most; ++i)
+                    if (const char letter = SplitOnline::Letter(from[i], m_atAddress)) { const char one[2] = {letter, 0}; text += one; }
                 GlobalUnlock(data);
             }
         CloseClipboard();
     }
     m_messageUntil = 0;
-    if (SplitOnline::CodeFits(text.c_str())) { m_code = text; m_key = SplitOnline::Key_Join; return; }
-    m_message = "THE CLIPBOARD HOLDS NO CODE";
-    m_messageUntil = Now() + 4;
+    if (m_atAddress ? SplitOnline::AddressFits(text.c_str()) : SplitOnline::CodeFits(text.c_str())) { Typed() = text; m_key = SplitOnline::Key_Join; return; }
+    ShowTypingMessage(m_atAddress ? "THE CLIPBOARD HOLDS NO ADDRESS" : "THE CLIPBOARD HOLDS NO CODE OF 6 DIGITS");
 }
 
 void CSplitMenu::PressKey(int key)
 {
-    if (key < SplitOnline::Key_Delete) { TypeLetter(SplitOnline::kLetters[key]); return; }
-    if (key == SplitOnline::Key_Delete) { if (!m_code.empty()) m_code = m_code.substr(0, m_code.size() - 1); m_messageUntil = 0; return; }
-    if (key == SplitOnline::Key_Paste) { PasteCode(); return; }
+    if (key < SplitOnline::Key_Delete) { TypeLetter(SplitOnline::KeyDigit(key)); return; }
+    if (key == SplitOnline::Key_Delete) { string& text = Typed(); if (!text.empty()) text = text.substr(0, text.size() - 1); m_messageUntil = 0; return; }
+    if (key == SplitOnline::Key_Paste) { if (m_atAddress) TypeLetter('.'); else PasteCode(); return; }
     if (key == SplitOnline::Key_Back) { Back(); return; }
+    if (key == SplitOnline::Key_Address) { m_atAddress = true; m_key = 0; m_messageUntil = 0; return; }
+    if (m_atAddress)
+    {
+        if (!m_address.empty() && !SplitOnline::AddressFits(m_address.c_str())) { ShowTypingMessage("AN ADDRESS HAS FOUR NUMBERS, LIKE 100.64.1.20"); return; }
+        Back();
+        return;
+    }
     if (SplitOnline::CodeFits(m_code.c_str())) { Start(); return; }
-    m_message = m_code.size() < size_t(SplitOnline::kCodeLength) ? "THE CODE HAS 12 LETTERS AND DIGITS" : "THERE IS A TYPING MISTAKE IN THIS CODE";
-    m_messageUntil = Now() + 5;
+    ShowTypingMessage("THE CODE HAS 6 DIGITS");
 }
 
 void CSplitMenu::OnlineInput(int up, int side, bool accept, bool back, int pad)
@@ -357,7 +394,7 @@ void CSplitMenu::OnlineInput(int up, int side, bool accept, bool back, int pad)
     if (back) { Back(); return; }
     if (m_page == Page_Code)
     {
-        if (up || side) m_key = SplitOnline::KeyMove(m_key, up, side);
+        if (up || side) m_key = SplitOnline::KeyMove(m_key, up, side, m_offerAddress && !m_atAddress);
         if (accept) PressKey(m_key);
         return;
     }
@@ -383,6 +420,8 @@ bool CSplitMenu::ReadNotice()
     OpenOnline(-1);
     m_joinGame = !strncmp(text, "join", 4);
     m_notice = text + 5;
+    // "No game with the code ... was found": the address typed by hand is the way out.
+    m_offerAddress = m_offerAddress || !strncmp(text, "join No game", 12);
     m_page = Page_Notice;
     CryLogAlways("[SplitScreen] Menu: %s", m_notice.c_str());
     return true;
@@ -393,13 +432,14 @@ int CSplitMenu::ButtonAt(float x, float y) const
     return SplitArt::MainButtonArea().Has(x, y) ? 0 : !m_inGame && SplitOnline::ButtonArea().Has(x, y) ? 1 : -1;
 }
 
-// The codes of the game that this PC hosts, as the launcher noted them: "code address network". How many.
+// The code of the game that this PC hosts and its addresses, as the launcher noted them: "code address network". How many.
 int CSplitMenu::ReadCodes()
 {
     if (Now() - m_codesRead > 3)
     {
         m_codesRead = Now();
-        for (int i = 0; i < 3; ++i) m_codes[i] = m_networks[i] = "";
+        m_hostCode = "";
+        for (int i = 0; i < 3; ++i) m_networks[i] = "";
         const string folder = SplitScreen::DataFolder();
         if (FILE* file = folder.empty() ? nullptr : fopen((folder + "\\online.txt").c_str(), "r"))
         {
@@ -408,14 +448,14 @@ int CSplitMenu::ReadCodes()
             {
                 network[0] = 0;
                 if (sscanf(line, "%31s %31s %95[^\r\n]", code, address, network) < 2) break;
-                m_codes[i] = code;
-                m_networks[i] = network;
+                m_hostCode = code;
+                m_networks[i].Format("%s   (%s)", address, network);
             }
             fclose(file);
         }
     }
     int count = 0;
-    while (count < 3 && !m_codes[count].empty()) ++count;
+    while (count < 3 && !m_networks[count].empty()) ++count;
     return count;
 }
 
@@ -432,7 +472,8 @@ void CSplitMenu::DrawGathering()
     view.time = Now();
     for (int p = 0; p < MaxPlayers; ++p) if (team.players[p].in) view.here |= 1u << p;
     const int codes = view.host ? ReadCodes() : 0;
-    for (int i = 0; i < codes; ++i) { view.codes[i] = m_codes[i].c_str(); view.networks[i] = m_networks[i].c_str(); }
+    view.code = m_hostCode.c_str();
+    for (int i = 0; i < codes; ++i) view.networks[i] = m_networks[i].c_str();
     unsigned short buttons = 0;
     float x = 0, y = 0;
     if (!SplitScreen::ReadPad(buttons, x, y)) buttons = 0;
@@ -442,7 +483,7 @@ void CSplitMenu::DrawGathering()
     // The pause menu is not there yet: B held for a moment leaves.
     if (!(buttons & Pad_B)) m_gatherLeave = -1;
     else if (m_gatherLeave < 0) m_gatherLeave = Now();
-    else if (Now() - m_gatherLeave > 1.5f && m_gatherLeave > 0) { m_gatherLeave = 0; SplitScreen::LeaveGame(); }
+    else if (Now() - m_gatherLeave > 1.0f && m_gatherLeave > 0) { m_gatherLeave = 0; SplitScreen::LeaveGame(); }
     SMenuCanvas canvas(*this);
     SplitOnline::GatherPage(canvas, view);
 }
@@ -807,8 +848,8 @@ void CSplitMenu::LogState(bool mainMenu)
     if (m_open && m_online)
     {
         string online;
-        online.Format(" online=%s page=%s split=%d choice=%d key=%d code=%s", m_joinGame ? "join" : "host", m_page == Page_Choice ? "choice" : m_page == Page_Code ? "code" : m_page == Page_Notice ? "notice" : "setup",
-            m_onlineSplit ? 1 : 0, m_choice, m_key, m_code.c_str());
+        online.Format(" online=%s page=%s split=%d choice=%d key=%d code=%s address=%s%s", m_joinGame ? "join" : "host", m_page == Page_Choice ? "choice" : m_page == Page_Code ? "code" : m_page == Page_Notice ? "notice" : "setup",
+            m_onlineSplit ? 1 : 0, m_choice, m_key, m_code.c_str(), m_address.empty() ? "-" : m_address.c_str(), m_atAddress ? " typing=address" : "");
         state += online;
     }
     if (state == m_loggedState) return;
@@ -951,6 +992,7 @@ void CSplitMenu::Start()
         root.c_str(), m_players, kLayoutIds[m_layout], kChapterIds[m_chapter], m_difficulty, m_keyboardPlayer, pads.c_str(), m_subtitles,
         GetCurrentProcessId(), m_soundPlayer1Only ? " -SoundPlayer1Only" : "", m_tags ? " -TeammateTags" : "");
     if (m_online) command += m_joinGame ? string(" -Join ") + m_code : string(" -Host");
+    if (m_online && m_joinGame && SplitOnline::AddressFits(m_address.c_str())) command += string(" -Address ") + m_address;
     if (SplitTest::Enabled()) command += " -TestHelpers";
     CryLogAlways("[SplitScreen] Menu START: %s", command.c_str());
     STARTUPINFOA startup = {sizeof(startup)};
@@ -982,6 +1024,14 @@ void CSplitMenu::Load()
     int value = 0;
     while (fscanf(file, "%63s", key) == 1)
     {
+        if (!strcmp(key, "address"))
+        {
+            char address[32] = {};
+            if (fscanf(file, "%31s", address) != 1) break;
+            m_address = SplitOnline::AddressFits(address) ? address : "";
+            m_offerAddress = m_offerAddress || !m_address.empty();
+            continue;
+        }
         if (!strcmp(key, "code"))
         {
             char code[32] = {};
@@ -1022,10 +1072,12 @@ void CSplitMenu::Save() const
 {
     FILE* file = fopen(SettingsPath(m_online).c_str(), "w");
     if (!file) return;
+    // Online with NO: the setup of YES is kept for the next time.
+    const bool kept = m_online && !m_onlineSplit;
     fprintf(file, "players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\nsubtitles %d\ntags %d\n",
-        m_players, m_layout, m_keyboardPlayer, m_chapter, m_difficulty, m_soundPlayer1Only ? 1 : 0, m_subtitles, m_tags ? 1 : 0);
-    for (int p = 0; p < MaxPlayers; ++p) fprintf(file, "pad%d %d\n", p + 1, m_padOf[p]);
-    if (m_online) fprintf(file, "onlinesplit %d\ncode %s\n", m_onlineSplit ? 1 : 0, m_code.c_str());   // the code last: it is no number
+        kept ? m_splitPlayers : m_players, m_layout, kept ? m_splitKeyboard : m_keyboardPlayer, m_chapter, m_difficulty, m_soundPlayer1Only ? 1 : 0, m_subtitles, m_tags ? 1 : 0);
+    for (int p = 0; p < MaxPlayers; ++p) fprintf(file, "pad%d %d\n", p + 1, kept ? m_splitPads[p] : m_padOf[p]);
+    if (m_online) fprintf(file, "onlinesplit %d\naddress %s\ncode %s\n", m_onlineSplit ? 1 : 0, SplitOnline::AddressFits(m_address.c_str()) ? m_address.c_str() : "-", m_code.c_str());
     fclose(file);
 }
 
@@ -1079,6 +1131,7 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
     {
         const bool typing = m_page == Page_Code;
         if (typing && event.keyId == eKI_V && (event.modifiers & eMM_Ctrl)) { PasteCode(); return true; }
+        if (typing && m_atAddress && (event.keyId == eKI_Period || event.keyId == eKI_NP_Period || event.keyId == eKI_Comma)) { TypeLetter('.'); return true; }
         if (const char typed = typing ? KeyLetter(event.keyId) : 0) { TypeLetter(typed); return true; }
         switch (event.keyId)
         {
@@ -1096,7 +1149,7 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
             float x = 0, y = 0;
             if (m_page == Page_Notice) { OnlineInput(0, 0, true, false, -1); break; }
             if (!MousePosition(x, y)) break;
-            if (typing) { const int at = SplitOnline::KeyAt(x, y); if (at >= 0) { m_key = at; PressKey(at); } }
+            if (typing) { const int at = SplitOnline::KeyAt(x, y, m_offerAddress && !m_atAddress); if (at >= 0) { m_key = at; PressKey(at); } }
             else { const int at = SplitOnline::ChoiceAt(x, y); if (at >= 0) { m_choice = at; Choose(at, -1); } }
             break;
         }
@@ -1384,8 +1437,8 @@ bool CSplitMenu::TestPoint(const char* name, float& x, float& y) const
     if (m_open && m_page != Page_Setup)
     {
         static const char* const choices[] = {"split", "host", "join", "back"};
-        static const char* const keys[] = {"delete", "paste", "join", "back"};
-        for (int i = 0; i < 4; ++i)
+        static const char* const keys[] = {"delete", "paste", "join", "back", "address"};
+        for (int i = 0; i < (m_page == Page_Choice ? 4 : 5); ++i)
             if (!stricmp(name, m_page == Page_Choice ? choices[i] : keys[i]))
             {
                 const SplitArt::Area area = m_page == Page_Choice ? SplitOnline::ChoiceArea(i) : SplitOnline::KeyArea(SplitOnline::Key_Delete + i);
@@ -1703,6 +1756,7 @@ void CSplitMenu::OpenPause()
         return;
     }
     m_paused = true;
+    StartTaps();
     m_team = false;
     m_leaveAsked = false;
     m_pauseKeys = 0;
@@ -1726,6 +1780,7 @@ void CSplitMenu::ClosePause()
 {
     if (!m_paused) return;
     m_paused = false;
+    InterlockedIncrement(&g_tapRun);   // nobody notes presses any more
     m_team = false;
     SetMouse(false);
     HoldVehicle(false);
@@ -1819,6 +1874,13 @@ void CSplitMenu::UpdatePause()
     SPad& pad = m_pausePad;
     pad.previous = pad.buttons;
     pad.connected = SplitScreen::ReadPad(pad.buttons, pad.lx, pad.ly);
+    // Pressed and let go again between two frames: with four windows on one PC a frame can take longer than a short press.
+    if (const int own = SplitScreen::Pad(); own >= 0 && own < MaxPlayers)
+    {
+        const unsigned short missed = static_cast<unsigned short>(InterlockedExchange(&g_taps[own], 0) & ~pad.buttons & ~pad.previous);
+        if (missed && SplitTest::Enabled()) CryLogAlways("[SplitTest] PAUSE short press %d taken", int(missed));
+        pad.buttons |= missed;
+    }
     const unsigned short keys = m_pauseKeys;
     m_pauseKeys = 0;
     pad.buttons |= keys;
@@ -1996,12 +2058,13 @@ void CSplitMenu::DrawInGame()
         {
             DrawPause();
             // Online co-op: the code, for somebody who joins later.
-            const int codes = SplitScreen::CurrentTeam().online == 1 && !m_leaveAsked ? min(ReadCodes(), 2) : 0;
-            SMenuCanvas canvas(*this);
-            for (int i = 0; i < codes; ++i)
+            if (SplitScreen::CurrentTeam().online == 1 && !m_leaveAsked && ReadCodes())
             {
-                const string line = string("CODE  ") + m_codes[i] + "   " + m_networks[i];
-                canvas.Label(400, 494.0f + i * 24, line.c_str(), SplitArt::Fit(line.c_str(), 20, 760, canvas.square), {1, 0.93f, 0.75f}, 1, true);
+                char code[16];
+                SplitOnline::Spaced(m_hostCode.c_str(), code);
+                const string line = string("CODE FOR JOINING:  ") + code;
+                SMenuCanvas canvas(*this);
+                canvas.Label(400, 494, line.c_str(), SplitArt::Fit(line.c_str(), 24, 760, canvas.square), {1, 0.93f, 0.75f}, 1, true);
             }
         }
     }
@@ -2379,7 +2442,18 @@ void CSplitMenu::Draw()
         SMenuCanvas canvas(*this);
         if (m_page == Page_Choice) SplitOnline::ChoicePage(canvas, m_onlineSplit, m_choice);
         else if (m_page == Page_Notice) SplitOnline::NoticePage(canvas, m_notice.c_str());
-        else SplitOnline::CodePage(canvas, m_code.c_str(), m_key, Now(), Now() < m_messageUntil ? m_message.c_str() : "");
+        else
+        {
+            SplitOnline::Typing typing;
+            typing.code = m_code.c_str();
+            typing.address = m_address.c_str();
+            typing.offer = m_offerAddress;
+            typing.atAddress = m_atAddress;
+            typing.selected = m_key;
+            typing.time = Now();
+            if (Now() < m_messageUntil) typing.message = m_message.c_str();
+            SplitOnline::CodePage(canvas, typing);
+        }
         return;
     }
     DrawRect(0, 0, 800, 56, 0, 0, 0, 0.6f);

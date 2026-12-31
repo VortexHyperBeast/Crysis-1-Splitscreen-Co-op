@@ -3,7 +3,8 @@
 # Groups: setup, skips, scopes, session, start, all (these five), rifles (scopes of point 13), pictures (binoculars, 4 and 1 player),
 # buttons (A and D-pad in the menu, many times), quit (BACK and START in the main menu do not end the game), hang (a window hangs while closing),
 # pad (the keyboard player's pad goes off), faults (port taken, launcher killed, server stops three times),
-# online (two launchers as two PCs, 3 free controller places: controls, revive, car, scene, leaving, wrong code, LEAVE GAME by the host), normal (the normal game with and without our files), steam (waits until PLAY is pressed in Steam).
+# online (two launchers as two PCs, 3 free controller places: controls, revive, car, scene, leaving, wrong code, LEAVE GAME by the host),
+# onlinemenu (the ONLINE CO-OP menu by pad: HOST, waiting screen, CONTINUE, code, search, address), normal (the normal game with and without our files), steam (waits until PLAY is pressed in Steam).
 # Results: Crysis\_splittest\drive-<time>\RESULTS.txt, one line per point: PASS, FAIL, LOOK (a picture to look at) or NOT RUN.
 # Takes over mouse, keyboard and screen. It stops only game processes that began after it, and puts the co-op's
 # settings and progress back at the end. The virtual pads take the free controller places; real controllers are left alone,
@@ -11,7 +12,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,
-    [ValidateSet('setup', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
+    [ValidateSet('setup', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
     [string]$Out
 )
 $ErrorActionPreference = 'Stop'

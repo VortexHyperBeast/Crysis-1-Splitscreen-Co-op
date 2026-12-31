@@ -99,6 +99,8 @@ private:
     void Choose(int choice, int pad);
     void PressKey(int key);
     void TypeLetter(int letter);
+    void ShowTypingMessage(const char* text);
+    string& Typed() { return m_atAddress ? m_address : m_code; }
     void PasteCode();
     void OnlineInput(int up, int side, bool accept, bool back, int pad);
     void Back();                         // one page back, or closed
@@ -115,9 +117,12 @@ private:
     EPage m_page = Page_Setup;
     int m_choice = 1, m_key = 0;         // selected on the pages Choice and Code
     string m_code;
+    string m_address;                    // the host's, typed by hand; "" = the search is enough
+    bool m_offerAddress = false, m_atAddress = false;   // after a search that found nothing; it is being typed
+    int m_splitPlayers = 2, m_splitKeyboard = 0, m_splitPads[4] = {0, 1, -1, -1};   // the setup of YES while NO is chosen
     int m_splitChapter = 0;              // the split-screen setup's own, while the online one is open
     bool m_askOnline = false;            // which of the two buttons was pressed
-    string m_codes[3], m_networks[3];    // of the host's game, for the waiting screen and the pause menu
+    string m_hostCode, m_networks[3];     // of the host's game, for the waiting screen and the pause menu
     float m_codesRead = -10;
     unsigned short m_gatherButtons = 0xFFFF;
     float m_gatherLeave = -1;            // since when B is held there; 0 = it has left

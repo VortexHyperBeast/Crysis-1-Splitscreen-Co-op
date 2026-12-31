@@ -7,23 +7,23 @@ class T {
  static int Port(Socket s){return ((IPEndPoint)s.LocalEndPoint).Port;}
  static string Fails(Action a){ try{a();return null;}catch(Problem e){return e.Message;} }
  static void Main(){
-  IPEndPoint h; int sec; var rnd=new Random(1); bool all=true; int caught=0;
-  for(int i=0;i<2000;i++){ var b=new byte[4]; rnd.NextBytes(b); int p=JoinCode.Ports[i%5], s0=rnd.Next(1<<20); string c=JoinCode.Make(new IPAddress(b),p,s0);
-   all&=JoinCode.Read(c.ToLower(),out h,out sec)&&h.Address.Equals(new IPAddress(b))&&h.Port==p&&sec==s0;
-   var x=c.Replace("-","").ToCharArray(); int k=rnd.Next(12); x[k]=x[k]=='A'?'B':'A'; if(new string(x)==c.Replace("-",""))continue; if(!JoinCode.Read(new string(x),out h,out sec))caught++; }
-  Is(all,"codes read back"); Is(caught>1800,"typing mistakes caught "+caught+"/2000");
+  int c0; var rnd=new Random(1); bool all=true; var seen=new HashSet<int>();
+  for(int i=0;i<2000;i++){ int c=JoinCode.New(); seen.Add(c); all&=c>=0&&c<1000000&&JoinCode.Read(JoinCode.Text(c),out c0)&&c0==c&&JoinCode.Read(JoinCode.Spaced(c),out c0)&&c0==c&&JoinCode.Text(c).Length==6; }
+  Is(all&&seen.Count>1980,"codes read back, "+seen.Count+" different ones of 2000"); Is(JoinCode.Spaced(1234)=="001 234","leading zeros");
+  Is(!JoinCode.Read("12345",out c0)&&!JoinCode.Read("1234567",out c0)&&!JoinCode.Read("12a456",out c0)&&!JoinCode.Read("",out c0),"5 or 7 digits, letters, nothing: no code");
   // stand-in server: answers "<port>:<text>" to every packet
   var server=Udp(); server.ReceiveTimeout=0; new Thread(()=>{ var b=new byte[70000]; while(true){ EndPoint f=new IPEndPoint(IPAddress.Any,0); int n=server.ReceiveFrom(b,ref f); server.SendTo(b.Take(n).Concat(new byte[]{(byte)(((IPEndPoint)f).Port&255),(byte)(((IPEndPoint)f).Port>>8)}).ToArray(),f);} }){IsBackground=true}.Start();
   Action<string> say=t=>Console.WriteLine("     "+t);
   byte[] build={1,2,3,4,5,6,7,8};
-  var host=new OnlineHost(777,build,say); var at=new IPEndPoint(IPAddress.Loopback,host.Port);
+  var host=new OnlineHost(777,build,say); IPAddress me=IPAddress.Loopback; var at=new IPEndPoint(IPAddress.Loopback,host.Port);
   host.ServerPort=Port(server);
-  Is((Fails(()=>new OnlineGuest(at,778,build,say).Connect(3))??"").Contains("does not know this code"),"wrong code");
+  Is((Fails(()=>new OnlineGuest(778,me,build,say).Connect(3))??"").Contains("does not know the code 000 778"),"wrong code");
   Thread.Sleep(3200);
-  Is((Fails(()=>new OnlineGuest(at,777,new byte[8],say).Connect(3))??"").Contains("another version"),"other version");
-  Is((Fails(()=>new OnlineGuest(new IPEndPoint(IPAddress.Loopback,9),777,build,say).Connect(1))??"").Contains("No answer"),"nobody hosts");
+  Is((Fails(()=>new OnlineGuest(777,me,new byte[8],say).Connect(3))??"").Contains("another version"),"other version");
+  Is((Fails(()=>new OnlineGuest(777,me,build,say,new[]{9}).Connect(1))??"").Contains("No game with the code 000 777"),"nobody hosts");
+  if(JoinCode.Networks().Count==0) Console.WriteLine("     no network here: search without an address not tested"); else { var f=new OnlineGuest(777,null,build,say); f.Connect(5); Is(f.Host.Port==host.Port,"found by the search alone, at "+f.Host); f.Close(); Thread.Sleep(200); }
   Is(host.Take(new[]{1})==1&&host.Take(new[]{2})==2,"host has 1 and 2");
-  var a=new OnlineGuest(at,777,build,say); a.Connect(3); var g=new OnlineGuest(at,777,build,say); g.Connect(3);
+  var a=new OnlineGuest(777,me,build,say); a.Connect(3); var g=new OnlineGuest(777,me,build,say); g.Connect(3);
   Is(a.Take(0)==3,"first guest gets 3"); Is(g.Take(3)==4,"second gets 4"); Is(g.Take(0)==0,"full"); Is(host.Take(new[]{3,4})==0,"full for the host too");
   Is(!a.Ready,"server not ready yet"); host.Ready=true; Thread.Sleep(1300); Is(a.Ready&&a.Taken==15,"ready, taken "+a.Taken);
   Func<Socket,OnlineGuest,int,int,int> trip=(w,q,place,size)=>{ var m=new byte[size]; rnd.NextBytes(m); w.SendTo(m,new IPEndPoint(IPAddress.Loopback,q.DoorOf(place))); var r=new byte[70000]; int n; try{n=w.Receive(r);}catch(SocketException){return -1;} return n==size+2&&r.Take(size).SequenceEqual(m)?r[size]|r[size+1]<<8:-2; };
@@ -35,5 +35,8 @@ class T {
   // a stranger's packets
   var st=Udp(); st.SendTo(new byte[]{0xCA,1,2,3,4,3,9,9,9},at); for(int i=0;i<200;i++){var junk=new byte[rnd.Next(1,80)];rnd.NextBytes(junk);junk[0]=(byte)(0xC0+rnd.Next(13));st.SendTo(junk,at);} Is(trip(w3b,a,3,50)>0,"junk from a stranger does no harm");
   a.Free(3); Is(host.Take(new[]{3})==3,"freed place"); g.Close(); Thread.Sleep(200); Is(host.GuestPlaces==0,"guest left");
-  Thread.Sleep(2100); var g2=new OnlineGuest(at,777,build,say); g2.Connect(3); host.Close(); Thread.Sleep(300); Is(g2.Ended,"host's goodbye");
+  Thread.Sleep(2100); var g2=new OnlineGuest(777,me,build,say); g2.Connect(3); host.Close(); Thread.Sleep(300); Is(g2.Ended,"host's goodbye");
+  // somebody who tries codes
+  host=new OnlineHost(777,build,say); string last=""; for(int i=0;i<8&&!last.Contains("Too many");i++){ last=Fails(()=>new OnlineGuest(1000+i,me,build,say).Connect(6))??"in"; }
+  Is(last.Contains("Too many wrong codes"),"wrong codes one after the other: "+last); host.Close();
  }}

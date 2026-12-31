@@ -9,32 +9,38 @@ namespace SplitOnline
 {
 using namespace SplitArt;
 
-// ---- The code (JoinCode in Code/Launcher/Online.cs makes it): 12 letters and digits, no I, L, O, U.
-const char kLetters[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-const int kCodeLength = 12;
+// ---- The code (JoinCode in Code/Launcher/Online.cs makes it): six digits, shown as 123 456.
+const int kCodeLength = 6, kAddressLength = 15;
 
-// A typed letter as the code has it, or 0.
-inline char Letter(int c)
+// A typed character as the code (or the address) has it, or 0.
+inline char Letter(int c, bool address = false)
 {
-    if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
-    if (c == 'O') c = '0';
-    if (c == 'I' || c == 'L') c = '1';
-    if (c == 'U') c = 'V';
-    return c > 0 && strchr(kLetters, c) ? char(c) : 0;
+    if (address && (c == '.' || c == ',')) return '.';
+    return c >= '0' && c <= '9' ? char(c) : 0;
 }
-
-// False: not complete, or a typing mistake.
 inline bool CodeFits(const char* code)
 {
-    unsigned long long value = 0;
     int count = 0;
-    for (; *code; ++code)
+    for (; *code; ++code) if (!Letter(*code) || ++count > kCodeLength) return false;
+    return count == kCodeLength;
+}
+// Four numbers from 0 to 255 with points between them.
+inline bool AddressFits(const char* text)
+{
+    int parts = 0, digits = 0, value = 0;
+    for (;; ++text)
     {
-        const char* at = strchr(kLetters, *code);
-        if (!at || ++count > kCodeLength) return false;
-        value = value << 5 | (unsigned long long)(at - kLetters);
+        if (*text >= '0' && *text <= '9') { value = value * 10 + (*text - '0'); if (++digits > 3 || value > 255) return false; continue; }
+        if (!digits || (!parts && !value)) return false;
+        ++parts;
+        if (!*text) return parts == 4;
+        if (*text != '.' || parts == 4) return false;
+        digits = value = 0;
     }
-    return count == kCodeLength && ((value >> 5) * 0x9E3779B97F4A7C15ull) >> 59 == (value & 31);
+}
+inline void Spaced(const char* code, char (&text)[16])
+{
+    if (CodeFits(code)) sprintf(text, "%.3s %.3s", code, code + 3); else { strncpy(text, code, 15); text[15] = 0; }
 }
 
 // ---- The choice
@@ -77,52 +83,95 @@ inline void ChoicePage(Canvas& canvas, bool split, int selected)
     canvas.Label(400, 553, "CONTROLLER: D-PAD, A SELECT, B BACK      KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK", Fit("CONTROLLER: D-PAD, A SELECT, B BACK      KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK", 15, 780, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
 }
 
-// ---- Typing the code: 32 letters in four rows of eight, and a row of four buttons
-enum EKey { Key_Delete = 32, Key_Paste, Key_Join, Key_Back, Key_Count };
+// ---- Typing the code: a number pad, and a row of buttons below it. ADDRESS only once the search has found nothing.
+// The first ten keys are the digits 1 to 9 and 0.
+enum EKey { Key_Delete = 10, Key_Paste, Key_Join, Key_Back, Key_Address, Key_Count };
+inline char KeyDigit(int key) { return key == 9 ? '0' : char('1' + key); }
+inline void KeyPlace(int key, int& row, int& column)
+{
+    static const char rows[] = {0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4}, columns[] = {0, 1, 2, 0, 1, 2, 0, 1, 2, 1, 0, 2, 0, 2, 1};
+    row = rows[key];
+    column = columns[key];
+}
 inline Area KeyArea(int key)
 {
-    if (key >= Key_Delete) return {130.0f + (key - Key_Delete) * 138, 458, 126, 40};
-    return {130.0f + key % 8 * 68.6f, 230.0f + key / 8 * 54, 60, 46};
+    int row, column;
+    KeyPlace(key, row, column);
+    if (row == 4) return {400 - 239.0f + column * 163, 462, 152, 40};
+    return {400 - 156.0f + column * 106, 228.0f + row * 54, 100, 48};
 }
-inline int KeyAt(float x, float y) { for (int i = 0; i < Key_Count; ++i) if (KeyArea(i).Has(x, y)) return i; return -1; }
+inline int KeyAt(float x, float y, bool address) { for (int i = 0; i < (address ? Key_Count : Key_Address); ++i) if (KeyArea(i).Has(x, y)) return i; return -1; }
 // The next key in a direction.
-inline int KeyMove(int key, int up, int side)
+inline int KeyMove(int key, int up, int side, bool address)
 {
-    int row = key < 32 ? key / 8 : 4, column = key < 32 ? key % 8 : key - 32;
-    if (side) { const int n = row == 4 ? 4 : 8; column = (column + side + n) % n; }
-    if (up)
+    int row, column;
+    KeyPlace(key, row, column);
+    for (int i = 0; i < 3; ++i)
     {
-        const int next = (row + up + 5) % 5;
-        if (row == 4) column = column * 2; else if (next == 4) column /= 2;
-        row = next;
+        if (up) row = (row + up + 5) % 5; else column = (column + side + 3) % 3;
+        for (int next = 0; next < Key_Count; ++next)
+        {
+            int r, c;
+            KeyPlace(next, r, c);
+            if (r == row && c == column && (next != Key_Address || address)) return next;
+        }
     }
-    return row == 4 ? 32 + column : row * 8 + column;
+    return key;
 }
 
-inline void CodePage(Canvas& canvas, const char* code, int selected, float time, const char* message)
+struct Typing
+{
+    const char* code = "";
+    const char* address = "";         // typed by hand, for a network that cannot be searched
+    bool offer = false, atAddress = false;   // the button is there; the address is being typed
+    int selected = 0;
+    float time = 0;
+    const char* message = "";
+};
+inline void CodePage(Canvas& canvas, const Typing& t)
 {
     Head(canvas, "ONLINE CO-OP  -  JOIN");
-    canvas.Label(400, 78, "TYPE IN THE CODE ON THE HOST'S SCREEN", 19, {0.85f, 0.88f, 0.86f}, 1, true);
-    const int length = int(strlen(code));
-    const float w = 44, step = 48, gap = 22, left = 400 - (12 * step + 2 * gap - 4) * 0.5f;
-    for (int i = 0; i < kCodeLength; ++i)
+    const char* what = t.atAddress ? "TYPE IN THE ADDRESS BELOW THE CODE ON THE HOST'S SCREEN" : "TYPE IN THE CODE ON THE HOST'S SCREEN";
+    canvas.Label(400, 78, what, Fit(what, 19, 760, canvas.square), {0.85f, 0.88f, 0.86f}, 1, true);
+    const float blink = 0.4f + 0.6f * (0.5f + 0.5f * sinf(t.time * 5));
+    if (t.atAddress)
     {
-        const float x = left + i * step + i / 4 * gap;
-        const bool next = i == length;
-        canvas.Rect(x, 118, w, 56, {0.08f, 0.1f, 0.1f}, 1);
-        canvas.Rect(x, 171, w, 3, kAccent, next ? 0.4f + 0.6f * (0.5f + 0.5f * sinf(time * 5)) : i < length ? 1.0f : 0.25f);
-        if (i && i % 4 == 0) canvas.Rect(x - gap * 0.5f - 6, 144, 8, 3, {0.5f, 0.55f, 0.52f}, 1);
-        const char text[2] = {i < length ? code[i] : ' ', 0};
-        if (i < length) canvas.Label(x + w * 0.5f, 126, text, 34, {1, 1, 1}, 1, true);
+        canvas.Rect(230, 118, 340, 56, {0.08f, 0.1f, 0.1f}, 1);
+        canvas.Rect(230, 171, 340, 3, kAccent, blink);
+        canvas.Label(400, 128, *t.address ? t.address : " ", Fit(*t.address ? t.address : " ", 32, 320, canvas.square), {1, 1, 1}, 1, true);
     }
-    if (message && *message) canvas.Label(400, 190, message, Fit(message, 20, 780, canvas.square), {1, 0.45f, 0.35f}, 1, true);
-    for (int i = 0; i < Key_Delete; ++i) { const char text[2] = {kLetters[i], 0}; Button(canvas, KeyArea(i), text, i == selected, 24); }
-    Button(canvas, KeyArea(Key_Delete), "DELETE", selected == Key_Delete);
-    Button(canvas, KeyArea(Key_Paste), "PASTE", selected == Key_Paste);
-    Button(canvas, KeyArea(Key_Join), "JOIN", selected == Key_Join);
-    Button(canvas, KeyArea(Key_Back), "BACK", selected == Key_Back);
-    const char* pads = "CONTROLLER: A TYPES, X DELETES, START JOINS, B BACK";
-    const char* keys = "KEYBOARD: TYPE IT OR CTRL + V, ENTER JOINS, ESC BACK";
+    else
+    {
+        const int length = int(strlen(t.code));
+        const float w = 52, step = 58, gap = 26, left = 400 - (kCodeLength * step - (step - w) + gap) * 0.5f;
+        for (int i = 0; i < kCodeLength; ++i)
+        {
+            const float x = left + i * step + i / 3 * gap;
+            canvas.Rect(x, 112, w, 62, {0.08f, 0.1f, 0.1f}, 1);
+            canvas.Rect(x, 171, w, 3, kAccent, i == length ? blink : i < length ? 1.0f : 0.25f);
+            const char text[2] = {i < length ? t.code[i] : ' ', 0};
+            if (i < length) canvas.Label(x + w * 0.5f, 122, text, 38, {1, 1, 1}, 1, true);
+        }
+    }
+    if (*t.message)
+    {
+        canvas.Rect(120, 184, 560, 32, {0.25f, 0.05f, 0.03f}, 1);
+        canvas.Label(400, 190, t.message, Fit(t.message, 19, 540, canvas.square), {1, 0.75f, 0.65f}, 1, true);
+    }
+    else if (!t.atAddress && *t.address)
+    {
+        char also[64];
+        sprintf(also, "ALSO LOOKS AT %.15s", t.address);
+        canvas.Label(400, 192, also, Fit(also, 16, 560, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
+    }
+    for (int i = 0; i < Key_Delete; ++i) { const char text[2] = {KeyDigit(i), 0}; Button(canvas, KeyArea(i), text, i == t.selected, 26); }
+    Button(canvas, KeyArea(Key_Delete), "DELETE", t.selected == Key_Delete);
+    Button(canvas, KeyArea(Key_Paste), t.atAddress ? "." : "PASTE", t.selected == Key_Paste, t.atAddress ? 30.0f : 18.0f);
+    Button(canvas, KeyArea(Key_Join), t.atAddress ? "OK" : "JOIN", t.selected == Key_Join);
+    Button(canvas, KeyArea(Key_Back), "BACK", t.selected == Key_Back);
+    if (t.offer && !t.atAddress) Button(canvas, KeyArea(Key_Address), "HOST'S ADDRESS", t.selected == Key_Address);
+    const char* pads = t.atAddress ? "CONTROLLER: A TYPES, X DELETES, START IS OK, B BACK" : "CONTROLLER: A TYPES, X DELETES, START JOINS, B BACK";
+    const char* keys = t.atAddress ? "KEYBOARD: TYPE IT OR CTRL + V, ENTER IS OK, ESC BACK" : "KEYBOARD: TYPE IT OR CTRL + V, ENTER JOINS, ESC BACK";
     canvas.Label(400, 533, pads, Fit(pads, 15, 780, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
     canvas.Label(400, 553, keys, Fit(keys, 15, 780, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
 }
@@ -154,7 +203,7 @@ struct Gathering
     bool host = false, begun = false, keyboard = false;
     int self = 1;                         // whose window this is
     unsigned here = 0, away = 0;          // players on this PC and on others, one bit each
-    const char* codes[3] = {};            // the host's codes, and what each one is for
+    const char* code = "";                // the host's, and its addresses with the network of each
     const char* networks[3] = {};
     float time = 0;
 };
@@ -167,12 +216,12 @@ inline void GatherPage(Canvas& canvas, const Gathering& g)
     {
         const char* what = "THE OTHERS CHOOSE  ONLINE CO-OP, JOIN  AND TYPE IN THIS CODE";
         canvas.Label(400, 116, what, Fit(what, 19, 760, canvas.square), {0.8f, 0.83f, 0.8f}, 1, true);
-        float y = 150;
-        for (int i = 0; i < 3 && g.codes[i]; ++i, y += 68)
-        {
-            canvas.Label(400, y, g.networks[i], Fit(g.networks[i], 16, 700, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
-            canvas.Label(400, y + 18, g.codes[i], Fit(g.codes[i], i ? 30.0f : 40.0f, 760, canvas.square), {1, 0.93f, 0.75f}, 1, true);
-        }
+        char code[16];
+        Spaced(g.code, code);
+        canvas.Label(400, 146, code, 84, {1, 0.93f, 0.75f}, 1, true);
+        float y = 262;
+        if (g.networks[0]) canvas.Label(400, y, "IF THEIR SEARCH FINDS NOTHING, THEY CAN ALSO TYPE IN AN ADDRESS OF THIS PC:", Fit("IF THEIR SEARCH FINDS NOTHING, THEY CAN ALSO TYPE IN AN ADDRESS OF THIS PC:", 15, 760, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
+        for (int i = 0; i < 3 && g.networks[i]; ++i) canvas.Label(400, y += 24, g.networks[i], Fit(g.networks[i], 17, 700, canvas.square), {0.75f, 0.78f, 0.76f}, 1, true);
     }
     const float w = Lesser(150 * canvas.square, 180), step = w + 12 * canvas.square, left = 400 - (4 * step - 12 * canvas.square) * 0.5f;
     int players = 0;
