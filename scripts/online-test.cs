@@ -26,6 +26,10 @@ class T {
   var a=new OnlineGuest(777,me,build,say); a.Connect(3); var g=new OnlineGuest(777,me,build,say); g.Connect(3);
   Is(a.Take(0)==3,"first guest gets 3"); Is(g.Take(3)==4,"second gets 4"); Is(g.Take(0)==0,"full"); Is(host.Take(new[]{3,4})==0,"full for the host too");
   Is(!a.Ready,"server not ready yet"); host.Ready=true; Thread.Sleep(1300); Is(a.Ready&&a.Taken==15,"ready, taken "+a.Taken);
+  // the lobby
+  string who; int took; Is(!a.Gathering,"no lobby yet"); host.Lobby="chapter 3\np1 -1 HOST\n"; host.Gathering=true; a.Names="3 bo  <b>!\n4 NOT MINE\n"; Thread.Sleep(3300); host.Of(3,out who,out took);
+  Is(a.Gathering&&a.Lobby.StartsWith("chapter 3")&&who=="BO  B"&&took>=0&&took<500,"lobby: guest sees it, host has name '"+who+"' and "+took+" ms"); host.Of(4,out who,out took); Is(who=="","nobody names another PC's player");
+  host.Gathering=false; Thread.Sleep(1300); Is(!a.Gathering,"the host has begun");
   Func<Socket,OnlineGuest,int,int,int> trip=(w,q,place,size)=>{ var m=new byte[size]; rnd.NextBytes(m); w.SendTo(m,new IPEndPoint(IPAddress.Loopback,q.DoorOf(place))); var r=new byte[70000]; int n; try{n=w.Receive(r);}catch(SocketException){return -1;} return n==size+2&&r.Take(size).SequenceEqual(m)?r[size]|r[size+1]<<8:-2; };
   var w3=Udp(); var w4=Udp(); int p3=trip(w3,a,3,1200),p4=trip(w4,g,4,40);
   Is(p3>0&&p4>0&&p3!=p4,"both windows reach the server, own ports "+p3+" "+p4); Is(trip(w3,a,3,9000)==p3,"same connection, big packet");

@@ -34,12 +34,13 @@ By script (3 free controller places; the script is newer than the build only if 
 powershell -ExecutionPolicy Bypass -File scripts\split-drive.ps1 -Crysis <folder> -ViGEm <folder> -Group onlinemenu,online,setup,session,skips
 ```
 
-1. **onlinemenu** (about 25 minutes; the menu by pad, a second launcher plays the other PC):
-   menu 1 opening by D-pad and A, YES/NO, at most 3 players here, B back; menu 2 HOST in Contact with 2 players: the code is
-   visible (test156: black) and nothing begins in 3 minutes; menu 3 the same with pad 2 off: 1 player and still the waiting screen;
-   menu 4 NO does not change the setup of YES; menu 5 a guest joins, START begins with 3, next chapter, LEAVE GAME, CONTINUE online
-   in Recovery; menu 6 the 6 digits by pad, the search finds the host, the host is killed: message in the menu;
-   menu 7 a code that nobody has, then HOST'S ADDRESS typed by pad; menu 8 splitscreen's own settings unchanged.
+1. **onlinemenu** (about 25 minutes; the menu by pad, a second launcher plays the other PC; from the first build with the lobby on):
+   menu 1 opening by D-pad and A, YES/NO, at most 3 players here, B back; menu 2 HOST with 2 players opens the lobby: code, nothing loads,
+   difficulty and second save; menu 3 the same with pad 2 off: 1 player; menu 4 NO does not change the setup of YES; menu 5 a guest is
+   in the lobby with name and ping and leaves again, joins, START begins with 3, next chapter, LEAVE GAME = back in the lobby on
+   Recovery, START again; menu 6 the 6 digits by pad into a running game, the host is killed: message in the menu; menu 9 JOIN into a
+   lobby: sees what the host changes, host closes it: message; menu 7 a code that nobody has, then HOST'S ADDRESS typed by pad;
+   menu 8 splitscreen's own settings unchanged. Pictures "lobby-...": nothing cut off, code and addresses readable.
 2. **online** (about 10 minutes): four players from two launchers: own controls, grenade, shots, reviving both ways, shared car, scene,
    LEAVE GAME of player 4 and coming back (test156: failed; "[SplitTest] PAUSE short press" in Player4.log = the new code
    caught a press between two frames), wrong code, LEAVE GAME by the host.
@@ -49,8 +50,11 @@ powershell -ExecutionPolicy Bypass -File scripts\split-drive.ps1 -Crysis <folder
    BUTTON NAMES to PLAYSTATION and back, the name after leaving and coming back. Pictures "names-...": list see-through and beside the menu,
    nothing cut off or on top of each other; AB and K on list, message and tags; symbols (cross, circle, square, triangle) only in player 1's view.
    In all groups: a line "stood ... m from where the server has them" is the repair of the 6 m fault: count them, no fail.
-5. Last, in this order: **vehicles, vehdeath, latejoin, seats, guns, vehback, onlinefaults, vehonline, count** (every kind of vehicle: seats, guns, driving, getting out; deaths in seats and wrecks). Dying in a seat is final:
-   by design for now, no fail.
+   **suit** (about 12 minutes; needs a build with `Code/SplitLook.cpp`): SUIT in the pause menu, both windows, arms, firing, down, revive, death,
+   not in a seat, coming back, next chapter. LOOK lines need eyes: no T-pose, gun in the hand, Korean arms. By hand once: the four suit modes
+   and cloak (switch while cloaked: it changes after the cloak), ladder, swimming, a scene.
+5. Last, in this order: **vehicles, vehdeath, latejoin, seats, guns, vehback, onlinefaults, vehonline, count** (every kind of vehicle: seats, guns, driving, getting out; deaths in seats and wrecks). "Badly hurt in the seat"
+   (builds with the lobby): in ground vehicles they get out and go down beside it; in aircraft and boats they die, LOOK is right there.
 
 By hand or by a look at the pictures that the script made:
 

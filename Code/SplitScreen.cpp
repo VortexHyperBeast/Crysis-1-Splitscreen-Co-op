@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
+#include "SplitLook.h"
 #include "SplitButtons.h"
 #include "SplitControls.h"
 #include "SplitPlayers.h"
@@ -74,6 +75,17 @@ bool Flag(const char* name)
     if (!arg) return false;
     const char* value = arg->GetValue();
     return !value || !*value || *value == '-' || atoi(value) != 0;
+}
+
+// "\\progress.cfg"; online games have four saves of their own: "\\online-progress.cfg", "\\online-progress-2.cfg" and so on.
+string SaveFile(const char* what)
+{
+    string file;
+    if (!Flag("split_online")) { file.Format("\\%s.cfg", what); return file; }
+    const char* save = Arg("split_save");
+    const int number = save ? atoi(save) : 1;
+    if (number > 1 && number <= 4) file.Format("\\online-%s-%d.cfg", what, number); else file.Format("\\online-%s.cfg", what);
+    return file;
 }
 
 // ---------------------------------------------------------------------------
@@ -1002,7 +1014,7 @@ void SplitScreen::Init()
     LoadSettings();
     SplitButtons::Current() = ReadButtons(Profile());
     SplitControls::Init();
-    if (g_player) g_ownName = ReadName(Profile());
+    if (g_player) { g_ownName = ReadName(Profile()); SplitLook::Load(); }
     if (const char* cinema = Arg("split_cinema"))
     {
         int x = 0, y = 0, w = 0, h = 0;
@@ -1056,7 +1068,7 @@ void UpdateProgress()
     const string folder = SplitScreen::DataFolder();
     if (folder.empty()) return;
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
-    if (FILE* file = fopen((folder + (Flag("split_online") ? "\\online-progress.cfg" : "\\progress.cfg")).c_str(), "w"))
+    if (FILE* file = fopen((folder + SaveFile("progress")).c_str(), "w"))
     {
         fprintf(file, "chapter %s\nlevel %s\n", chapter, name);
         fclose(file);
@@ -1366,7 +1378,7 @@ static string TeamFile()
     const string folder = SplitScreen::DataFolder();
     if (folder.empty()) return "";
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
-    return folder + (Flag("split_online") ? "\\online-team.cfg" : "\\team.cfg");
+    return folder + SaveFile("team");
 }
 void SplitScreen::WriteTeam(const string& text)
 {
@@ -1422,6 +1434,7 @@ void SplitScreen::SetOwnName(const string& name)
     WriteName(Profile(), g_ownName);
     CryLogAlways("[SplitScreen] Own name: %s", g_ownName.empty() ? "(none)" : g_ownName.c_str());
 }
+void SplitScreen::SendOwnAgain() { g_nameChanged = true; }
 bool SplitScreen::NameToSend(bool known)
 {
     if (known && !g_nameChanged) return false;

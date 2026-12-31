@@ -52,7 +52,9 @@ class Launcher
     // Online co-op (Online.cs): -Host lets other PCs in, -Join <code> plays in another PC's game.
     // -TestData B: with folders of its own, for a second launcher on the same PC; -TestPads 2,3: it sees only these pads.
     // -Begin: does not wait for the host's START in the waiting screen.
-    bool m_hosting, m_begin;
+    // -Lobby: the main menu that started this stays open and shows who is in, until the host begins. -Save 1-4: whose progress.
+    bool m_hosting, m_begin, m_lobby;
+    int m_save = 1;
     string m_join = "", m_testData = "", m_testPads = "";
     IPAddress m_address;   // -Address: where the host is, for a VPN that cannot be searched
 
@@ -119,6 +121,7 @@ class Launcher
             string name = args[i].TrimStart('-', '/').ToLowerInvariant();
             switch (name)
             {
+            case "lobby": m_lobby = true; plain = false; continue;
             case "begin": m_begin = true; plain = false; continue;
             case "host": m_hosting = true; plain = false; continue;
             case "steam": m_steam = true; continue;
@@ -139,6 +142,7 @@ class Launcher
             case "players": m_players = Number("Players", value, 1, 4); break;
             case "difficulty": m_difficulty = Number("Difficulty", value, 1, 4); break;
             case "keyboardplayer": m_keyboard = Number("KeyboardPlayer", value, 0, 4); break;
+            case "save": m_save = Number("Save", value, 1, 4); break;
             case "subtitles": m_subtitles = Number("Subtitles", value, 0, 2); break;
             case "monitor": m_monitor = Number("Monitor", value, 0, 15); break;
             case "port": m_port = Number("Port", value, 1024, 65533); break;
@@ -168,6 +172,7 @@ class Launcher
         }
         if (plain) m_menu = true;
         if (m_hosting && m_join.Length > 0) throw new Problem("Host a game or join one, not both.");
+        if (m_lobby && ((!m_hosting && m_join.Length == 0) || m_waitForPid == 0)) throw new Problem("-Lobby is for the main menu: with -WaitForPid, and -Host or -Join.");
         if (m_layout == "Monitors" && !SeveralMonitors) { m_layout = "Horizontal"; Say("Several monitors are switched off for now: all views share one monitor."); }
     }
 
@@ -183,10 +188,17 @@ class Launcher
                 throw new Problem("The co-op cannot write to its folder " + m_data + ". " + error.Message + " If Windows Security has \"Controlled folder access\" on, allow CrysisCoopLauncher.exe there; if Documents is in OneDrive, make sure OneDrive is running.");
             }
             Read(args);
-            ShowSplash();
-            if (m_waitForPid != 0) { try { Process.GetProcessById(m_waitForPid).WaitForExit(60000); } catch (Exception) { } }
-            if (m_menu) return RunMenu();
-            RunGame();
+            // A message of an earlier evening that no menu has shown: not at this start.
+            if (m_waitForPid == 0) File.Delete(DataFile("online-notice.txt"));
+            do
+            {
+                if (m_lobby && !Gather()) { m_toMenu = false; return 0; }
+                ShowSplash();
+                if (m_waitForPid != 0) { try { Process.GetProcessById(m_waitForPid).WaitForExit(60000); } catch (Exception) { } }
+                if (m_menu) return RunMenu();
+                RunGame();
+            }
+            while (BackToLobby());
         }
         catch (Exception error)
         {
@@ -196,6 +208,7 @@ class Launcher
             // Online: the menu says it, on the page where the player can try again.
             if (m_waitForPid != 0 && (m_hosting || m_join.Length > 0))
                 try { File.WriteAllText(DataFile("online-notice.txt"), (m_join.Length > 0 ? "join " : "host ") + Regex.Replace(error.Message, @"\s+", " ")); m_toMenu = true; } catch (Exception) { }
+            if (m_gathering) { m_toMenu = false; return 1; }   // the menu with the lobby is still open and reads that
             if (!m_toMenu) HideSplash();
             if (!Quiet && !m_toMenu)
             {
@@ -228,22 +241,23 @@ class Launcher
                 Say("Campaign complete. Back to the menu.");
                 // The next campaign begins at the beginning, not at the last chapter.
                 if (m_guest == null) try { File.WriteAllText(DataFile(ProgressFile), "chapter 0\nlevel CoopIntro\n"); } catch (Exception) { }
-                ShowMenu();
+                ShowMenu("");
             }
             else if (m_toMenu)
             {
                 Say("Back to the menu.");
-                ShowMenu();
+                ShowMenu("");
             }
         }
         catch (Exception error) { Say("The menu did not open: " + error.Message); }
         HideSplash();
     }
 
-    void ShowMenu()
+    Process ShowMenu(string more)
     {
-        Process window = StartMenu("-split_novideos 1");
+        Process window = StartMenu("-split_novideos 1" + more);
         for (int i = 0; i < 120 && !window.HasExited && window.MainWindowHandle == IntPtr.Zero; ++i) { Thread.Sleep(250); window.Refresh(); }
+        return window;
     }
 
     static void Kill(Process process, bool wait)
@@ -653,9 +667,9 @@ class Launcher
         if (m_serverExtraArgs.Length > 0) arguments.Add(m_serverExtraArgs);
         if (m_test) arguments.Add("-split_test -devmode");
         if (m_testData.Length > 0) arguments.Add("-split_data " + m_testData);
-        if (m_host != null) arguments.Add("-split_online 1");
+        if (m_host != null) arguments.Add("-split_online 1" + (m_save > 1 ? " -split_save " + m_save : ""));
         arguments.AddRange(new[] { "-root", "\"" + root + "\"", "-mod", "CrysisCoop", "-coop_ai", "-coop_quietlog", chapter.Switches,
-            "-coop_lobby", "" + m_start, "-coop_difficulty", "" + m_difficulty, "-split_players", "" + m_players, "-split_session", "" + m_pid, "-userpath", "\"" + root + "\"", "-logfile", "CoopServer.log",
+            "-coop_lobby", "" + m_start, "-coop_difficulty", "" + m_difficulty, "-split_players", "" + m_expected, "-split_session", "" + m_pid, "-userpath", "\"" + root + "\"", "-logfile", "CoopServer.log",
             "+con_restricted", "0", "+g_startFirstTime", "0", "+sv_port", "" + m_port, "+sv_bind", "127.0.0.1", "+sv_lanonly", "1", "+sv_cheatprotection", "0",
             // Bits a second for each player. With the game's own value the windows showed people who were moved far away at
             // their old place for up to a minute; these windows are on this PC, so there is no reason to save. Online the
@@ -768,7 +782,7 @@ class Launcher
     // ---- Online co-op: up to four players over all PCs
 
     // Online games have a CONTINUE of their own.
-    string ProgressFile { get { return m_hosting ? "online-progress.cfg" : "progress.cfg"; } }
+    string ProgressFile { get { return m_hosting ? "online-progress" + SaveSuffix + ".cfg" : "progress.cfg"; } }
 
     bool Online { get { return m_host != null || m_guest != null; } }
     // The players on other PCs, one bit each.
@@ -793,6 +807,9 @@ class Launcher
         int[] used = m_clients.Keys.Where(p => p != player).Select(p => m_profileOf[p - 1]).ToArray();
         m_profileOf[player - 1] = Enumerable.Range(1, 4).First(f => !used.Contains(f));
     }
+
+    int m_expected;   // how many the server waits for
+    int Guests() { int away = m_host == null ? 0 : m_host.GuestPlaces; return Enumerable.Range(0, 4).Count(bit => (away >> bit & 1) != 0); }
 
     // Places of players who left are free for everybody.
     readonly HashSet<int> m_places = new HashSet<int>();
@@ -876,17 +893,158 @@ class Launcher
         m_keyboard = m_keyboard >= 1 && m_keyboard <= numbers.Count ? numbers[m_keyboard - 1] : 0;
         m_players = numbers.Count;
         Say("In the game as player " + string.Join(", ", numbers) + ". Waiting for the host's server...");
+        return numbers.ToArray();
+    }
+
+    // False: the host is in its lobby again.
+    bool WaitForHost()
+    {
         for (int i = 0; !m_guest.Ready; ++i)
         {
             CheckHost();
+            if (m_lobby && m_guest.Gathering) return false;
             if (i > 1200) throw new Problem("The host's game did not start in 5 minutes.");
             Thread.Sleep(250);
         }
-        return numbers.ToArray();
+        return true;
+    }
+
+    // ---- The lobby. The main menu shows it from lobby.cfg and says in lobby-ask.txt what was chosen there. The host's
+    // choice and everybody's names go through Online.cs; no server and no windows run yet, or any more.
+
+    int[] m_team;             // who plays on this PC; null = not known yet
+    bool m_gathering, m_again;
+    string m_lobbyWritten = "";
+
+    void WriteLobby(string text)
+    {
+        if (text == m_lobbyWritten) return;
+        try { File.WriteAllText(DataFile("lobby.cfg"), "launcher " + m_pid + "\n" + text + "end\n"); m_lobbyWritten = text; } catch (IOException) { }   // the next round tries again
+    }
+    static int Asked(string text, string what, int otherwise)
+    {
+        Match m = Regex.Match(text, "^" + what + @" (\d{1,4})\s*$", RegexOptions.Multiline);
+        return m.Success ? int.Parse(m.Groups[1].Value) : otherwise;
+    }
+    string OwnNames(IEnumerable<int> players)
+    {
+        return string.Concat(players.Select(p =>
+        {
+            string name = "";
+            try { string file = PlayerFile(p, "name.cfg"); if (File.Exists(file)) name = Wire.Name(File.ReadAllText(file)); } catch (IOException) { }
+            return p + " " + name + "\n";
+        }));
+    }
+
+    // True: the host begins. False: this PC leaves.
+    bool Gather()
+    {
+        m_gathering = true;
+        Process menu;
+        try { menu = Process.GetProcessById(m_waitForPid); } catch (ArgumentException) { Say("Left the lobby."); return false; }
+        if (m_team == null)
+        {
+            WriteLobby("state opening\n");
+            Pads.Only(m_testPads);
+            ReadPads();
+            if (m_hosting)
+            {
+                StartHosting();
+                m_start = Math.Max(0, Array.FindIndex(Chapters, c => c.Name.Equals(m_chapter, StringComparison.OrdinalIgnoreCase)));
+                m_team = Enumerable.Range(1, m_players).ToArray();
+                foreach (int player in m_team) m_host.Take(new[] { player });
+            }
+            else m_team = JoinHost();
+        }
+        foreach (int player in m_team) m_places.Add(player);
+        if (m_host != null) m_host.Gathering = true;
+        Say(m_host != null ? "The lobby is open. Code " + m_code : "In the lobby.");
+        bool begin = false;
+        while (!begin)
+        {
+            string ask = "";
+            try { if (File.Exists(DataFile("lobby-ask.txt"))) ask = ReadShared(DataFile("lobby-ask.txt")); } catch (IOException) { }
+            if (!ask.TrimEnd().EndsWith("end")) ask = "";   // half written
+            if (menu.HasExited || Asked(ask, "leave", 0) == 1) { Say("Left the lobby."); return false; }
+            string names = OwnNames(m_team), text;
+            if (m_host != null)
+            {
+                m_start = Math.Min(Asked(ask, "chapter", m_start), Chapters.Length - 1);
+                m_difficulty = Math.Max(1, Math.Min(Asked(ask, "difficulty", m_difficulty), 4));
+                m_save = Math.Max(1, Math.Min(Asked(ask, "save", m_save), 4));
+                begin = Asked(ask, "begin", 0) == 1;
+                text = "chapter " + m_start + "\ndifficulty " + m_difficulty + "\nsave " + m_save + "\n";
+                foreach (string own in names.Split('\n').Where(n => n.Length > 0)) text += "p" + own[0] + " -1 " + own.Substring(2) + "\n";
+                int away = m_host.GuestPlaces;
+                for (int place = 2; place <= 4; ++place)
+                {
+                    if ((away >> place - 1 & 1) == 0) continue;
+                    string name;
+                    int took;
+                    m_host.Of(place, out name, out took);
+                    text += "p" + place + " " + took + " " + name + "\n";
+                }
+                m_host.Lobby = text;
+            }
+            else
+            {
+                CheckHost();
+                m_guest.Names = names;
+                text = Regex.Replace(m_guest.Lobby, "^p1 -1 ", "p1 " + m_guest.Took + " ", RegexOptions.Multiline);
+                // It has begun, or its game already ran: straight in.
+                begin = m_guest.Taken != 0 && !m_guest.Gathering;
+            }
+            int bits = m_team.Aggregate(0, (all, p) => all | 1 << (p - 1));
+            WriteLobby("state " + (begin ? "begin" : "open") + "\nhost " + (m_host != null ? 1 : 0) + "\nhere " + bits + "\nquiet " + (m_guest != null && m_guest.Silent > 4 ? (int)m_guest.Silent : 0) + "\n" + text);
+            Thread.Sleep(200);
+        }
+        m_chapter = Chapters[m_start].Name;
+        m_begin = true;
+        m_gathering = false;
+        if (m_host != null)
+        {
+            m_host.Gathering = false;
+            string team = string.Join(", ", Regex.Matches(m_lobbyWritten, @"^p(\d) -?\d+ (.*)$", RegexOptions.Multiline).Cast<Match>().Select(m => m.Groups[2].Value.Trim().Length > 0 ? m.Groups[2].Value.Trim() : "PLAYER " + m.Groups[1].Value));
+            try { File.WriteAllText(DataFile("online-players" + SaveSuffix + ".cfg"), team + "\n"); } catch (IOException) { }
+        }
+        Say(m_host != null ? "The host begins: " + m_chapter + ", difficulty " + m_difficulty + ", save " + m_save : "The host begins.");
+        return true;
+    }
+    string SaveSuffix { get { return m_save > 1 ? "-" + m_save : ""; } }
+
+    // After a game that began in the lobby: everybody meets there again when the host has left the game by its menu.
+    bool BackToLobby()
+    {
+        if (!m_lobby || CampaignComplete() || !(m_host != null ? m_toMenu : m_again) || m_team == null || m_team.Length == 0) return false;
+        ShowSplash();
+        Say("Back to the lobby.");
+        if (m_host != null) { m_host.Ready = false; m_host.Lobby = null; m_host.Gathering = true; }
+        CloseAll();
+        Kill(m_server, true);
+        m_server = null;
+        foreach (int player in m_places.Where(p => !m_team.Contains(p)).ToArray())
+        {
+            m_places.Remove(player);
+            if (m_host != null) m_host.Free(player); else m_guest.Free(player);
+        }
+        m_joining.Clear(); m_returns.Clear(); m_held.Clear(); m_gone.Clear(); m_frozen.Clear();
+        m_toMenu = m_playing = m_again = false;
+        m_lastSignature = "";
+        m_players = m_team.Length;
+        foreach (string file in new[] { "lobby.cfg", "lobby-ask.txt" }) try { File.Delete(DataFile(file)); } catch (IOException) { }
+        m_lobbyWritten = "";
+        if (m_backdrop != null) { m_backdrop.Close(); m_backdrop = null; }
+        m_splash.Front = true;
+        Thread.Sleep(300);
+        m_waitForPid = ShowMenu(" -split_lobby 1").Id;
+        HideSplash();
+        return true;
     }
 
     void CheckHost()
     {
+        // This one cannot follow into the lobby.
+        if (!m_lobby && m_playing && m_guest.Gathering) throw new Problem("The host has ended the game.");
         if (m_guest.Ended && !m_guest.Complete) throw new Problem("The host has ended the game.");
         if (m_guest.Silent > 60) throw new Problem("The connection to the host is gone.");
     }
@@ -968,13 +1126,21 @@ class Launcher
         {
             if (Running(GameExe) || Running(ServerExe)) throw new Problem("A split-screen game is already running. Close it first.");
         }
-        if (m_hosting) StartHosting();
+        if (m_hosting && m_host == null) StartHosting();
         if (m_join.Length == 0) ChoosePort();
         m_start = Array.FindIndex(Chapters, c => c.Name.Equals(m_chapter, StringComparison.OrdinalIgnoreCase) || c.Level.Equals(m_chapter, StringComparison.OrdinalIgnoreCase));
         int number;
         if (m_start < 0 && int.TryParse(m_chapter, out number) && number >= 1 && number <= Chapters.Length) m_start = number - 1;
         if (m_start < 0) throw new Problem("Unknown chapter '" + m_chapter + "'. Use 1-11 or a name like Contact.");
         if (m_layout == "Monitors" && m_players == 1 && Native.Screens().Count < 2) m_layout = "Horizontal";
+        if (!m_lobby) ReadPads();
+        Pads.Only(m_testPads);
+        CheckFiles();
+        BuildLevels();
+    }
+
+    void ReadPads()
+    {
         // One entry for each of the four possible players, -1 = no pad. Without -Pads player N gets pad N-1.
         string[] pads = m_pads.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries);
         for (int i = 0; i < 4; ++i)
@@ -990,9 +1156,6 @@ class Launcher
             if (!m.Success) throw new Problem("TestRects: '" + entry + "' is not player=x,y,width,height.");
             m_placed[int.Parse(m.Groups[1].Value)] = new View(int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value));
         }
-        Pads.Only(m_testPads);
-        CheckFiles();
-        BuildLevels();
     }
 
     void ShowBackdrop(ICollection<View> views)
@@ -1006,10 +1169,13 @@ class Launcher
     {
         Prepare();
         Pads.Start();
-        int[] everyone = m_join.Length > 0 ? JoinHost() : Enumerable.Range(1, m_players).ToArray();
+        int[] everyone = m_team ?? (m_join.Length > 0 ? JoinHost() : Enumerable.Range(1, m_players).ToArray());
+        if (m_guest != null && !WaitForHost()) { m_again = true; return; }
         if (m_host != null) foreach (int player in everyone) m_host.Take(new[] { player });
         m_starting = everyone;
         WriteSession(Views(everyone), 0);
+        // From the lobby everybody comes along; without it the host presses START in the waiting screen.
+        m_expected = m_players + (m_lobby ? Guests() : 0);
         if (m_guest == null) StartServer();
         Say("Server ready, starting the players...");
         ShowBackdrop(Views(everyone).Values);
@@ -1028,6 +1194,13 @@ class Launcher
         string screenNow = ScreenKey(), screenSeen = screenNow;
         while (true)
         {
+            if (m_guest != null && m_lobby && m_guest.Gathering && !m_guest.Complete)
+            {
+                Say("The host went back to the lobby.");
+                m_again = true;
+                CloseAll();
+                break;
+            }
             if (m_guest != null)
             {
                 if (m_guest.Complete && m_guest.Ended) break;
@@ -1114,8 +1287,8 @@ class Launcher
         catch (IOException) { }
         // The lobby waits for the players who are still in, not for one who left.
         // Players on other PCs come back by themselves; the server waits up to a minute for them.
-        int away = m_host == null ? 0 : m_host.GuestPlaces;
-        m_players = playing.Length + Enumerable.Range(0, 4).Count(bit => (away >> bit & 1) != 0);
+        m_players = playing.Length;
+        m_expected = m_players + Guests();
         m_joining.Clear();
         WriteSession(Views(playing), 0);
         ChoosePort();
@@ -1202,6 +1375,13 @@ class Launcher
         m_toMenu = m_waitForPid != 0 && Contains(left, "menu 1");
         Say("Player 1, the host, left: the game ends for everyone.");
         if (m_toMenu) ShowSplash();
+        m_team = new[] { 1 }.Concat(m_clients.Keys).Distinct().OrderBy(p => p).ToArray();
+        CloseAll();
+    }
+
+    void CloseAll()
+    {
+        if (m_guest != null && m_clients.Count > 0) m_team = m_clients.Keys.OrderBy(p => p).ToArray();
         // Asked to close first, so that each window says goodbye to the server.
         foreach (Process process in m_clients.Values)
             try { process.Refresh(); if (!process.HasExited) process.CloseMainWindow(); } catch (Exception) { }

@@ -78,7 +78,7 @@ int main(int count, char** args) {
     if (player) Put(root + "\\aware.txt", IsProcessDPIAware() ? "yes" : "no");
     if (strstr(path, "Headless")) { Put(root + "\\CoopServer.log", "AI level ready role=0 server=1\n"); Sleep(120000); return 0; }
     if (player == 2 && !Is(root + "\\crashed.txt")) { Put(root + "\\crashed.txt", "1"); Sleep(4000); return 5; }   // crashes once
-    if (player) { Sleep(player == 2 ? 5000 : player == 1 ? 50000 : 200000); Put(root + "\\left.txt", "1"); return 0; }
+    if (player) { Sleep(player == 2 ? 5000 : player == 1 ? 50000 : 200000); Put(root + "\\left.txt", Is(root + "\\tomenu.txt") ? "menu 1" : "1"); return 0; }
     if (strstr(path, "CoopLevels")) {
         const char* maps[] = {"CoopIntro", "CoopVillage", "CoopRescue"};
         printf("PLAN 3 11\n"); fflush(stdout);
@@ -162,7 +162,49 @@ int main(int count, char** args) {
         }
         if (-not (Select-String -Path "$games\Crysis SplitScreen A\session.cfg" -Pattern '^remote 12' -Quiet)) { throw 'The host does not tell its windows about players 3 and 4.' }
         if (Get-Process CrysisHeadlessServer, CrysisSplitScreen -ErrorAction SilentlyContinue) { throw 'A program was left running after the online game.' }
-        Remove-Item Env:SPLIT_NOPAUSE
         Write-Host 'OK  x64  online: two launchers, two players each'
+
+        # The lobby, with this script as both menus: who is in, the host's choice, START, and back to it after the game.
+        $a = "$games\Crysis SplitScreen A"; $b = "$games\Crysis SplitScreen B"
+        function Wait-Text([string]$File, [string]$Pattern, [int]$Seconds, [string]$What) {
+            for ($i = 0; $i -lt 2 * $Seconds; ++$i) { if ((Test-Path $File) -and (Select-String -Path $File -Pattern $Pattern -Quiet)) { return }; Start-Sleep -Milliseconds 500 }
+            Get-Content "$a\Launcher.log", "$a\lobby.cfg", "$b\Launcher.log", "$b\lobby.cfg" -ErrorAction SilentlyContinue
+            throw "Lobby: $What"
+        }
+        Remove-Item "$a\online.txt", "$a\Launcher.log", "$b\Launcher.log" -ErrorAction SilentlyContinue
+        Get-ChildItem $a, $b -Recurse -Include left.txt | Remove-Item
+        Set-Content "$a\Player1\tomenu.txt" '1'
+        Set-Content "$a\Player1\name.cfg" 'Al'
+        Set-Content "$b\Player1\name.cfg" 'Bo'
+        Set-Content "$b\Player1\crashed.txt" '1'
+        $menuA = Start-Process ping -PassThru -WindowStyle Hidden -ArgumentList '-n 400 127.0.0.1'
+        $menuB = Start-Process ping -PassThru -WindowStyle Hidden -ArgumentList '-n 400 127.0.0.1'
+        $first = Start-Process $launcher -PassThru -ArgumentList "-Host -Lobby -WaitForPid $($menuA.Id) -Players 1 -Chapter 1 -TestData A -TestPads 0"
+        $null = $first.Handle
+        Wait-Text "$a\lobby.cfg" '^state open' 30 'the host has none'
+        $joinCode = (Get-Content "$a\online.txt" -TotalCount 1).Split(' ')[0]
+        $second = Start-Process $launcher -PassThru -ArgumentList "-Join $joinCode -Lobby -WaitForPid $($menuB.Id) -Players 2 -KeyboardPlayer 2 -TestData B -TestPads x"
+        $null = $second.Handle
+        Wait-Text "$a\lobby.cfg" '^p2 \d+ BO' 40 'the host does not see the guest with name and ping'
+        Wait-Text "$b\lobby.cfg" '^p1 \d+ AL' 10 'the guest does not see the host'
+        Set-Content "$a\lobby-ask.txt" "chapter 1`ndifficulty 3`nsave 2`nbegin 0`nend"
+        Wait-Text "$b\lobby.cfg" '^chapter 1' 10 'the guest does not see the chapter'
+        if (Get-Process CrysisHeadlessServer -ErrorAction SilentlyContinue) { throw 'Lobby: a server runs already.' }
+        Set-Content "$a\lobby-ask.txt" "chapter 1`ndifficulty 3`nsave 2`nbegin 1`nend"
+        Wait-Text "$a\lobby.cfg" '^state begin' 10 'the host does not begin'
+        Wait-Text "$b\lobby.cfg" '^state begin' 10 'the guest does not begin'
+        $menuA, $menuB | Stop-Process
+        $done = $first.WaitForExit(150000) -and $second.WaitForExit(40000)
+        Get-Content "$a\Launcher.log", "$b\Launcher.log"
+        if (-not $done) { $first, $second | Where-Object { -not $_.HasExited } | Stop-Process; throw 'The game from the lobby did not come to an end.' }
+        if ($first.ExitCode -ne 0 -or $second.ExitCode -ne 0) { throw "Lobby: exit codes $($first.ExitCode) and $($second.ExitCode)." }
+        foreach ($pair in @('A', 'The host begins: Recovery, difficulty 3, save 2'), @('A', 'Starting the server: Recovery'), @('A', 'Back to the lobby'), @('A', 'Left the lobby'),
+            @('B', 'In the game as player 2, 3'), @('B', 'The host begins'), @('B', 'The host went back to the lobby'), @('B', 'Back to the lobby')) {
+            if (-not (Select-String -Path "$games\Crysis SplitScreen $($pair[0])\Launcher.log" -Pattern $pair[1] -Quiet)) { throw "Lobby: Launcher.log $($pair[0]) does not say '$($pair[1])'." }
+        }
+        if ((Get-Content "$a\online-players-2.cfg") -ne 'AL, BO, PLAYER 3') { throw "Lobby: the save's players are $(Get-Content "$a\online-players-2.cfg")." }
+        if (Get-Process CrysisHeadlessServer, CrysisSplitScreen -ErrorAction SilentlyContinue) { throw 'A program was left running after the lobby.' }
+        Remove-Item Env:SPLIT_NOPAUSE
+        Write-Host 'OK  x64  lobby: names, choice, start, back to it, left'
     }
 } finally { Pop-Location }

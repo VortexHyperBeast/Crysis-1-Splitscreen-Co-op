@@ -3,6 +3,7 @@
 #include "Actor.h"
 #include "CoopText.h"
 #include "SplitScreen.h"
+#include "SplitLook.h"
 #include "SplitOnline.h"
 #include "SplitPlayers.h"
 #include "SplitTest.h"
@@ -330,6 +331,7 @@ void CSplitMenu::Choose(int choice, int pad)
 void CSplitMenu::Back()
 {
     m_messageUntil = 0;
+    if (m_page == Page_Lobby) { LobbyInput(0, 0, false, true); return; }
     if (m_online && m_page == Page_Code && m_atAddress)
     {
         if (!SplitOnline::AddressFits(m_address.c_str())) m_address = "";   // half an address is none
@@ -406,6 +408,7 @@ void CSplitMenu::OnlineInput(int up, int side, bool accept, bool back, int pad)
         ++m_navLogs;
         CryLogAlways("[SplitScreen] Menu: %s on online page %d, pad %d, %.2f s after opening", accept ? "OK" : "back", int(m_page), pad + 1, Now() - m_openedAt);
     }
+    if (m_page == Page_Lobby) { LobbyInput(up, side, accept, back); return; }
     if (m_page == Page_Notice)
     {
         // Back to where it can be tried again; the code is still there.
@@ -424,6 +427,202 @@ void CSplitMenu::OnlineInput(int up, int side, bool accept, bool back, int pad)
     if (up) m_choice = (m_choice + up + SplitOnline::Choice_Count) % SplitOnline::Choice_Count;
     if (side && m_choice == SplitOnline::Choice_Split) SetOnlineSplit(!m_onlineSplit);
     else if (accept) Choose(m_choice, pad);
+}
+
+// ---- The lobby
+
+void CSplitMenu::OpenLobby(void* launcher)
+{
+    if (!m_screenReady) m_screenReady = CreateEventA(nullptr, TRUE, FALSE, "Local\\CrysisSplitScreenReady");
+    if (m_screenReady) ResetEvent(m_screenReady);
+    m_launcherFirst = !launcher;
+    m_launcher = launcher;
+    m_lobby = SplitOnline::Lobby();
+    m_page = Page_Lobby;
+    m_lobbyRow = SplitOnline::Lobby_Start;
+    m_lobbySure = m_lobbyAsked = false;
+    m_lobbyRead = 0;
+    m_lobbyOpened = Now();
+    m_messageUntil = 0;
+    m_codesRead = -10;
+    ReadSave();
+}
+
+void CSplitMenu::LeaveLobby()
+{
+    if (m_launcher) CloseHandle(m_launcher);
+    m_launcher = nullptr;
+}
+
+void CSplitMenu::ReadSave()
+{
+    m_reached = -1;
+    m_saveNote = "";
+    const string folder = SplitScreen::DataFolder();
+    if (folder.empty()) return;
+    char tail[16] = ".cfg";
+    if (m_save > 1) sprintf_s(tail, "-%d.cfg", m_save);
+    const string path = folder + "\\online-progress" + tail;
+    FILE* file = fopen(path.c_str(), "r");
+    if (!file) return;
+    int value = 0;
+    if (fscanf(file, "chapter %d", &value) == 1) m_reached = clamp_tpl(value, 0, kChapterCount - 1);
+    fclose(file);
+    WIN32_FILE_ATTRIBUTE_DATA data = {};
+    FILETIME local = {};
+    SYSTEMTIME day = {};
+    static const char* const months[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+    if (GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &data) && FileTimeToLocalFileTime(&data.ftLastWriteTime, &local) && FileTimeToSystemTime(&local, &day))
+        m_saveNote.Format("%d %s %d", int(day.wDay), months[(day.wMonth + 11) % 12], int(day.wYear));
+    // Who played it last, as the launcher noted when it began.
+    char players[80] = {};
+    if (FILE* names = fopen((folder + "\\online-players" + tail).c_str(), "r"))
+    {
+        if (fgets(players, sizeof(players), names)) players[strcspn(players, "\r\n")] = 0;
+        fclose(names);
+    }
+    if (players[0]) m_saveNote += string("   ") + players;
+}
+
+void CSplitMenu::AskLobby(bool begin, bool leave)
+{
+    const string folder = SplitScreen::DataFolder();
+    FILE* file = folder.empty() ? nullptr : fopen((folder + "\\lobby-ask.txt").c_str(), "w");
+    if (!file) return;
+    fprintf(file, "chapter %d\ndifficulty %d\nsave %d\nbegin %d\nleave %d\nend\n", m_chapter, m_difficulty, m_save, begin ? 1 : 0, leave ? 1 : 0);
+    fclose(file);
+}
+
+void CSplitMenu::LobbyInput(int up, int side, bool accept, bool back)
+{
+    using namespace SplitOnline;
+    if (m_lobbyAsked) return;
+    const bool host = m_lobby.host && m_lobby.state != Lobby::Opening;
+    bool leave = back;
+    if (m_lobbySure)
+    {
+        if (!accept && !back) return;
+        m_lobbySure = false;
+        if (back) return;
+        leave = true;
+    }
+    else if (host)
+    {
+        if (up) m_lobbyRow = (m_lobbyRow + up + Lobby_Rows) % Lobby_Rows;
+        if (accept && !side && m_lobbyRow < Lobby_Start) side = 1;
+        if (side && m_lobbyRow < Lobby_Start)
+        {
+            if (m_lobbyRow == Lobby_Save)
+            {
+                m_save = (m_save - 1 + side + 4) % 4 + 1;
+                ReadSave();
+                m_chapter = m_reached < 0 ? 0 : m_reached;
+            }
+            else if (m_lobbyRow == Lobby_Chapter) m_chapter = (m_chapter + side + kChapterCount) % kChapterCount;
+            else m_difficulty = (m_difficulty - 1 + side + 4) % 4 + 1;
+            AskLobby(false, false);
+            return;
+        }
+        if (accept && m_lobbyRow == Lobby_Start)
+        {
+            m_lobbyAsked = true;
+            AskLobby(true, false);
+            Save();
+            CryLogAlways("[SplitScreen] Menu: the lobby begins, %d players, save %d, %s", m_lobby.Count(), m_save, kChapterIds[m_chapter]);
+            return;
+        }
+        leave = back || (accept && m_lobbyRow == Lobby_Leave);
+        // Others are in: once more.
+        if (leave && (m_lobby.Count() > m_players)) { m_lobbySure = true; m_lobbyRow = Lobby_Leave; return; }
+    }
+    else leave = back || (accept && m_lobby.state != Lobby::Opening);
+    if (!leave) return;
+    CryLogAlways("[SplitScreen] Menu: the lobby is left");
+    AskLobby(false, true);
+    Save();
+    // Still looking for the host: it does not read the answer yet.
+    if (m_launcher && m_lobby.state == Lobby::Opening) TerminateProcess(m_launcher, 0);
+    LeaveLobby();
+    m_page = m_joinGame ? Page_Code : Page_Choice;
+}
+
+void CSplitMenu::UpdateLobby()
+{
+    using namespace SplitOnline;
+    if (Now() - m_lobbyRead < 0.2f) return;
+    m_lobbyRead = Now();
+    const Lobby::EState before = m_lobby.state;
+    const string folder = SplitScreen::DataFolder();
+    if (FILE* file = folder.empty() ? nullptr : fopen((folder + "\\lobby.cfg").c_str(), "r"))
+    {
+        char text[1024] = {};
+        text[fread(text, 1, sizeof(text) - 1, file)] = 0;
+        fclose(file);
+        ReadLobby(text, m_lobby);
+    }
+    // After a game the launcher was there first: its number is in the file.
+    if (!m_launcher && m_lobby.launcher) m_launcher = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, DWORD(m_lobby.launcher));
+    if (before == Lobby::Opening && m_lobby.state != Lobby::Opening)
+    {
+        m_joinGame = !m_lobby.host;
+        m_codesRead = -10;
+        if (m_lobby.host)
+        {
+            m_save = m_lobby.save;
+            m_difficulty = m_lobby.difficulty;
+            ReadSave();
+            // Back from a game: on with the chapter it has reached.
+            m_chapter = m_launcherFirst && m_reached >= 0 ? m_reached : m_lobby.chapter;
+            AskLobby(false, false);
+        }
+    }
+    if (m_lobby.state == Lobby::Begun)
+    {
+        // The launcher's dark screen comes, then this window goes (Update).
+        LeaveLobby();
+        m_startedAt = Now();
+        return;
+    }
+    const bool gone = m_launcher ? WaitForSingleObject(m_launcher, 0) == WAIT_OBJECT_0 : Now() - m_lobbyOpened > 20;
+    if (!gone) return;
+    CryLogAlways("[SplitScreen] Menu: the launcher of the lobby has ended");
+    LeaveLobby();
+    m_page = m_joinGame ? Page_Code : Page_Choice;
+    if (!ReadNotice()) { m_notice = "The lobby was closed."; m_page = Page_Notice; }
+}
+
+void CSplitMenu::DrawLobby()
+{
+    using namespace SplitOnline;
+    LobbyView view;
+    view.lobby = m_lobby;
+    view.selected = m_lobbyRow;
+    view.sure = m_lobbySure;
+    view.time = Now();
+    const int codes = m_lobby.host ? ReadCodes() : 0;
+    view.code = m_hostCode.c_str();
+    for (int i = 0; i < codes; ++i) view.networks[i] = m_networks[i].c_str();
+    string save, message;
+    save.Format("%d:  %s", m_save, m_reached < 0 ? "NEW GAME" : kChapters[m_reached]);
+    view.save = save.c_str();
+    view.saveNote = m_reached < 0 ? "EMPTY" : m_saveNote.c_str();
+    const int chapter = m_lobby.host ? m_chapter : m_lobby.chapter;
+    view.chapter = kChapters[chapter];
+    if (m_lobby.host && m_reached >= 0) view.chapterNote = chapter == m_reached ? "CONTINUE WHERE YOU LEFT OFF" : "THE SAVE THEN GOES ON FROM HERE";
+    view.difficulty = kDifficulties[m_lobby.host ? m_difficulty : m_lobby.difficulty];
+    if (m_lobby.state == Lobby::Opening)
+    {
+        char code[16];
+        Spaced(m_code.c_str(), code);
+        if (m_launcherFirst) message = "BACK TO THE LOBBY";
+        else if (m_joinGame) message.Format("LOOKING FOR THE GAME %s", code);
+        else message = "OPENING THE LOBBY";
+    }
+    else if (m_lobbyAsked) message = "STARTING...";
+    else if (Now() < m_messageUntil) message = m_message;
+    view.message = message.c_str();
+    SMenuCanvas canvas(*this);
+    LobbyPage(canvas, view);
 }
 
 // Once after the start of the menu: "join <text>" or "host <text>".
@@ -601,6 +800,7 @@ void CSplitMenu::Close()
     if (m_controls.IsOpen()) { m_controls.Close(); EndControls(); }
     m_open = false;
     m_name.on = false;
+    if (m_page == Page_Lobby && m_startedAt < 0 && !m_leaving) { AskLobby(false, true); LeaveLobby(); }
     m_closedAt = Now();
     InterlockedIncrement(&g_tapRun);
     if (gEnv->pInput && gEnv->pInput->GetExclusiveListener() == this) gEnv->pInput->SetExclusiveListener(m_previousExclusive);
@@ -687,6 +887,13 @@ void CSplitMenu::Update()
     {
         if (!mainMenu) { m_teamAsked = false; return; }
         if (!m_noticeRead && ReadNotice()) return;
+        if (!m_lobbyShown)
+        {
+            // After an online game: the launcher holds the lobby open.
+            m_lobbyShown = true;
+            const ICmdLineArg* back = gEnv->pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "split_lobby");
+            if (back) { OpenOnline(-1); OpenLobby(nullptr); CryLogAlways("[SplitScreen] Menu: back in the lobby"); return; }
+        }
         if (m_teamAsked)
         {
             // The button. A pad presses it with A, which moves the mouse: that pad joins right away.
@@ -721,11 +928,13 @@ void CSplitMenu::Update()
         if (!ready && Now() - m_startedAt < 10) return;
         CryLogAlways("[SplitScreen] Menu closes %.1f s after START (launcher screen %s)", Now() - m_startedAt, ready ? "up" : "not seen");
         m_startedAt = -1;
+        m_leaving = true;
         Close();
         gEnv->pSystem->Quit();
         return;
     }
     if (!mainMenu) { Close(); return; }
+    if (m_page == Page_Lobby) { UpdateLobby(); if (m_startedAt >= 0) return; }
     const float time = clamp_tpl(Now() - m_pointersAt, 0.0f, 0.1f);
     m_pointersAt = Now();
     if (m_controls.IsOpen())
@@ -760,6 +969,7 @@ void CSplitMenu::Update()
         if (m_page != Page_Setup)
         {
             const EPage page = m_page;
+            if (page == Page_Lobby && pad.Pressed(Pad_Y) && player >= 0 && player < m_players) { OpenName(player + 1, m_names[player], i); break; }
             if (page == Page_Code && pad.Pressed(Pad_X)) PressKey(SplitOnline::Key_Delete);
             else if (page == Page_Code && pad.Pressed(Pad_Start)) PressKey(SplitOnline::Key_Join);
             else OnlineInput((pad.nav & Pad_Up) ? -1 : (pad.nav & Pad_Down) ? 1 : 0, (pad.nav & Pad_Left) ? -1 : (pad.nav & Pad_Right) ? 1 : 0,
@@ -932,9 +1142,15 @@ void CSplitMenu::LogState(bool mainMenu)
     if (m_open && m_online)
     {
         string online;
-        online.Format(" online=%s page=%s split=%d choice=%d key=%d code=%s address=%s%s", m_joinGame ? "join" : "host", m_page == Page_Choice ? "choice" : m_page == Page_Code ? "code" : m_page == Page_Notice ? "notice" : "setup",
+        online.Format(" online=%s page=%s split=%d choice=%d key=%d code=%s address=%s%s", m_joinGame ? "join" : "host", m_page == Page_Choice ? "choice" : m_page == Page_Code ? "code" : m_page == Page_Notice ? "notice" : m_page == Page_Lobby ? "lobby" : "setup",
             m_onlineSplit ? 1 : 0, m_choice, m_key, m_code.c_str(), m_address.empty() ? "-" : m_address.c_str(), m_atAddress ? " typing=address" : "");
         state += online;
+        if (m_page == Page_Lobby)
+        {
+            online.Format(" lobby=%s host=%d in=%d here=%u row=%d save=%d reached=%d sure=%d names=%s,%s,%s,%s", m_lobby.state == SplitOnline::Lobby::Opening ? "opening" : m_lobby.state == SplitOnline::Lobby::Open ? "open" : "begun",
+                m_lobby.host ? 1 : 0, m_lobby.Count(), m_lobby.here, m_lobbyRow, m_save, m_reached, m_lobbySure ? 1 : 0, m_lobby.players[0].name, m_lobby.players[1].name, m_lobby.players[2].name, m_lobby.players[3].name);
+            state += online;
+        }
     }
     if (state == m_loggedState) return;
     m_loggedState = state;
@@ -1101,7 +1317,15 @@ void CSplitMenu::Start()
         "-Players %d -Layout %s -Chapter %s -Difficulty %d -KeyboardPlayer %d -Pads %s -Subtitles %d -WaitForPid %lu%s%s",
         root.c_str(), m_players, kLayoutIds[m_layout], kChapterIds[m_chapter], m_difficulty, m_keyboardPlayer, pads.c_str(), m_subtitles,
         GetCurrentProcessId(), m_soundPlayer1Only ? " -SoundPlayer1Only" : "", m_tags ? " -TeammateTags" : "");
-    if (m_online) command += m_joinGame ? string(" -Join ") + m_code : string(" -Host");
+    if (m_online)
+    {
+        string more;
+        more.Format("%s%s -Lobby -Save %d", m_joinGame ? " -Join " : " -Host", m_joinGame ? m_code.c_str() : "", m_save);
+        command += more;
+        // Of the last time.
+        const string folder = SplitScreen::DataFolder();
+        for (const char* old : {"\\lobby.cfg", "\\lobby-ask.txt", "\\online-notice.txt"}) DeleteFileA((folder + old).c_str());
+    }
     if (m_online && m_joinGame && SplitOnline::AddressFits(m_address.c_str())) command += string(" -Address ") + m_address;
     if (SplitTest::Enabled()) command += " -TestHelpers";
     CryLogAlways("[SplitScreen] Menu START: %s", command.c_str());
@@ -1116,6 +1340,7 @@ void CSplitMenu::Start()
         return;
     }
     CloseHandle(process.hThread);
+    if (m_online) { OpenLobby(process.hProcess); return; }
     CloseHandle(process.hProcess);
     // The launcher waits for this window to close, then opens one per player. The window goes once
     // the launcher's dark screen is there (Update), so the desktop never shows in between.
@@ -1156,12 +1381,14 @@ void CSplitMenu::Load()
         else if (!strcmp(key, "difficulty")) m_difficulty = clamp_tpl(value, 1, 4);
         else if (!strcmp(key, "sound1")) m_soundPlayer1Only = value != 0;
         else if (!strcmp(key, "tags")) m_tags = value != 0;
+        else if (!strcmp(key, "save")) m_save = clamp_tpl(value, 1, 4);
         else if (!strcmp(key, "onlinesplit")) m_onlineSplit = value != 0;
         else if (!strcmp(key, "subtitles")) m_subtitles = clamp_tpl(value, 0, 2);
         else if (!strncmp(key, "pad", 3) && key[3] >= '1' && key[3] <= '4') m_padOf[key[3] - '1'] = clamp_tpl(value, -1, 3);
     }
     fclose(file);
     if (m_keyboardPlayer > m_players) m_keyboardPlayer = 1;
+    if (m_online) ReadSave();
     // The team continues where the last session got to.
     if (m_reached >= 0) m_chapter = m_reached;
 }
@@ -1187,7 +1414,7 @@ void CSplitMenu::Save() const
     fprintf(file, "players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\nsubtitles %d\ntags %d\n",
         kept ? m_splitPlayers : m_players, m_layout, kept ? m_splitKeyboard : m_keyboardPlayer, m_chapter, m_difficulty, m_soundPlayer1Only ? 1 : 0, m_subtitles, m_tags ? 1 : 0);
     for (int p = 0; p < MaxPlayers; ++p) fprintf(file, "pad%d %d\n", p + 1, kept ? m_splitPads[p] : m_padOf[p]);
-    if (m_online) fprintf(file, "onlinesplit %d\naddress %s\ncode %s\n", m_onlineSplit ? 1 : 0, SplitOnline::AddressFits(m_address.c_str()) ? m_address.c_str() : "-", m_code.c_str());
+    if (m_online) fprintf(file, "onlinesplit %d\nsave %d\naddress %s\ncode %s\n", m_onlineSplit ? 1 : 0, m_save, SplitOnline::AddressFits(m_address.c_str()) ? m_address.c_str() : "-", m_code.c_str());
     fclose(file);
 }
 
@@ -1242,6 +1469,7 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
     if (m_page != Page_Setup)
     {
         const bool typing = m_page == Page_Code;
+        if (m_page == Page_Lobby && event.keyId == eKI_N && m_keyboardPlayer > 0 && m_keyboardPlayer <= m_players) { OpenName(m_keyboardPlayer, m_names[m_keyboardPlayer - 1], m_padOf[m_keyboardPlayer - 1]); return true; }
         if (typing && event.keyId == eKI_V && (event.modifiers & eMM_Ctrl)) { PasteCode(); return true; }
         if (typing && m_atAddress && (event.keyId == eKI_Period || event.keyId == eKI_NP_Period || event.keyId == eKI_Comma)) { TypeLetter('.'); return true; }
         if (const char typed = typing ? KeyLetter(event.keyId) : 0) { TypeLetter(typed); return true; }
@@ -1260,6 +1488,16 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
         {
             float x = 0, y = 0;
             if (m_page == Page_Notice) { OnlineInput(0, 0, true, false, -1); break; }
+            if (m_page == Page_Lobby)
+            {
+                if (m_lobbySure || m_lobbyAsked || !MousePosition(x, y)) break;
+                const bool host = m_lobby.host && m_lobby.state != SplitOnline::Lobby::Opening;
+                const int row = m_lobby.state == SplitOnline::Lobby::Opening ? -1 : SplitOnline::LobbyAt(x, y, host);
+                if (row < 0) break;
+                m_lobbyRow = row;
+                if (row < SplitOnline::Lobby_Start) LobbyInput(0, x < SplitOnline::LobbyArea(row).CenterX() ? -1 : 1, false, false); else LobbyInput(0, 0, true, false);
+                break;
+            }
             if (!MousePosition(x, y)) break;
             if (typing) { const int at = SplitOnline::KeyAt(x, y, m_offerAddress && !m_atAddress); if (at >= 0) { m_key = at; PressKey(at); } }
             else { const int at = SplitOnline::ChoiceAt(x, y); if (at >= 0) { m_choice = at; Choose(at, -1); } }
@@ -2007,6 +2245,7 @@ void CSplitMenu::ChangePause(int direction, bool wrap)
     {
         if (ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController")) invert->Set(invert->GetIVal() ? 0 : 1);
     }
+    else if (m_pauseRow == Pause_Suit) { SplitLook::SetOwn(SplitLook::Own() ? 0 : 1); return; }
     else if (m_pauseRow == Pause_Buttons) { SplitScreen::SetButtons(SplitButtons::Current() ? 0 : 1); return; }
     else if (m_pauseRow == Pause_Tags) SplitScreen::SetTeammateTags(!SplitScreen::TeammateTags());
     else return;
@@ -2420,7 +2659,7 @@ void CSplitMenu::PauseKey(const SInputEvent& event)
         const string text = PauseText(row);
         const float size = SplitArt::Fit(text.c_str(), 22, place.w - 36 * square, square);
         const float middle = SplitArt::ArrowMiddle(text.c_str(), center - SplitArt::TextWidth(text.c_str(), size, square) * 0.5f, size, square);
-        const bool value = row == Pause_LookSpeed || row == Pause_Invert || row == Pause_Buttons || row == Pause_Tags;
+        const bool value = row == Pause_LookSpeed || row == Pause_Suit || row == Pause_Invert || row == Pause_Buttons || row == Pause_Tags;
         m_pauseKeys |= !value ? Pad_A : x < middle ? Pad_Left : Pad_Right;
         break;
     }
@@ -2437,6 +2676,7 @@ string CSplitMenu::PauseText(int row) const
     case Pause_Resume: text = "RESUME"; break;
     case Pause_Team: text = "SPLITSCREEN CO-OP"; break;
     case Pause_Name: text.Format("NAME   %s", SplitScreen::OwnName().empty() ? "(NONE)" : SplitScreen::OwnName().c_str()); break;
+    case Pause_Suit: text.Format("SUIT   <  %s  >", SplitLook::Name(SplitLook::Own())); break;
     case Pause_Controls: text = "CONTROLS"; break;
     case Pause_LookSpeed: text.Format("LOOK SPEED   <  %d  >", int(g_pGameCVars->cl_controllersensitivity + 0.5f)); break;
     case Pause_Invert: text.Format("INVERT LOOK   <  %s  >", invert && invert->GetIVal() ? "ON" : "OFF"); break;
@@ -2484,7 +2724,7 @@ void CSplitMenu::DrawPause()
         const string text = PauseText(row);
         DrawLabel(center, y + (step - 8) * 0.5f - 11, text.c_str(), SplitArt::Fit(text.c_str(), 22, w - 36 * square, square), 1, 1, 1, 1, true);
     }
-    const bool value = m_pauseRow == Pause_LookSpeed || m_pauseRow == Pause_Invert || m_pauseRow == Pause_Buttons || m_pauseRow == Pause_Tags;
+    const bool value = m_pauseRow == Pause_LookSpeed || m_pauseRow == Pause_Suit || m_pauseRow == Pause_Invert || m_pauseRow == Pause_Buttons || m_pauseRow == Pause_Tags;
     DrawLabel(center, hint, SplitButtons::Hint(keys ? value ? "LEFT / RIGHT  CHANGE      ESC  BACK" : "ARROWS + ENTER, OR CLICK      ESC  BACK" : value ? "LEFT / RIGHT  CHANGE      {B}  BACK" : "{A}  SELECT      {B}  BACK"), 19, 0.6f, 0.65f, 0.62f, 1, true);
 }
 
@@ -2890,6 +3130,11 @@ void CSplitMenu::Draw()
         SMenuCanvas canvas(*this);
         if (m_page == Page_Choice) SplitOnline::ChoicePage(canvas, m_onlineSplit, m_choice);
         else if (m_page == Page_Notice) SplitOnline::NoticePage(canvas, m_notice.c_str());
+        else if (m_page == Page_Lobby)
+        {
+            DrawLobby();
+            if (m_name.on) DrawName();
+        }
         else
         {
             SplitOnline::Typing typing;
@@ -2983,7 +3228,7 @@ void CSplitMenu::Draw()
         const bool selected = row == m_row;
         DrawRect(x, y, w, h, selected ? kAccent[0] * 0.5f : 0.1f, selected ? kAccent[1] * 0.5f : 0.12f, selected ? kAccent[2] * 0.5f : 0.12f, 0.95f);
         DrawRect(x, y + h - 3, w, 3, kAccent[0], kAccent[1], kAccent[2], selected ? 1.0f : 0.4f);
-        DrawLabel(x + w * 0.5f, y + 10, row == Row_Controls ? "CONTROLS" : row != Row_Start ? m_online ? "BACK" : "CANCEL" : !m_online ? "START GAME" : m_joinGame ? "NEXT" : "HOST GAME", 18, 1, 1, 1, 1, true);
+        DrawLabel(x + w * 0.5f, y + 10, row == Row_Controls ? "CONTROLS" : row != Row_Start ? m_online ? "BACK" : "CANCEL" : !m_online ? "START GAME" : m_joinGame ? "NEXT" : "OPEN LOBBY", 18, 1, 1, 1, 1, true);
     }
 
     if (!m_message.empty() && Now() < m_messageUntil)

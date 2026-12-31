@@ -476,6 +476,32 @@ public partial class Driver
             Check(name, good && !stuck && lost == "" && Holds(hands) && same, back + (stuck ? ", but STILL IN THE SEAT" : "") + ", holds " + hands + ", " + Text(Way(after[player], after[others.Length > 0 ? others[0] : player])) + " m from the vehicle; the others: " + (lost == "" ? "still in" : lost) + "; " + windows);
         });
     }
+    // Hurt to the end in a seat: out beside the vehicle and down there, where a teammate can help (CoopRevive.cpp, LeaveSeat).
+    // Aircraft and boats let nobody out; there it stays the normal death.
+    void DownFrom(string name, Thing vehicle, int player, int seat)
+    {
+        Point(name, () =>
+        {
+            string bad = Put(player, vehicle, seat);
+            if (bad != "") throw new NotRun(bad);
+            var log = new Log(Path.Combine(m_data, "Server", "CoopServer.log"));
+            log.Mark();
+            Server("split_test down " + player);
+            bool left = log.Wait("REVIVE out of the seat", 5) != null, down = log.Wait("REVIVE down channel=", 4) != null;
+            string skipped = Line(log.Last("REVIVE skipped [^\\r\\n]*"), "");
+            Thread.Sleep(2500);
+            string picture = Shot("hurt-" + vehicle.Class);
+            Spot lying = Spots()[player];
+            Server("split_test revive " + player);
+            bool good;
+            string back = BackAgain(new[] { player }, 60, out good);
+            Thread.Sleep(4000);
+            Spot after = Spots()[player];
+            string hands = Hands(player), text = "out of the seat: " + left + ", down: " + down + " " + skipped + "; " + back + ", holds " + hands + ", vehicle " + after.Vehicle + ", picture " + picture;
+            if (!left) Result(name, good ? "LOOK" : "FAIL", "died in the seat; right only for aircraft, boats and vehicles of a scripted ride. " + text);
+            else Check(name, down && lying.Alive && lying.Vehicle == "none" && good && after.Vehicle == "none" && Holds(hands), text);
+        });
+    }
     void DeathChecks(string at, Thing vehicle)
     {
         string name = at + " " + vehicle.Class + ": ";
@@ -497,6 +523,8 @@ public partial class Driver
         if (m_players > 1 && wheel != null) DieIn(name + "the driver dies", vehicle, crew[0], wheel.Number);
         if (m_players > 1 && gunner != null) { Point(name + "crew again", aboard); DieIn(name + "the gunner dies", vehicle, crew[crew.Length > 1 ? 1 : 0], gunner.Number); }
         if (m_players > 1 && rider != null) { Point(name + "crew again", aboard); DieIn(name + "a passenger dies", vehicle, crew[crew.Length - 1], rider.Number); }
+        SeatOf hurt = wheel ?? gunner ?? rider;
+        if (m_players > 1 && hurt != null) { Point(name + "crew again", aboard); DownFrom(name + "badly hurt in the seat", vehicle, crew[0], hurt.Number); }
         string wreck = name + "destroyed with the crew in it";
         Point(wreck, () =>
         {

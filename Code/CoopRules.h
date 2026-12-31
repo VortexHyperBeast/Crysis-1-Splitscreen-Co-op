@@ -184,6 +184,7 @@ public:
     Vec3 RespawnPoint() const;
     // Server: a scene holds the team in place.
     IVehicle* BoardableVehicle(CActor& actor) const;
+    bool LetsOutHurt(IVehicle& vehicle) const;   // somebody badly hurt in it can lie down beside it
     static EntityId GameUseTarget(IActor& actor);   // what the game itself offers the use key
     bool SceneHolding() const { return m_sceneHoldCount > 0; }
     bool SkipVoteOpen() const { return m_voteActive; }
@@ -234,7 +235,7 @@ public:
         eFlow_Progress, eFlow_Material, eFlow_MusicLogic, eFlow_Fade, eFlow_Staging, eFlow_Collider, eFlow_Airstrike, eFlow_Transform,
         eFlow_SuitMode, eFlow_CameraShake, eFlow_ItemAnimation, eFlow_PlayerLink, eFlow_GameToken, eFlow_VTOLReset, eFlow_VTOLPlace, eFlow_MaterialParam,
         eFlow_Relay, eFlow_LineStop, eFlow_Rotate, eFlow_ActorBeam, eFlow_NanoMaterial, eFlow_Dialog, eFlow_VehicleTransition,
-        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle, eFlow_TestSwap, eFlow_TestLook, eFlow_TestSync, eFlow_ParkCheck, eFlow_Players, eFlow_StandCheck };
+        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle, eFlow_TestSwap, eFlow_TestLook, eFlow_TestSync, eFlow_ParkCheck, eFlow_Players, eFlow_StandCheck, eFlow_PlaceCheck };
     // Safe seat transfers (Exit -> delay -> Enter) so CVehicle::NetSerialize on clients
     // never unlinks a passenger moved to a lower-indexed seat in the same frame.
     bool TransferPlayerSeat(EntityId playerId, IVehicle* vehicle, TVehicleSeatId targetSeat);
@@ -430,13 +431,21 @@ private:
     void UpdateSeatReturns();
     void SendSeatChecks();
     // Vehicles that stand somewhere else than the level put them: the network tells their place only while they move.
-    struct Parked { Vec3 first, pos; Quat turn; float since = 0, next = 0; int sent = 0; bool moved = false; };
+    struct Parked { Vec3 first, pos; Quat turn; float since = 0, next = 0, jumped = 0; int sent = 0; bool moved = false; };
     std::map<EntityId, Parked> m_parked;
     struct ParkedOff { int seen = 0, corrected = 0; Vec3 pos; };
     std::map<EntityId, ParkedOff> m_parkedOff;   // client
     void SendParkChecks();
+    // Where everybody is, for a window that is far behind.
+    void SendPlaceChecks();
+    void CheckPlace(const string& name, const string& place);
+    std::map<EntityId, int> m_placeOff;          // client: checks in a row with this player far off
     // Who is in the game, under which name and how good their connection is: for the pause menu of every window.
     void SendPlayers();
+public:
+    void SetPlayerSuit(int channel, int suit) { m_playerSuits[channel] = suit == 1 ? 1 : 0; }
+private:
+    std::map<int, int> m_playerSuits;         // server: by channel, SplitLook::ESuit
     std::map<int, string> m_playerNames;      // server: by channel, as their window has sent it
     std::map<int, int> m_quiet;               // server: seconds in a row without a sound from them
     // The same for players on foot who stand still.
