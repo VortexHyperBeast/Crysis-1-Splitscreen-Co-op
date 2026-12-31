@@ -1622,8 +1622,9 @@ public partial class Driver
             bool kept = Regex.IsMatch(Newest(), @" code=\d{6} ");
             m_launcher.Mark();
             m_pads.Tap(0, Xbox360Button.Start, 200);
-            m_menu.Fresh(DateTime.UtcNow);
             m_launcher.Need("ERROR: No game with the code", 90, "no word that nothing was found");
+            // Only now: the old menu wrote its log while it closed, and that one has the first message page in it.
+            m_menu.Fresh(DateTime.UtcNow);
             NeedOnline("join page=notice", 120, "the menu does not say that nothing was found");
             string picture = Shot("nothing-found");
             Thread.Sleep(1500);
