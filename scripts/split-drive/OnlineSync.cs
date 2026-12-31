@@ -1,0 +1,299 @@
+// Groups sync, tour and long: four players from two launchers on one PC, over a connection made slow and lossy (link.txt, see
+// TestLink in Code/Launcher/Online.cs), and the server's world compared with every window's (Sync.cs). C# 5.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using Nefarius.ViGEm.Client.Targets.Xbox360;
+
+namespace SplitDrive
+{
+public partial class Driver
+{
+    class Link { public string Name; public int Delay, Jitter, Loss; }
+    static readonly Link[] Links = { new Link { Name = "home network", Delay = 5, Jitter = 2 }, new Link { Name = "VPN", Delay = 40, Jitter = 10, Loss = 1 }, new Link { Name = "far away", Delay = 120, Jitter = 40, Loss = 3 } };
+    string m_guestData;
+    Log m_guest;
+    Link m_link = Links[0];
+    SyncFile m_syncServer;
+    SyncFile[] m_syncWindow;
+    int m_syncCount;
+
+    void WriteLink(string text) { WriteWhole(Path.Combine(m_guestData, "link.txt"), text); }
+    void SetLink(Link link)
+    {
+        m_link = link;
+        m_guest.Mark();
+        WriteLink(link.Delay + " " + link.Jitter + " " + link.Loss);
+        m_guest.Need("TEST CONNECTION " + link.Delay + " ", 10, "the guest's launcher did not take the test connection");
+        Thread.Sleep(1500);
+    }
+
+    // The four players, and all five of them writing down what they have.
+    void SyncStart(string a, string b, Log guest, string chapter)
+    {
+        m_guest = guest; m_guestData = b;
+        File.Delete(Path.Combine(b, "link.txt"));
+        m_syncServer = new SyncFile("server", Path.Combine(a, "Server", "sync.txt"));
+        m_syncWindow = new[] { new SyncFile("window 1", Path.Combine(a, "Player1", "sync.txt")), new SyncFile("window 2", Path.Combine(a, "Player2", "sync.txt")), new SyncFile("window 3", Path.Combine(b, "Player1", "sync.txt")), new SyncFile("window 4", Path.Combine(b, "Player2", "sync.txt")) };
+        m_syncServer.Delete();
+        foreach (SyncFile file in m_syncWindow) file.Delete();
+        StartFour(a, b, guest, chapter);
+        Server("split_test sync 14400");
+        Thread.Sleep(6000);
+        if (m_syncServer.Newest() == null) throw new NotRun("the server writes no sync.txt: this build is older than test158");
+        string silent = string.Join(", ", m_syncWindow.Where(w => w.Newest() == null).Select(w => w.Name));
+        if (silent != "") throw new Fail("no sync.txt from " + silent);
+    }
+    // Does something and compares the time from its beginning to a few seconds after it.
+    void Compared(string name, Action action)
+    {
+        Point(name, () =>
+        {
+            m_syncServer.Mark();
+            foreach (SyncFile file in m_syncWindow) file.Mark();
+            long from = Sync.Now;
+            action();
+            Thread.Sleep(5000);
+            Judge(name, from, Sync.Now, "");
+        });
+    }
+    void Judge(string name, long from, long to, string more)
+    {
+        SyncReport report = Sync.Compare(m_syncServer.Read(), m_syncWindow.Select(w => new KeyValuePair<string, List<SyncFrame>>(w.Name, w.Read())), m_link.Delay + m_link.Jitter, from, to);
+        string file = "sync-" + (++m_syncCount).ToString("00") + ".txt";
+        File.WriteAllLines(Path.Combine(m_out, file), new[] { name + ", " + m_link.Name }.Concat(report.Numbers).Concat(report.Differences.OrderByDescending(d => d.Seconds).Select(SyncReport.Line)));
+        if (report.Compared == 0) throw new NotRun("nothing to compare (a scene, or no window wrote)");
+        Check(name, report.Differences.Count == 0, (more == "" ? "" : more + "; ") + report.Text(4) + "; all in " + file);
+    }
+    // Everybody walks to and fro, turns, crouches and shoots now and then.
+    void Bustle(int seconds)
+    {
+        var watch = Stopwatch.StartNew();
+        for (int round = 0; watch.Elapsed.TotalSeconds < seconds; ++round)
+        {
+            for (int p = 2; p <= 4; ++p)
+            {
+                double angle = (round / 2 * 1.3 + p) + (round % 2) * Math.PI;
+                m_pads.LeftStick(Slot(p), Math.Cos(angle), Math.Sin(angle));
+                m_pads.RightStick(Slot(p), round % 3 == p % 3 ? 0.6 : 0, 0);
+                if (round % 4 == p % 4) m_pads.Trigger(Slot(p), true, true);
+            }
+            try { KeyOne(round % 2 == 0 ? (byte)0x11 : (byte)0x1F, 1400, false); } catch (NotRun) { Thread.Sleep(1400); }
+            for (int p = 2; p <= 4; ++p) m_pads.Trigger(Slot(p), true, false);
+            if (round % 5 == 4) m_pads.Tap(Slot(2 + round / 5 % 3), Xbox360Button.B);
+        }
+        for (int p = 2; p <= 4; ++p) { m_pads.LeftStick(Slot(p), 0, 0); m_pads.RightStick(Slot(p), 0, 0); }
+    }
+    // One drives, one of the other PC rides along.
+    string Drive(int driver, int rider)
+    {
+        Log log = ServerNow();
+        Server("split_test flat " + driver);
+        Match car = log.Wait(@"\[SplitTest\] flat: Player\d with (\S+) at (-?[\d.]+),(-?[\d.]+),(-?[\d.]+), 100 m free towards (-?[\d.]+),(-?[\d.]+)", 10);
+        if (car == null) throw new NotRun(Line(log.Last(@"\[SplitTest\] flat"), "no answer to \"flat\""));
+        log.Need("ride seated=1", 10, "player " + driver + " did not get the driver's seat");
+        Place[] before = Beside(car, rider);
+        if (before[rider].Vehicle == "none") throw new Fail("player " + rider + " did not get in: " + Line(m_player[rider].Last("VEHICLE use on foot"), "their X did not arrive"));
+        Walk(driver, 0, 8000);
+        Thread.Sleep(1500);
+        Place[] after = Places();
+        double way = Way(before[driver], after[driver]);
+        string text = "player " + driver + " drove " + Text(way) + " m, player " + rider + " is " + Text(Way(after[driver], after[rider])) + " m from them";
+        bool good = way > 20 && after[rider].Vehicle == after[driver].Vehicle && after[driver].Vehicle != "none";
+        foreach (int p in new[] { rider, driver }) { if (p == 1) KeyOne(0x21, 200, false); else m_pads.Tap(Slot(p), Xbox360Button.X, 200); Thread.Sleep(1500); }
+        if (!good) throw new Fail(text);
+        return text;
+    }
+    void ShootEnemy(string name, int player)
+    {
+        Compared(name, () =>
+        {
+            Log log = ServerNow();
+            Server("split_test shoot " + player + " 25");
+            Match enemy = log.Wait(@"\[SplitTest\] shoot[ :]", 6);
+            if (enemy == null || enemy.Value.IndexOf(" with ") < 0) throw new NotRun(Line(enemy, "no answer to \"shoot\""));
+            Thread.Sleep(1000);
+            Server("split_test aim " + player + " 22");
+            Match over = null;
+            for (int i = 0; i < 22 && over == null; ++i)
+            {
+                m_pads.Trigger(Slot(player), true, true);
+                Thread.Sleep(500);
+                m_pads.Trigger(Slot(player), true, false);
+                over = log.Wait(@"shoot ended \(someone is gone", 0.4);
+                if (i % 7 == 6) m_pads.Tap(Slot(player), Xbox360Button.X, 100);
+            }
+            Server("split_test stop");
+            if (over == null) Result(name + ", kill", "LOOK", "the enemy did not fall: " + enemy.Value);
+            else Result(name + ", kill", "PASS", enemy.Value);
+        });
+    }
+    void SkipFour(string name)
+    {
+        Point(name, () =>
+        {
+            StartScene();
+            m_syncServer.Mark(); foreach (SyncFile file in m_syncWindow) file.Mark();
+            for (int p = 2; p <= 4; ++p) Vote(p, Xbox360Button.B);
+            Vote(1, Xbox360Button.B);
+            Match done = Accepted(8);
+            if (done == null) throw new Fail("not skipped; votes in the log: " + m_server.All("SKIP vote id=" + m_scene + " ").Length);
+            SceneOver();
+            long from = Sync.Now;
+            Thread.Sleep(8000);
+            Judge(name, from, Sync.Now, done.Value);
+            Settle();
+        });
+    }
+    void ComeBack(string name)
+    {
+        Point(name, () =>
+        {
+            Match before = m_player[4].Last(@"\[SplitTest\] HANDS (\w+)");
+            m_guest.Mark();
+            Leave(4);
+            m_guest.Need("Player 4 left", 40, "the guest's launcher did not see player 4 leave");
+            Thread.Sleep(4000);
+            m_player[4].Fresh(DateTime.UtcNow);
+            m_pads.Tap(Slot(4), Xbox360Button.Start, 200);
+            m_guest.Need("player 4 joins", 15, "START did not bring player 4 back");
+            m_player[4].Need(@"\[SplitTest\] HANDS (?!no player|nothing)(\w+)", 180, "player 4 came back without anything in the hands");
+            Thread.Sleep(15000);
+            Match hands = m_player[4].Last(@"\[SplitTest\] HANDS (\w+)");
+            m_syncServer.Mark(); foreach (SyncFile file in m_syncWindow) file.Mark();
+            long from = Sync.Now;
+            Bustle(10);
+            Judge(name, from, Sync.Now, "hands before: " + Line(before, "?") + ", after: " + hands.Value);
+        });
+    }
+    // Nothing gets through for a while. Then everybody is in the game again, by itself, and all have the same world.
+    void Break(int seconds)
+    {
+        string name = "sync break of " + seconds + " s";
+        Point(name, () =>
+        {
+            m_guest.Mark(); m_launcher.Mark();
+            WriteLink("break " + seconds);
+            m_guest.Need("TEST CONNECTION break", 10, "the guest's launcher did not take the break");
+            Bustle(seconds);
+            WriteLink(m_link.Delay + " " + m_link.Jitter + " " + m_link.Loss);
+            Thread.Sleep(8000);
+            var watch = Stopwatch.StartNew();
+            string gone = "";
+            while (true)
+            {
+                SyncFrame server = m_syncServer.Newest();
+                var windows = m_syncWindow.Select(w => w.Newest()).ToArray();
+                gone = string.Join(", ", Enumerable.Range(0, 4).Where(i => windows[i] == null || Sync.Now - windows[i].At > 4000 || server == null || server.Find('P', "Player" + (i + 1) + "#0") == null).Select(i => "player " + (i + 1)));
+                if (gone == "" && server.Level == windows[2].Level) break;
+                if (m_guest.First("ERROR") != null || watch.Elapsed.TotalSeconds > 240) throw new Fail("after the break not in the game: " + gone + "; " + Line(m_guest.Last("ERROR|dropped out"), "nothing in the guest's log"));
+                Thread.Sleep(1000);
+            }
+            if (watch.Elapsed.TotalSeconds > 5) Thread.Sleep(15000);
+            m_syncServer.Mark(); foreach (SyncFile file in m_syncWindow) file.Mark();
+            long from = Sync.Now;
+            Bustle(12);
+            Judge(name, from, Sync.Now, m_guest.All("dropped out").Length + " windows had to come back, everybody in after " + (8 + (int)watch.Elapsed.TotalSeconds) + " s");
+        });
+    }
+    void SyncGroup() { TwoPcs("sync start", (a, b, c, guest) =>
+    {
+        SyncStart(a, b, guest, "Recovery");
+        foreach (Link link in Links)
+        {
+            SetLink(link);
+            string name = "sync " + link.Name + ": ";
+            Compared(name + "everybody moves", () => Bustle(25));
+            Compared(name + "player 1 drives, 4 rides", () => Say(Drive(1, 4)));
+            Compared(name + "player 3 drives, 2 rides", () => Say(Drive(3, 2)));
+            ReviveBy(1, 3);
+            ReviveBy(4, 1);
+            ShootEnemy(name + "player 3 shoots an enemy", 3);
+            SkipFour(name + "scene skipped by all");
+        }
+        ComeBack("sync far away: player 4 leaves and comes back");
+        SetLink(Links[1]);
+        Break(5);
+        Break(20);
+        Match quality = m_guest.Last("Online: connection ");
+        Result("sync connection", quality == null ? "FAIL" : "PASS", Line(quality, "no line about the connection in the guest's Launcher.log"));
+    }); }
+
+    // Skips what plays until 20 s without a scene.
+    void NoScene()
+    {
+        var quiet = Stopwatch.StartNew();
+        var all = Stopwatch.StartNew();
+        while (quiet.Elapsed.TotalSeconds < 20 && all.Elapsed.TotalSeconds < 240)
+        {
+            SyncFrame server = m_syncServer.Newest();
+            if (server != null && server.Scene) { Thread.Sleep(1500); for (int p = 1; p <= 4; ++p) try { Vote(p, Xbox360Button.B); } catch (NotRun) { } Thread.Sleep(3000); quiet.Restart(); }
+            Thread.Sleep(500);
+        }
+    }
+    void TourGroup() { TwoPcs("tour start", (a, b, c, guest) =>
+    {
+        SyncStart(a, b, guest, "Recovery");
+        SetLink(Links[1]);
+        string level = m_syncServer.Newest().Level;
+        foreach (string next in new[] { "", "rescue", "harbor", "tank", "mine", "core", "ice", "sphere", "ascension", "fleet" })
+        {
+            string name = "tour " + (next == "" ? "village" : next);
+            bool there = Point(name + ": all windows load it", () =>
+            {
+                if (next == "") return;
+                guest.Mark();
+                Server("split_test next " + next);
+                var watch = Stopwatch.StartNew();
+                while (true)
+                {
+                    SyncFrame server = m_syncServer.Newest();
+                    var windows = m_syncWindow.Select(w => w.Newest()).ToArray();
+                    if (server != null && server.Level != level && Sync.Now - server.At < 3000 && windows.All(w => w != null && w.Level == server.Level && Sync.Now - w.At < 3000)) { level = server.Level; break; }
+                    if (watch.Elapsed.TotalSeconds > 420) throw new Fail("not everybody arrived after 7 minutes: server " + (server == null ? "?" : server.Level) + ", windows " + string.Join(",", windows.Select(w => w == null ? "?" : w.Level)) + "; " + Line(guest.Last("dropped out|ERROR"), "nobody dropped out"));
+                    Thread.Sleep(1000);
+                }
+                Thread.Sleep(8000);
+                m_scenes.Clear();
+                Result(name + ": all windows load it", "PASS", level + " after " + (int)watch.Elapsed.TotalSeconds + " s");
+            });
+            if (!there) throw new Fail("the tour ends at " + name);
+            NoScene();
+            Compared(name + ": everybody moves", () => Bustle(25));
+            ShootEnemy(name + ": player 3 shoots an enemy", 3);
+        }
+    }); }
+
+    // Half an hour with four players over a VPN.
+    void LongGroup() { TwoPcs("long start", (a, b, c, guest) =>
+    {
+        SyncStart(a, b, guest, "Recovery");
+        SetLink(Links[1]);
+        guest.Mark(); m_launcher.Mark();
+        Func<string> memory = () => string.Join(", ", Mine().Select(p => p.ProcessName.Replace("Crysis", "") + " " + p.PrivateMemorySize64 / 1048576 + " MB"));
+        string begin = memory();
+        var watch = Stopwatch.StartNew();
+        for (int round = 1; watch.Elapsed.TotalMinutes < 30; ++round)
+        {
+            Compared("long " + (int)watch.Elapsed.TotalMinutes + " min", () => Bustle(40));
+            if (round % 3 == 1) Point("long car " + round, () => Say(Drive(round % 2 == 0 ? 3 : 1, round % 2 == 0 ? 2 : 4)));
+            if (round % 3 == 2) SkipFour("long scene " + round);
+            Thread.Sleep(60000);
+        }
+        int dropped = guest.All("dropped out").Length + m_launcher.All("dropped out").Length;
+        Check("long 30 minutes", dropped == 0 && Process.GetProcessesByName("CrysisSplitScreen").Length == 4, dropped + " drop-outs; memory at the beginning: " + begin + "; at the end: " + memory());
+        for (int p = 0; p <= 4; ++p)
+        {
+            Log log = new Log(p == 0 ? Path.Combine(a, "Server", "CoopServer.log") : p <= 2 ? Path.Combine(a, "Player" + p, "Player" + p + ".log") : Path.Combine(b, "Player" + (p - 2), "Player" + p + ".log"));
+            var frames = log.All(@"\[SplitTest\] FRAMES fps=([\d.]+)");
+            if (frames.Length > 12) Say((p == 0 ? "Server" : "Player " + p) + ": first 5 minutes " + Text(frames.Take(10).Average(f => Number(f.Groups[1].Value))) + " fps, last 5 " + Text(frames.Skip(frames.Length - 10).Average(f => Number(f.Groups[1].Value))) + ", last line " + frames.Last().Value);
+        }
+        var lines = guest.All("Online: connection ");
+        Result("long traffic", lines.Length > 0 ? "PASS" : "FAIL", string.Join(" / ", lines.Skip(lines.Length / 2).Take(3).Select(l => l.Value)));
+    }); }
+}
+}

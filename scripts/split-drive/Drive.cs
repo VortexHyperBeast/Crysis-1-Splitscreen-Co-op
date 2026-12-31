@@ -11,7 +11,7 @@ using Nefarius.ViGEm.Client.Targets.Xbox360;
 
 namespace SplitDrive
 {
-public class Driver
+public partial class Driver
 {
     static readonly string[] Ours = { "CrysisCoopLauncher", "CrysisCoopLevels", "CrysisSplitScreen", "CrysisHeadlessServer", "Crysis", "Crysis64" };
     static readonly string[] Kept = { "splitscreen.cfg", "progress.cfg", "team.cfg", "online.cfg", "online-progress.cfg", "online-team.cfg" };
@@ -1058,6 +1058,23 @@ public class Driver
         Thread.Sleep(milliseconds);
         m_pads.LeftStick(Slot(player), 0, 0);
     }
+    // Puts a player beside the car that "flat" named and lets them get in.
+    Place[] Beside(Match car, int rider)
+    {
+        double x = Number(car.Groups[2].Value), y = Number(car.Groups[3].Value), z = Number(car.Groups[4].Value), ax = Number(car.Groups[5].Value), ay = Number(car.Groups[6].Value);
+        // Beside the car, looking at it: to its right first, then nearer, then to its left.
+        Place[] before = null;
+        foreach (double side in new[] { 2.8, 2.2, -2.8, -2.2 })
+        {
+            Server("split_test goto " + rider + " " + Text(x + ay * side) + " " + Text(y - ax * side) + " " + Text(z) + " " + Text(Math.Atan2(side > 0 ? ay : -ay, side > 0 ? ax : -ax) * 180 / Math.PI));
+            Thread.Sleep(3000);
+            if (rider == 1) KeyOne(0x21, 200, false); else m_pads.Tap(Slot(rider), Xbox360Button.X, 200);
+            Thread.Sleep(2500);
+            before = Places();
+            if (before[rider].Vehicle != "none") break;
+        }
+        return before;
+    }
     void ReviveBy(int helper, int hurt)
     {
         Point("online 2 player " + helper + " revives player " + hurt, () =>
@@ -1080,7 +1097,9 @@ public class Driver
             Thread.Sleep(2000);
         });
     }
-    void OnlineGroup()
+    void OnlineGroup() { TwoPcs("online start", OnlineChecks); }
+    // The folders of two (three) PCs on this one.
+    void TwoPcs(string point, Action<string, string, string, Log> test)
     {
         if (m_pads.Most < 3) throw new NotRun("needs 3 free controller places");
         m_pads.Connect(3);
@@ -1102,7 +1121,7 @@ public class Driver
             m_player[3] = new Log(Path.Combine(b, "Player1", "Player3.log"));
             m_player[4] = new Log(Path.Combine(b, "Player2", "Player4.log"));
             m_scenes.Clear();
-            Point("online start", () => OnlineChecks(a, b, c, guest));
+            Point(point, () => test(a, b, c, guest));
         }
         finally
         {
@@ -1114,13 +1133,14 @@ public class Driver
         }
         m_pads.ConnectAll();
     }
-    void OnlineChecks(string a, string b, string c, Log guest)
+    // Players 1 (keyboard) and 2 on the host's side, 3 and 4 join; the first scene is skipped. The code.
+    string StartFour(string a, string b, Log guest, string chapter)
     {
         string codes = Path.Combine(a, "online.txt");
         File.Delete(codes);
         int w = Win.Width / 2, h = Win.Height / 2;
         guest.Mark();
-        Launch(LauncherExe, "-Host -Begin -Players 2 -Chapter Recovery -KeyboardPlayer 1 -Pads x," + m_pads.Place(0) + " -Subtitles 0 -TestHelpers -TestData A -TestPads " + m_pads.Place(0) +
+        Launch(LauncherExe, "-Host -Begin -Players 2 -Chapter " + chapter + " -KeyboardPlayer 1 -Pads x," + m_pads.Place(0) + " -Subtitles 0 -TestHelpers -TestData A -TestPads " + m_pads.Place(0) +
             " -TestRects 1=0,0," + w + "," + h + ";2=" + w + ",0," + w + "," + h);
         for (int i = 0; !File.Exists(codes); ++i) { if (i > 240) throw new Fail("the host has no code after 2 minutes: " + Line(m_launcher.Last("ERROR"), "no error in its Launcher.log")); Thread.Sleep(500); }
         Thread.Sleep(500);
@@ -1132,6 +1152,11 @@ public class Driver
         InGame(4);
         SkipByAll();
         Settle();
+        return code;
+    }
+    void OnlineChecks(string a, string b, string c, Log guest)
+    {
+        string code = StartFour(a, b, guest, "Recovery");
         Check("online start", true, "four players from two launchers, first scene skipped by all; picture " + Shot("online-four"));
 
         Point("online 2 own controls", () =>
@@ -1197,18 +1222,7 @@ public class Driver
             Match car = log.Wait(@"\[SplitTest\] flat: Player1 with (\S+) at (-?[\d.]+),(-?[\d.]+),(-?[\d.]+), 100 m free towards (-?[\d.]+),(-?[\d.]+)", 10);
             if (car == null) throw new NotRun(Line(log.Last(@"\[SplitTest\] flat"), "no answer to \"flat\""));
             log.Need("ride seated=1", 10, "player 1 did not get the driver's seat");
-            double x = Number(car.Groups[2].Value), y = Number(car.Groups[3].Value), z = Number(car.Groups[4].Value), ax = Number(car.Groups[5].Value), ay = Number(car.Groups[6].Value);
-            // Beside the car, looking at it: to its right first, then nearer, then to its left.
-            Place[] before = null;
-            foreach (double side in new[] { 2.8, 2.2, -2.8, -2.2 })
-            {
-                Server("split_test goto 4 " + Text(x + ay * side) + " " + Text(y - ax * side) + " " + Text(z) + " " + Text(Math.Atan2(side > 0 ? ay : -ay, side > 0 ? ax : -ax) * 180 / Math.PI));
-                Thread.Sleep(3000);
-                m_pads.Tap(Slot(4), Xbox360Button.X, 200);
-                Thread.Sleep(2500);
-                before = Places();
-                if (before[4].Vehicle != "none") break;
-            }
+            Place[] before = Beside(car, 4);
             if (before[4].Vehicle == "none") throw new Fail("player 4 did not get in: " + Line(m_player[4].Last("VEHICLE use on foot"), "their X did not arrive"));
             KeyOne(0x11, 8000, false);
             Place[] after = Places();
@@ -1812,7 +1826,7 @@ public class Driver
         {
             m_pads = new Pads();
             Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);

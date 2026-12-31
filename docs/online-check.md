@@ -1,5 +1,30 @@
 # Online co-op: check list for ROG-ALLY-1
 
+## Synchronization (test158 on; everything on one PC, two launchers, a made-up slow connection between them)
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\split-drive.ps1 -Crysis <folder> -ViGEm <folder> -Group sync,online,setup,skips
+powershell ... -Group tour
+powershell ... -Group long
+```
+
+S1. **sync** (about 30 minutes): start from two launchers; then over a home network (5 ms), a VPN (40 ms, 1 % lost) and far away (120 ms, 3 % lost)
+    each time: everybody moves, player 1 drives and 4 rides, player 3 drives and 2 rides, revives over both PCs, player 3 kills an enemy, a scene skipped by all;
+    player 4 leaves and comes back in mid-chapter; breaks of 5 s and 20 s, after which everybody must be in the game again by themselves.
+    Each point compares the server with all four windows (positions, health, weapon, suit mode, seats, enemies, cars, doors, items, objectives, scene, time of day).
+S2. **tour** (about 45 minutes): the same comparison in every chapter after Recovery, over the VPN connection.
+S3. **long** (about 40 minutes): 30 minutes of play over the VPN connection: drop-outs, memory, frame rate, traffic.
+S4. **online, setup, skips**: as before (joining and splitscreen unchanged).
+
+Report: RESULTS.txt as it is; for every FAIL the first 15 lines of its `sync-NN.txt`. One window behind in one value for a moment is no fault;
+a line that lasts for seconds is.
+
+How it works: `link.txt` in the guest's data folder ("Crysis SplitScreen B"), read only with `-TestHelpers`: `40 10 1` = ms there and back, up to so many ms more, % lost each way;
+`break 5` = nothing gets through for 5 s. `split_test sync <seconds>` makes the server and all windows write `sync.txt`; `split_test aim <player> <seconds>`
+turns a player to the enemy of `split_test shoot`. The comparison: `scripts/split-drive/Sync.cs`, its own test `scripts/sync-test.cs`.
+
+## Menu and joining (passed on test157 except 1, menu 7)
+
 By script (3 free controller places; the script is newer than the build only if the coordinator says so):
 
 ```
