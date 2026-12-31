@@ -15,9 +15,12 @@ public class Driver
 {
     static readonly string[] Ours = { "CrysisCoopLauncher", "CrysisCoopLevels", "CrysisSplitScreen", "CrysisHeadlessServer", "Crysis", "Crysis64" };
     static readonly string[] Kept = { "splitscreen.cfg", "progress.cfg", "team.cfg" };
-    readonly string m_root, m_data, m_out;
+    readonly string m_root, m_out;
+    string m_data;
     readonly DateTime m_begin = DateTime.Now;
-    readonly Log m_launcher, m_menu, m_server, m_start;
+    readonly Log m_menu, m_start;
+    Log m_launcher, m_server;
+    bool m_online;   // player 1 has the keyboard, players 2 to 4 this driver's first three pads
     readonly Log[] m_player = new Log[5];
     readonly List<string> m_results = new List<string>();
     readonly Dictionary<string, byte[]> m_saved = new Dictionary<string, byte[]>();
@@ -167,7 +170,8 @@ public class Driver
         for (int p = 1; p <= m_players; ++p) m_player[p].Need("SKIP state id=" + m_scene + " active=1", 40, "player " + p + " did not see the scene");
         Thread.Sleep(2500);   // the window goes to full screen; presses count from 0.7 s on
     }
-    void Vote(int player, Xbox360Button button) { m_pads.Tap(player - 1, button); }
+    int Slot(int player) { return m_online ? player - 2 : player - 1; }
+    void Vote(int player, Xbox360Button button) { if (m_online && player == 1) KeyOne(0x3F, 900, false); else m_pads.Tap(Slot(player), button); }
     Match Accepted(double seconds) { return m_server.Wait("SKIP accepted id=" + m_scene + @" votes=(\d+) eligible=(\d+)", seconds); }
     void SceneOver()
     {
@@ -1007,15 +1011,285 @@ public class Driver
     void Leave(int player)
     {
         m_player[player].Mark();
-        m_pads.Tap(player - 1, Xbox360Button.Back);
+        m_pads.Tap(Slot(player), Xbox360Button.Back);
         m_player[player].Need("Pause menu opened", 5, "BACK did not open the pause menu of player " + player);
         Thread.Sleep(1000);
-        m_pads.Tap(player - 1, Xbox360Button.Up);   // from RESUME up to LEAVE GAME
+        m_pads.Tap(Slot(player), Xbox360Button.Up);   // from RESUME up to LEAVE GAME
         m_player[player].Need(@"\[SplitTest\] PAUSE open=1 row=5", 4, "the pause menu did not go to LEAVE GAME");
         m_pads.Tap(player - 1, Xbox360Button.A);
         m_player[player].Need(@"leaveAsked=1", 4, "LEAVE GAME did not ask again");
         m_pads.Tap(player - 1, Xbox360Button.A);
         m_player[player].Need("Pause menu: leaving the game", 5, "the second A did not leave");
+    }
+
+    // ---- Online co-op: two launchers on this PC play two PCs. docs/online-step1-check.md, points 2 to 5 and 12
+
+    // A key for player 1, the keyboard player of the host's PC.
+    void KeyOne(byte scan, int milliseconds, bool extended)
+    {
+        if (!Win.Bring(Win.Player(1))) throw new NotRun("player 1's window could not be brought to the front; in front: " + Win.Front());
+        Win.Hold(scan, milliseconds, extended);
+        Thread.Sleep(150);
+    }
+    class Place { public double X, Y, Z; public int Health, Seat; public string Vehicle; }
+    static double Number(string text) { return double.Parse(text, System.Globalization.CultureInfo.InvariantCulture); }
+    static string Text(double value) { return value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture); }
+    static double Way(Place a, Place b) { return Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y)); }
+    // The server's log from here on; m_server keeps its own mark, which the scenes need.
+    Log ServerNow() { var log = new Log(Path.Combine(m_data, "Server", "CoopServer.log")); log.Mark(); return log; }
+    Place[] Places()
+    {
+        Log log = ServerNow();
+        Server("split_test status");
+        var places = new Place[5];
+        for (int p = 1; p <= 4; ++p)
+        {
+            Match line = log.Need(@"\[SplitTest\] player Player" + p + @" channel=\d+ health=(-?\d+) .*?pos=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+) fromRespawn=\S+ vehicle=(\S+)(?: seat=(\d+))?", 12, "the server does not list player " + p);
+            places[p] = new Place { Health = int.Parse(line.Groups[1].Value), X = Number(line.Groups[2].Value), Y = Number(line.Groups[3].Value), Z = Number(line.Groups[4].Value), Vehicle = line.Groups[5].Value, Seat = line.Groups[6].Success ? int.Parse(line.Groups[6].Value) : 0 };
+        }
+        return places;
+    }
+    void Walk(int player, int way, int milliseconds)   // forward, back, left, right
+    {
+        if (player == 1) { KeyOne(new byte[] { 0x11, 0x1F, 0x1E, 0x20 }[way], milliseconds, false); return; }
+        m_pads.LeftStick(Slot(player), way == 2 ? -1 : way == 3 ? 1 : 0, way == 0 ? 1 : way == 1 ? -1 : 0);
+        Thread.Sleep(milliseconds);
+        m_pads.LeftStick(Slot(player), 0, 0);
+    }
+    void ReviveBy(int helper, int hurt)
+    {
+        Point("online 2 player " + helper + " revives player " + hurt, () =>
+        {
+            Log log = ServerNow();
+            Server("split_test front " + helper + " " + hurt);
+            log.Need(@"\[SplitTest\] front: Player", 10, "the two players could not be put together");
+            Thread.Sleep(3000);
+            Server("split_test down " + hurt);
+            log.Need(@"REVIVE down ", 10, "player " + hurt + " did not go down");
+            Thread.Sleep(2500);
+            Place at = Places()[hurt];
+            Server("split_test goto " + helper + " " + Text(at.X) + " " + Text(at.Y - 1.3) + " " + Text(at.Z) + " 0");
+            Thread.Sleep(2500);
+            if (helper == 1) KeyOne(0x21, 5000, false);
+            else { m_pads.Set(Slot(helper), Xbox360Button.X, true); Thread.Sleep(5000); m_pads.Set(Slot(helper), Xbox360Button.X, false); }
+            Match hold = log.Last(@"REVIVE hold "), up = log.Wait(@"REVIVE up ", 3), late = log.First(@"REVIVE bleedout");
+            Check("online 2 player " + helper + " revives player " + hurt, up != null && late == null, Line(up, "nobody got up") + "; last hold: " + Line(hold, "none arrived at the server"));
+            if (up == null) Server("split_test revive " + hurt);
+            Thread.Sleep(2000);
+        });
+    }
+    void OnlineGroup()
+    {
+        if (m_pads.Most < 3) throw new NotRun("needs 3 free controller places");
+        m_pads.Connect(3);
+        string home = m_data;
+        Log launcher = m_launcher, server = m_server;
+        Log[] players = (Log[])m_player.Clone();
+        string a = home + " A", b = home + " B", c = home + " C";
+        var guest = new Log(Path.Combine(b, "Launcher.log"));
+        foreach (string folder in new[] { a, b, c }) for (int p = 1; p <= 4; ++p) Directory.CreateDirectory(Path.Combine(folder, "Player" + p));
+        Directory.CreateDirectory(Path.Combine(a, "Server"));
+        try
+        {
+            m_online = true;
+            m_data = a;
+            m_launcher = new Log(Path.Combine(a, "Launcher.log"));
+            m_server = new Log(Path.Combine(a, "Server", "CoopServer.log"));
+            m_player[1] = new Log(Path.Combine(a, "Player1", "Player1.log"));
+            m_player[2] = new Log(Path.Combine(a, "Player2", "Player2.log"));
+            m_player[3] = new Log(Path.Combine(b, "Player1", "Player3.log"));
+            m_player[4] = new Log(Path.Combine(b, "Player2", "Player4.log"));
+            m_scenes.Clear();
+            Point("online start", () => OnlineChecks(a, b, c, guest));
+        }
+        finally
+        {
+            CloseGame();
+            m_online = false;
+            m_data = home; m_launcher = launcher; m_server = server;
+            for (int p = 1; p <= 4; ++p) m_player[p] = players[p];
+            m_scenes.Clear();
+        }
+        m_pads.ConnectAll();
+    }
+    void OnlineChecks(string a, string b, string c, Log guest)
+    {
+        string codes = Path.Combine(a, "online.txt");
+        File.Delete(codes);
+        int w = Win.Width / 2, h = Win.Height / 2;
+        guest.Mark();
+        Launch(LauncherExe, "-Host -Begin -Players 2 -Chapter Recovery -KeyboardPlayer 1 -Pads x," + m_pads.Place(0) + " -Subtitles 0 -TestHelpers -TestData A -TestPads " + m_pads.Place(0) +
+            " -TestRects 1=0,0," + w + "," + h + ";2=" + w + ",0," + w + "," + h);
+        for (int i = 0; !File.Exists(codes); ++i) { if (i > 240) throw new Fail("the host has no code after 2 minutes: " + Line(m_launcher.Last("ERROR"), "no error in its Launcher.log")); Thread.Sleep(500); }
+        Thread.Sleep(500);
+        string code = File.ReadAllText(codes).Split(' ')[0];
+        StartOther("-Join " + code + " -Players 2 -KeyboardPlayer 0 -Pads " + m_pads.Place(1) + "," + m_pads.Place(2) + " -Subtitles 0 -TestHelpers -TestData B -TestPads " + m_pads.Place(1) + "," + m_pads.Place(2) +
+            " -TestRects 1=0," + h + "," + w + "," + h + ";2=" + w + "," + h + "," + w + "," + h);
+        guest.Need("In the game as player 3, 4", 120, "the guest did not get in");
+        guest.Need("All players started", 420, "the guest's windows did not start");
+        InGame(4);
+        SkipByAll();
+        Settle();
+        Check("online start", true, "four players from two launchers, first scene skipped by all; picture " + Shot("online-four"));
+
+        Point("online 2 own controls", () =>
+        {
+            string text = "";
+            bool good = true;
+            for (int p = 1; p <= 4; ++p)
+            {
+                Place[] before = Places(), after = before;
+                double own = 0;
+                for (int way = 0; way < 4 && own < 1; ++way)
+                {
+                    before = Places();
+                    Walk(p, way, 1500);
+                    Thread.Sleep(700);
+                    after = Places();
+                    own = Way(before[p], after[p]);
+                }
+                double others = Enumerable.Range(1, 4).Where(o => o != p).Max(o => Way(before[o], after[o]));
+                good = good && own >= 1 && others < 0.5;
+                text += "player " + p + " walks " + Text(own) + " m, the others at most " + Text(others) + " m; ";
+            }
+            Check("online 2 own controls", good, text);
+        });
+        Point("online 2 player 3 throws a grenade", () =>
+        {
+            Log log = ServerNow();
+            Server("split_test grenade 3");
+            log.Need(@"WATCH Player3 .*grenades=3", 10, "player 3 got no grenades");
+            Thread.Sleep(1500);
+            m_pads.Tap(Slot(3), Xbox360Button.Y, 200);
+            Match thrown = log.Wait(@"WATCH Player3 .*grenades=2", 6);
+            Check("online 2 player 3 throws a grenade", thrown != null, Line(thrown, "the server still counts 3"));
+            Thread.Sleep(5000);
+        });
+        Point("online 2 player 3 shoots an enemy", () =>
+        {
+            Log log = ServerNow();
+            Server("split_test shoot 3 25");
+            Match enemy = log.Wait(@"\[SplitTest\] shoot[ :]", 6);
+            if (enemy == null || enemy.Value.IndexOf(" with ") < 0) throw new NotRun(Line(enemy, "no answer to \"shoot\""));
+            Match over = null;
+            string picture = "";
+            for (int i = 0; i < 20 && over == null; ++i)
+            {
+                m_pads.Trigger(Slot(3), true, true);
+                Thread.Sleep(500);
+                if (i == 1) picture = Shot("player-3-shoots");
+                m_pads.Trigger(Slot(3), true, false);
+                over = log.Wait(@"shoot ended \(someone is gone", 0.4);
+            }
+            Server("split_test stop");
+            int health = Places()[3].Health;
+            if (over != null && health > 0) Result("online 2 player 3 shoots an enemy", "PASS", "the enemy is gone, player 3 has health " + health);
+            else Result("online 2 player 3 shoots an enemy", "LOOK", "the enemy did not fall (it moves, the driver does not aim); does player 3's view, bottom left, fire? " + picture);
+        });
+        ReviveBy(1, 3);
+        ReviveBy(4, 1);
+        Point("online 3 vehicle", () =>
+        {
+            Log log = ServerNow();
+            Server("split_test flat 1");
+            Match car = log.Wait(@"\[SplitTest\] flat: Player1 with (\S+) at (-?[\d.]+),(-?[\d.]+),(-?[\d.]+), 100 m free towards (-?[\d.]+),(-?[\d.]+)", 10);
+            if (car == null) throw new NotRun(Line(log.Last(@"\[SplitTest\] flat"), "no answer to \"flat\""));
+            log.Need("ride seated=1", 10, "player 1 did not get the driver's seat");
+            double x = Number(car.Groups[2].Value), y = Number(car.Groups[3].Value), z = Number(car.Groups[4].Value), ax = Number(car.Groups[5].Value), ay = Number(car.Groups[6].Value);
+            // Beside the car, 2.8 m to its right, looking at it.
+            Server("split_test goto 4 " + Text(x + ay * 2.8) + " " + Text(y - ax * 2.8) + " " + Text(z) + " " + Text(Math.Atan2(ay, ax) * 180 / Math.PI));
+            Thread.Sleep(3000);
+            m_pads.Tap(Slot(4), Xbox360Button.X, 200);
+            Thread.Sleep(2500);
+            Place[] before = Places();
+            if (before[4].Vehicle == "none") throw new Fail("player 4 did not get in: " + Line(m_player[4].Last("VEHICLE use on foot"), "their X did not arrive"));
+            KeyOne(0x11, 8000, false);
+            Place[] after = Places();
+            double way = Way(before[1], after[1]), apart = Way(after[1], after[4]);
+            Check("online 3 vehicle", way > 30 && apart < 8 && after[4].Vehicle == after[1].Vehicle && after[1].Vehicle != "none",
+                "player 1 drove " + Text(way) + " m in " + after[1].Vehicle + ", player 4 on seat " + after[4].Seat + " of " + after[4].Vehicle + ", " + Text(apart) + " m from player 1");
+            Thread.Sleep(3000);
+            KeyOne(0x21, 200, false);
+            m_pads.Tap(Slot(4), Xbox360Button.X, 200);
+            Thread.Sleep(3000);
+        });
+        Point("online 4 scene", () =>
+        {
+            StartScene();
+            for (int p = 2; p <= 4; ++p) { Vote(p, Xbox360Button.B); Thread.Sleep(400); }
+            Match early = Accepted(4);
+            if (early != null) throw new Fail("skipped without player 1: " + early.Value);
+            Vote(1, Xbox360Button.B);
+            Match done = Accepted(8);
+            if (done == null) throw new Fail("not skipped after the fourth vote; votes in the log: " + m_server.All("SKIP vote id=" + m_scene + " ").Length);
+            SceneOver();
+            Check("online 4 scene", done.Groups[1].Value == "4" && done.Groups[2].Value == "4", done.Value);
+            Settle();
+        });
+        Point("online 5 leave and come back", () =>
+        {
+            Match before = m_player[4].Last(@"\[SplitTest\] HANDS (\w+)");
+            guest.Mark();
+            Leave(4);
+            guest.Need("Player 4 left", 30, "the guest's launcher did not see player 4 leave");
+            Match told = m_launcher.Wait("Online: player 4 left", 15);
+            Thread.Sleep(3000);
+            m_player[4].Fresh(DateTime.UtcNow);
+            m_pads.Tap(Slot(4), Xbox360Button.Start, 200);
+            guest.Need("player 4 joins", 15, "START did not bring player 4 back");
+            m_player[4].Need(@"\[SplitTest\] HANDS (?!no player|nothing)(\w+)", 150, "player 4 came back without anything in the hands");
+            Thread.Sleep(12000);   // the first thing in the hands can be the multiplayer pistol, for a moment
+            Match hands = m_player[4].Last(@"\[SplitTest\] HANDS (\w+)");
+            Places();
+            Check("online 5 leave and come back", told != null && before != null && hands.Groups[1].Value == before.Groups[1].Value, "host: " + Line(told, "NOT told") + "; before: " + Line(before, "?") + "; after: " + hands.Value);
+        });
+        Point("online complete but wrong code", () =>
+        {
+            // The launcher's own arithmetic, with another secret.
+            Type maker = System.Reflection.Assembly.Load(File.ReadAllBytes(Path.Combine(m_root, LauncherExe))).GetType("JoinCode");
+            const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            object[] read = { code, null, 0 };
+            if (maker == null || !(bool)maker.GetMethod("Read", Any).Invoke(null, read)) throw new NotRun("the launcher's code arithmetic was not found");
+            var host = (System.Net.IPEndPoint)read[1];
+            string wrong = (string)maker.GetMethod("Make", Any).Invoke(null, new object[] { host.Address, host.Port, (int)read[2] ^ 1 });
+            var other = new Log(Path.Combine(c, "Launcher.log"));
+            other.Mark();
+            guest.Mark();
+            Process third = StartOther("-Join " + wrong + " -Players 1 -KeyboardPlayer 0 -Pads x -TestHelpers -TestData C -TestPads x");
+            bool ended = third.WaitForExit(60000);
+            Match error = other.Last("ERROR: ");
+            if (!ended) third.Kill();
+            Places();
+            Check("online complete but wrong code", ended && third.ExitCode == 1 && error != null && error.Value.Contains("does not know this code") && guest.First("dropped out|ERROR") == null,
+                (ended ? "exit code " + third.ExitCode : "did not end") + "; " + Line(error, "no message") + "; the four play on");
+        });
+        Point("online 12 LEAVE GAME by the host", () =>
+        {
+            guest.Mark();
+            m_player[1].Mark();
+            KeyOne(0x3C, 120, false);
+            m_player[1].Need("Pause menu opened", 5, "F2 did not open the keyboard player's pause menu");
+            Thread.Sleep(1000);
+            KeyOne(0x48, 120, true);
+            m_player[1].Need(@"\[SplitTest\] PAUSE open=1 row=5", 4, "the pause menu did not go to LEAVE GAME");
+            Shot("host-pause");
+            KeyOne(0x1C, 120, false);
+            m_player[1].Need("leaveAsked=1", 4, "LEAVE GAME did not ask again");
+            KeyOne(0x1C, 120, false);
+            Match told = guest.Wait("The host has ended the game", 60);
+            var watch = Stopwatch.StartNew();
+            while (watch.Elapsed.TotalSeconds < 30 && Mine().Length > 0) Thread.Sleep(500);
+            string left = string.Join(", ", Mine().Select(p => p.ProcessName));
+            Check("online 12 LEAVE GAME by the host", told != null && left == "", "guest: " + Line(told, "not told") + "; still running: " + (left == "" ? "nothing" : left));
+        });
+    }
+    // A further launcher beside the one that runs.
+    Process StartOther(string arguments)
+    {
+        var info = new ProcessStartInfo(Path.Combine(m_root, LauncherExe), arguments) { UseShellExecute = false, WorkingDirectory = m_root };
+        info.EnvironmentVariables["SPLIT_NOPAUSE"] = "1";
+        Say("Starting beside it: " + arguments);
+        return Process.Start(info);
     }
 
     // ---- Points 1 and 2: the same programs that Steam starts, without Steam
@@ -1187,7 +1461,7 @@ public class Driver
         {
             m_pads = new Pads();
             Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);

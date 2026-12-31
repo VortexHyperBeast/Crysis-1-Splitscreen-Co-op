@@ -2,7 +2,8 @@
 #   powershell -ExecutionPolicy Bypass -File split-drive.ps1 -Crysis "<Crysis folder>" -ViGEm "<folder of Nefarius.ViGEm.Client 1.21.256>" -Group setup
 # Groups: setup, skips, scopes, session, start, all (these five), rifles (scopes of point 13), pictures (binoculars, 4 and 1 player),
 # buttons (A and D-pad in the menu, many times), quit (BACK and START in the main menu do not end the game), hang (a window hangs while closing),
-# pad (the keyboard player's pad goes off), faults (port taken, launcher killed, server stops three times), normal (the normal game with and without our files), steam (waits until PLAY is pressed in Steam).
+# pad (the keyboard player's pad goes off), faults (port taken, launcher killed, server stops three times),
+# online (two launchers as two PCs, 3 free controller places: controls, revive, car, scene, leaving, wrong code, LEAVE GAME by the host), normal (the normal game with and without our files), steam (waits until PLAY is pressed in Steam).
 # Results: Crysis\_splittest\drive-<time>\RESULTS.txt, one line per point: PASS, FAIL, LOOK (a picture to look at) or NOT RUN.
 # Takes over mouse, keyboard and screen. It stops only game processes that began after it, and puts the co-op's
 # settings and progress back at the end. The virtual pads take the free controller places; real controllers are left alone,
@@ -10,7 +11,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,
-    [ValidateSet('setup', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'buttons', 'quit', 'hang', 'pad', 'faults', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
+    [ValidateSet('setup', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
     [string]$Out
 )
 $ErrorActionPreference = 'Stop'
@@ -21,7 +22,7 @@ $library = Get-ChildItem -LiteralPath $ViGEm -Recurse -Filter 'Nefarius.ViGEm.Cl
     Sort-Object @{ Expression = { if ($_.DirectoryName -match '\\net4') { 0 } elseif ($_.DirectoryName -match 'netstandard') { 1 } else { 2 } } } | Select-Object -First 1
 if (-not $library) { throw "Nefarius.ViGEm.Client.dll is not in $ViGEm" }
 [void][Reflection.Assembly]::LoadFrom($library.FullName)
-$references = @($library.FullName, 'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll')
+$references = @($library.FullName, 'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Management.dll', 'System.Windows.Forms.dll')
 if ($library.DirectoryName -match 'netstandard') { $references += [Reflection.Assembly]::Load('netstandard, Version=2.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51').Location }
 Add-Type -Path (Get-ChildItem (Join-Path $PSScriptRoot 'split-drive') -Filter '*.cs' | ForEach-Object { $_.FullName }) -ReferencedAssemblies $references
 if ($Group -contains 'all') { $Group = @('setup', 'skips', 'scopes', 'session', 'start') }

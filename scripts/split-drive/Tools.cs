@@ -112,6 +112,37 @@ public static class Win
         keybd_event(0, scan, 0x0008 | 0x0002, UIntPtr.Zero);
         return true;
     }
+    // The arrow keys need extended = true.
+    public static void Hold(byte scan, int milliseconds, bool extended)
+    {
+        uint flags = 0x0008u | (extended ? 0x0001u : 0u);
+        keybd_event(0, scan, flags, UIntPtr.Zero);
+        Thread.Sleep(milliseconds);
+        keybd_event(0, scan, flags | 0x0002u, UIntPtr.Zero);
+    }
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    public static int FrontProcess() { int id; GetWindowThreadProcessId(GetForegroundWindow(), out id); return id; }
+    // Windows lets a program change the window in front only after a key press of its own.
+    public static bool Bring(Process process)
+    {
+        for (int i = 0; i < 5 && FrontProcess() != process.Id; ++i)
+        {
+            process.Refresh();
+            keybd_event(0x12, 0x38, 0, UIntPtr.Zero);
+            keybd_event(0x12, 0x38, 2, UIntPtr.Zero);
+            SetForegroundWindow(process.MainWindowHandle);
+            Thread.Sleep(400);
+        }
+        return FrontProcess() == process.Id;
+    }
+    // The window of one player, by the arguments that the launcher gave it. Player numbers are unique over both launchers.
+    public static Process Player(int player)
+    {
+        using (var search = new System.Management.ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'CrysisSplitScreen.exe'"))
+            foreach (System.Management.ManagementBaseObject found in search.Get())
+                if (Regex.IsMatch("" + found["CommandLine"], @"-split_player\s+" + player + @"\b")) return Process.GetProcessById(Convert.ToInt32(found["ProcessId"]));
+        throw new Fail("player " + player + " has no window");
+    }
     public static void Shift(bool down) { keybd_event(0x10, 0x2A, down ? 0u : 2u, UIntPtr.Zero); }
 
     // What lies on top at the middle of a view: "" = a game window of just this place and size.

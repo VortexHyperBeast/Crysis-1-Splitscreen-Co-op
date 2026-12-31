@@ -62,6 +62,12 @@ public class Pads : IDisposable
         m_pads[slot].SetAxisValue(Xbox360Axis.RightThumbX, (short)(x * 32767));
         m_pads[slot].SetAxisValue(Xbox360Axis.RightThumbY, (short)(y * 32767));
     }
+    public void LeftStick(int slot, double x, double y)
+    {
+        if (m_pads[slot] == null) return;
+        m_pads[slot].SetAxisValue(Xbox360Axis.LeftThumbX, (short)(x * 32767));
+        m_pads[slot].SetAxisValue(Xbox360Axis.LeftThumbY, (short)(y * 32767));
+    }
     public void Tap(int slot, Xbox360Button button) { Tap(slot, button, 120); }
     public void Tap(int slot, Xbox360Button button, int milliseconds)
     {
@@ -76,6 +82,7 @@ public class Pads : IDisposable
         Trigger(slot, true, false);
         Trigger(slot, false, false);
         RightStick(slot, 0, 0);
+        LeftStick(slot, 0, 0);
     }
     public void Dispose() { for (int i = 3; i >= 0; --i) Unplug(i); m_client.Dispose(); }
 }

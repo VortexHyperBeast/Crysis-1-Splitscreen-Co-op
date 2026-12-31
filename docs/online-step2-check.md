@@ -30,3 +30,11 @@ page=choice|setup|code|notice split= choice= key= code=`. Mouse test places (`mo
 12. **Splitscreen basics** (driver groups setup, session, skips): as with the last splitscreen build. Only 127.0.0.1 in use.
 
 Report once: passed / failed per number, and the key log lines for failures.
+
+## By script: step 1, points 2 to 5 and 12
+
+`scripts\split-drive.ps1 -Crysis <folder> -ViGEm <folder> -Group online` (works with test156; needs 3 free controller places; about 10 minutes).
+It starts host and guest itself (player 1 on the keyboard, players 2 to 4 on virtual pads) and checks: own controls, grenade and shots
+of player 3, reviving both ways between the "PCs", player 4 in player 1's car, the skip vote of all four, player 4 leaving and coming back, a
+complete but wrong code, LEAVE GAME by the host with F2. F2 is only for the player with keyboard and mouse: with `-KeyboardPlayer 0`
+it does nothing on purpose, in windows of every size; there BACK opens the pause menu.
