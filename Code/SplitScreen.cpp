@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
+#include "SplitButtons.h"
 
 #include <ICmdLine.h>
 #include <IInput.h>
@@ -889,7 +890,7 @@ void UpdateTeam()
         {
             bool taken = false;
             for (const SplitScreen::TeamPlayer& player : team.players) taken = taken || (player.in && player.pad == pad);
-            if (!taken && (team.connected & ~before.connected & (1u << pad))) text.Format("PAD %d CONNECTED: PRESS START TO JOIN", pad + 1);
+            if (!taken && (team.connected & ~before.connected & (1u << pad))) text.Format(SplitButtons::Hint("PAD %d CONNECTED: PRESS {START} TO JOIN"), pad + 1);
         }
     if (!text.empty()) ShowNotice(text);
 }
@@ -960,6 +961,7 @@ void SplitScreen::Init()
     if (const char* subtitles = Arg("split_subtitles")) g_subtitles = atoi(subtitles);
     if (const char* tags = Arg("split_tags")) g_tags = g_tagsSetup = atoi(tags) != 0;
     LoadSettings();
+    SplitButtons::Current() = ReadButtons(Profile());
     if (const char* cinema = Arg("split_cinema"))
     {
         int x = 0, y = 0, w = 0, h = 0;
@@ -1346,6 +1348,36 @@ string SplitScreen::ReadTeam()
 bool SplitScreen::Enabled() { return g_player > 0; }
 bool SplitScreen::PadPlayer() { return g_player > 0 && !g_kbm; }
 bool SplitScreen::PauseByPad() { return g_player > 0 && (!g_kbm || (g_backSeen && GetTickCount() - g_backSeen < 500)); }
+int SplitScreen::ReadButtons(int profile)
+{
+    char path[MAX_PATH + 64], word[32] = {};
+    sprintf_s(path, "%s\\Player%d\\buttons.cfg", DataFolder().c_str(), profile);
+    if (FILE* file = fopen(path, "r"))
+    {
+        if (fscanf(file, "names %31s", word) != 1) word[0] = 0;
+        fclose(file);
+    }
+    return stricmp(word, "playstation") ? SplitButtons::Style_Xbox : SplitButtons::Style_PlayStation;
+}
+void SplitScreen::WriteButtons(int profile, int style)
+{
+    const string folder = DataFolder();
+    if (folder.empty() || profile < 1) return;
+    char path[MAX_PATH + 64];
+    sprintf_s(path, "%s\\Player%d", folder.c_str(), profile);
+    SHCreateDirectoryExA(nullptr, path, nullptr);
+    strcat_s(path, "\\buttons.cfg");
+    FILE* file = fopen(path, "w");
+    if (!file) return;
+    fprintf(file, "names %s\n", style == SplitButtons::Style_PlayStation ? "playstation" : "xbox");
+    fclose(file);
+}
+void SplitScreen::SetButtons(int style)
+{
+    SplitButtons::Current() = style;
+    WriteButtons(Profile(), style);
+    CryLogAlways("[SplitScreen] Button names: %s", SplitButtons::StyleName(style));
+}
 void SplitScreen::KeepSettings()
 {
     ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController");

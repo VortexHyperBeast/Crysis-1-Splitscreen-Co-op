@@ -48,7 +48,7 @@ public:
     enum { MaxPlayers = 4 };
     // ONLINE CO-OP uses the same setup page for the players of this PC, between two pages of its own (SplitOnline.h).
     enum EPage { Page_Setup, Page_Choice, Page_Code, Page_Notice };
-    enum ERow { Row_Players, Row_Layout, Row_Keyboard, Row_Chapter, Row_Difficulty, Row_Subtitles, Row_Sound, Row_Tags, Row_Start, Row_Cancel, Row_Count };
+    enum ERow { Row_Players, Row_Layout, Row_Keyboard, Row_Chapter, Row_Difficulty, Row_Subtitles, Row_Sound, Row_Buttons, Row_Tags, Row_Start, Row_Cancel, Row_Count };
 
 private:
     void DrawTeammates(IActor* local) const;
@@ -140,7 +140,7 @@ private:
     void Save() const;
     void Draw();
     float m_deadSince = 0;
-    enum EPauseRow { Pause_Resume, Pause_Team, Pause_LookSpeed, Pause_Invert, Pause_Tags, Pause_Leave, Pause_Count };
+    enum EPauseRow { Pause_Resume, Pause_Team, Pause_LookSpeed, Pause_Invert, Pause_Buttons, Pause_Tags, Pause_Leave, Pause_Count };
     bool m_paused = false;
     bool m_leaveAsked = false;   // LEAVE GAME was chosen: asks once more
     int m_pauseRow = Pause_Resume;
@@ -226,5 +226,10 @@ private:
     int m_difficulty = 2;       // 1-4
     bool m_soundPlayer1Only = false;
     bool m_tags = false;        // teammate tags and edge markers (off by default)
+    int m_buttons = 0;          // names of the buttons (SplitButtons::Style), 2 = the players have different ones
+    int m_ownButtons[MaxPlayers] = {};
+    bool m_buttonsMixed = false;
+    void ReadButtons();
+    void ChangeButtons(int direction);
     int m_subtitles = 1;        // 0 off, 1 all, 2 cutscenes only
 };

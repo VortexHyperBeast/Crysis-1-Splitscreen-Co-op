@@ -106,7 +106,17 @@ foreach(unit HUD/HUD HUD/HUDRadar HUD/HUDMissionObjectiveSystem HUD/HUDTextEvent
         coop_objective_replace(source
             "\t\t\tm_animSubtitles.GetFlashPlayer()->Render();"
             "\t\t\tif (!SplitScreen::PadPaused()) m_animSubtitles.GetFlashPlayer()->Render();")
-        coop_objective_replace(source "#include \"CoopCombat.h\"" "#include \"CoopCombat.h\"\nnamespace SplitScreen { bool PadPaused(); }")
+        coop_objective_replace(source "#include \"CoopCombat.h\"" "#include \"CoopCombat.h\"\n#include \"SplitButtons.h\"\nnamespace SplitScreen { bool PadPaused(); bool PadPlayer(); }")
+        # The buttons in the game's own hints: named as this player has chosen, and by what they do in our pad layout.
+        coop_objective_replace(source
+            "const bool bPreferXI = g_pGame && g_pGame->GetMenu() && g_pGame->GetMenu()->IsControllerConnected() ? true : false;"
+            "const bool bPreferXI = SplitScreen::PadPlayer() || (g_pGame && g_pGame->GetMenu() && g_pGame->GetMenu()->IsControllerConnected() ? true : false);")
+        coop_objective_replace(source
+            "bool bFound = LookupBindInfo(actionMapName, actionName, bPreferXI, gBindInfo);"
+            "bool bFound = LookupBindInfo(actionMapName, actionName, bPreferXI, gBindInfo);\n\t\t\t\t\tCryFixedStringT<64> splitAction;\n\t\t\t\t\tTruncateToChar(actionName, splitAction);")
+        coop_objective_replace(source
+            "bFound = pLocMgr->LocalizeLabel(fullKeyName.c_str(), realKeyName);"
+            "int splitButton = SplitScreen::PadPlayer() ? SplitButtons::FromAction(splitAction.c_str()) : SplitButtons::Button_None;\n\t\t\t\t\t\tif (splitButton < 0 && (SplitScreen::PadPlayer() || SplitButtons::Current() != SplitButtons::Style_Xbox)) splitButton = SplitButtons::FromKey(keyName);\n\t\t\t\t\t\tif (splitButton >= 0)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tInsertString(inString, pos, SplitButtons::Word(splitButton));\n\t\t\t\t\t\t\tpos = inString.find(actionPrefix, pos+1);\n\t\t\t\t\t\t\tcontinue;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tbFound = pLocMgr->LocalizeLabel(fullKeyName.c_str(), realKeyName);")
         # "split_test subtitle": a line that no sound and no text file belongs to.
         coop_objective_replace(source
             "\t\t\tconst bool bFound = pLocMgr->GetSubtitle(subtitleLabel, localizedString);"

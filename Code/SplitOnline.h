@@ -80,7 +80,8 @@ inline void ChoicePage(Canvas& canvas, bool split, int selected)
         canvas.Label(400, b.y + 50, notes[i], Fit(notes[i], 15, b.w - 20, canvas.square), {0.7f, 0.75f, 0.72f}, 1, true);
     }
     Button(canvas, ChoiceArea(Choice_Back), "BACK", selected == Choice_Back);
-    canvas.Label(400, 553, "CONTROLLER: D-PAD, A SELECT, B BACK      KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK", Fit("CONTROLLER: D-PAD, A SELECT, B BACK      KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK", 15, 780, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
+    const SplitButtons::Hint how("CONTROLLER: D-PAD, {A} SELECT, {B} BACK      KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK");
+    canvas.Label(400, 553, how, Fit(how, 15, 780, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
 }
 
 // ---- Typing the code: a number pad, and a row of buttons below it. ADDRESS only once the search has found nothing.
@@ -170,7 +171,7 @@ inline void CodePage(Canvas& canvas, const Typing& t)
     Button(canvas, KeyArea(Key_Join), t.atAddress ? "OK" : "JOIN", t.selected == Key_Join);
     Button(canvas, KeyArea(Key_Back), "BACK", t.selected == Key_Back);
     if (t.offer && !t.atAddress) Button(canvas, KeyArea(Key_Address), "HOST'S ADDRESS", t.selected == Key_Address);
-    const char* pads = t.atAddress ? "CONTROLLER: A TYPES, X DELETES, START IS OK, B BACK" : "CONTROLLER: A TYPES, X DELETES, START JOINS, B BACK";
+    const SplitButtons::Hint pads(t.atAddress ? "CONTROLLER: {A} TYPES, {X} DELETES, {START} IS OK, {B} BACK" : "CONTROLLER: {A} TYPES, {X} DELETES, {START} JOINS, {B} BACK");
     const char* keys = t.atAddress ? "KEYBOARD: TYPE IT OR CTRL + V, ENTER IS OK, ESC BACK" : "KEYBOARD: TYPE IT OR CTRL + V, ENTER JOINS, ESC BACK";
     canvas.Label(400, 533, pads, Fit(pads, 15, 780, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
     canvas.Label(400, 553, keys, Fit(keys, 15, 780, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
@@ -241,7 +242,7 @@ inline void GatherPage(Canvas& canvas, const Gathering& g)
     const char* dots[] = {"", ".", "..", "..."};
     char text[96];
     if (g.begun) sprintf(text, "THE GAME BEGINS ONCE EVERYBODY HAS LOADED%s", dots[int(g.time * 2) & 3]);
-    else if (g.host) sprintf(text, "%d OF 4 ARE HERE.  PRESS %s TO BEGIN", players, g.keyboard ? "ENTER OR START" : "START");
+    else if (g.host) sprintf(text, "%d OF 4 ARE HERE.  PRESS %s TO BEGIN", players, SplitButtons::Hint(g.keyboard ? "ENTER OR {START}" : "{START}").text);
     else sprintf(text, "WAITING FOR THE HOST TO BEGIN%s", dots[int(g.time * 2) & 3]);
     canvas.Label(400, 480, text, Fit(text, 22, 760, canvas.square), g.host && !g.begun ? Color{1, 0.93f, 0.75f} : Color{0.85f, 0.85f, 0.85f}, 1, true);
     if (g.host && !g.begun)
@@ -249,7 +250,7 @@ inline void GatherPage(Canvas& canvas, const Gathering& g)
         const char* late = "WHO COMES LATER CAN STILL JOIN WHILE YOU PLAY: THE CODE IS IN THE PAUSE MENU";
         canvas.Label(400, 514, late, Fit(late, 16, 780, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
     }
-    const char* leave = g.keyboard ? "LEAVE: ALT + F4, OR HOLD B" : "HOLD B TO LEAVE";
+    const SplitButtons::Hint leave(g.keyboard ? "LEAVE: ALT + F4, OR HOLD {B}" : "HOLD {B} TO LEAVE");
     canvas.Label(400, 553, leave, Fit(leave, 15, 780, canvas.square), {0.5f, 0.55f, 0.52f}, 1, true);
 }
 

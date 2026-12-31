@@ -2,6 +2,9 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## Menu, names and buttons (own branch, not in the game yet)
+- Setting BUTTON NAMES: XBOX or PLAYSTATION, on the setup screen (for all players of this PC) and in every player's pause menu (their own, saved). It changes the names in our menus and hints and in the game's own hints, and draws cross, circle, square and triangle. The buttons do what they did.
+
 ## Online co-op, step 1 (own branch, not in the game yet)
 - Players on two or more PCs in one game, up to 4 in total, each PC with its own split-screen. So far only with launcher options (`-Host`, `-Join <code>`); the menu comes in step 2.
 - Step 2: ONLINE CO-OP button below SPLITSCREEN CO-OP. SPLITSCREEN CO-OP YES / NO, HOST, JOIN; typing the code with controller, keyboard, mouse or Ctrl + V; a waiting screen with the code and the players of all PCs, where the host presses START; the code in the pause menu. Its settings and its CONTINUE are separate from split-screen's.

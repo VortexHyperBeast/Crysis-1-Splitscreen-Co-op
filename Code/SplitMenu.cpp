@@ -24,7 +24,7 @@
 // See SplitMenu.h. Layout in the game's 800x600 menu coordinates.
 namespace
 {
-const float kRowX = 30, kRowY = 80, kRowW = 300, kRowH = 34, kRowStep = 40;
+const float kRowX = 30, kRowY = 80, kRowW = 300, kRowH = 32, kRowStep = 36;
 const float kMonX = 360, kMonY = 84, kMonW = 410, kMonH = 250;
 const float kTrayY = 356, kChipW = 92, kChipH = 30, kChipStep = 102;
 
@@ -514,6 +514,7 @@ void CSplitMenu::Open()
     ShowFlashMenu(false);
     // Pads already joined stay; free pads still have to press A.
     for (int i = 0; i < MaxPlayers; ++i) { m_pads[i].previous = m_pads[i].buttons; m_pads[i].waitRest = true; m_pads[i].lastLogged = -1; m_pads[i].restFrom = Now(); }
+    ReadButtons();
     CryLogAlways("[SplitScreen] Menu opened");
     LogScreen("opened");
 }
@@ -708,7 +709,7 @@ void CSplitMenu::Update()
         if (pad.Pressed(Pad_Start))
         {
             m_row = Row_Start;
-            m_message.Format("PAD %d IS IN AS PLAYER %d: PRESS A TO START THE GAME", i + 1, player + 1);
+            m_message.Format(SplitButtons::Hint("PAD %d IS IN AS PLAYER %d: PRESS {A} TO START THE GAME"), i + 1, player + 1);
             m_messageUntil = Now() + 4;
             continue;
         }
@@ -768,7 +769,7 @@ bool CSplitMenu::UpdatePointer(int index, int player, float time)
     // A would press the selected row, START GAME at first, although the pointer is on a pad.
     if (player >= 0 && pad.Pressed(Pad_A) && SetupPadAt(pointer.x, pointer.y) >= 0)
     {
-        m_message = "HOLD RT TO GRAB A PAD, LET GO TO DROP IT";
+        m_message = SplitButtons::Hint("HOLD {RT} TO GRAB A PAD, LET GO TO DROP IT").text;
         m_messageUntil = now + 3;
         return true;
     }
@@ -814,6 +815,7 @@ string CSplitMenu::RowText(int row) const
     case Row_Difficulty: value = kDifficulties[m_difficulty]; break;
     case Row_Subtitles: value = m_subtitles == 0 ? "OFF" : m_subtitles == 1 ? "ON" : "CUTSCENES ONLY"; break;
     case Row_Sound: value = m_soundPlayer1Only ? "PLAYER 1 ONLY" : "ALL PLAYERS"; break;
+    case Row_Buttons: value = m_buttons == 2 ? "EACH PLAYER'S OWN" : SplitButtons::StyleName(m_buttons); break;
     case Row_Tags: value = m_tags ? "ON" : "OFF"; break;
     }
     // No arrows where there is nothing to choose.
@@ -836,7 +838,7 @@ void CSplitMenu::ClickRow(float x, float y, bool back)
 
 void CSplitMenu::LogState(bool mainMenu)
 {
-    static const char* const rows[] = {"PLAYERS", "SCREEN", "KEYBOARD", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND", "TAGS", "START", "CANCEL"};
+    static const char* const rows[] = {"PLAYERS", "SCREEN", "KEYBOARD", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND", "BUTTONS", "TAGS", "START", "CANCEL"};
     string state;
     if (!m_open) state.Format("open=0 mainmenu=%d", mainMenu ? 1 : 0);
     else
@@ -895,6 +897,7 @@ void CSplitMenu::Change(int row, int direction)
     case Row_Difficulty: if (m_online && m_joinGame) break; m_difficulty = (m_difficulty - 1 + direction + 4) % 4 + 1; break;
     case Row_Subtitles: m_subtitles = (m_subtitles + direction + 3) % 3; break;
     case Row_Sound: m_soundPlayer1Only = !m_soundPlayer1Only; break;
+    case Row_Buttons: ChangeButtons(direction); break;
     case Row_Tags: m_tags = !m_tags; break;
     }
 }
@@ -939,6 +942,24 @@ bool CSplitMenu::HasInput(int player) const
     return m_keyboardPlayer == player + 1 || (m_padOf[player] >= 0 && m_pads[m_padOf[player]].connected);
 }
 
+// BUTTON NAMES on the setup screen: for everybody on this PC, or as each player has chosen for themselves.
+void CSplitMenu::ReadButtons()
+{
+    for (int p = 0; p < MaxPlayers; ++p) m_ownButtons[p] = SplitScreen::ReadButtons(p + 1);
+    m_buttons = m_ownButtons[0];
+    for (int style : m_ownButtons) if (style != m_buttons) { m_buttons = 2; break; }
+    m_buttonsMixed = m_buttons == 2;
+    SplitButtons::Current() = m_buttons == 1 ? 1 : 0;
+}
+void CSplitMenu::ChangeButtons(int direction)
+{
+    const int count = m_buttonsMixed ? 3 : 2;
+    m_buttons = (m_buttons + direction + count) % count;
+    for (int p = 0; p < MaxPlayers; ++p) SplitScreen::WriteButtons(p + 1, m_buttons == 2 ? m_ownButtons[p] : m_buttons);
+    SplitButtons::Current() = m_buttons == 1 ? 1 : 0;
+    CryLogAlways("[SplitScreen] Menu: button names %s", RowText(Row_Buttons).c_str());
+}
+
 int CSplitMenu::Joined() const
 {
     int joined = 0;
@@ -951,7 +972,7 @@ void CSplitMenu::Start()
     const int joined = Joined();
     if (!joined)
     {
-        m_message = "NOBODY HAS JOINED YET: PRESS START ON A CONTROLLER";
+        m_message = SplitButtons::Hint("NOBODY HAS JOINED YET: PRESS {START} ON A CONTROLLER").text;
         CryLogAlways("[SplitScreen] Menu: START GAME, but nobody has joined");
         m_messageUntil = Now() + 4;
         return;
@@ -1301,14 +1322,34 @@ void CSplitMenu::DrawLabelWide(float x, float y, const char* text, float size, f
     font->SetSize(vector2f(size * sx, size));
     font->SetSameSize(false);
     font->SetColor(ColorF(r, g, b, a));
+    // The symbols of a PlayStation controller's buttons are drawn over spaces: every letter is equally wide.
+    const char* shown = text;
+    char plain[256];
+    bool symbols = false;
+    size_t length = 0;
+    for (; text[length] && length < sizeof(plain) - 1; ++length)
+    {
+        const bool symbol = SplitButtons::IsSymbol(text[length]);
+        symbols = symbols || symbol;
+        plain[length] = symbol ? ' ' : text[length];
+    }
+    plain[length] = 0;
+    if (symbols) shown = plain;
     if (center)
     {
         // GetTextSize answers in screen pixels; the layout is in 800x600.
-        float width = font->GetTextSize(text).x;
+        float width = font->GetTextSize(shown).x;
         if (gEnv->pRenderer->GetWidth() > 0) width *= 800.0f / gEnv->pRenderer->GetWidth();
         x -= width * 0.5f;
     }
-    font->DrawString(x, y, text);
+    font->DrawString(x, y, shown);
+    if (!symbols) return;
+    const float cell = font->GetTextSize("MMMMMMMM").x / 8 * (gEnv->pRenderer->GetWidth() > 0 ? 800.0f / gEnv->pRenderer->GetWidth() : 1);
+    SMenuCanvas canvas(*this);
+    canvas.square = sx;
+    const SplitArt::Color color = {r, g, b};
+    for (size_t i = 0; i < length; ++i)
+        if (SplitButtons::IsSymbol(text[i])) SplitArt::Symbol(canvas, text[i], x + (i + 0.5f) * cell - size * 0.25f * sx, y, size, color, a);
 }
 
 void CSplitMenu::OnPostUpdate(float)
@@ -1870,6 +1911,7 @@ void CSplitMenu::ChangePause(int direction, bool wrap)
     {
         if (ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController")) invert->Set(invert->GetIVal() ? 0 : 1);
     }
+    else if (m_pauseRow == Pause_Buttons) { SplitScreen::SetButtons(SplitButtons::Current() ? 0 : 1); return; }
     else if (m_pauseRow == Pause_Tags) SplitScreen::SetTeammateTags(!SplitScreen::TeammateTags());
     else return;
     SplitScreen::KeepSettings();
@@ -1948,14 +1990,14 @@ void CSplitMenu::UpdatePause()
     if (pad.nav) CryLogAlways("[SplitTest] PAUSE move=%d buttons=%d stick=%.2f,%.2f", int(pad.nav), int(pad.buttons), x, y);
     static string s_logged;
     string state;
-    state.Format("open=%d row=%d leaveAsked=%d", m_paused ? 1 : 0, m_pauseRow, m_leaveAsked ? 1 : 0);
+    state.Format("open=%d row=%d leaveAsked=%d item=%s buttons=%s", m_paused ? 1 : 0, m_pauseRow, m_leaveAsked ? 1 : 0, PauseText(m_pauseRow).c_str(), SplitButtons::StyleName(SplitButtons::Current()));
     if (state != s_logged) CryLogAlways("[SplitTest] PAUSE %s", state.c_str());
     s_logged = state;
 }
 
 namespace
 {
-const float kPauseTop = 112, kPauseStep = 46;
+const float kPauseTop = 112, kPauseStep = 41;
 float PauseWidth(float square) { return min(760.0f, 440.0f * square); }
 }
 
@@ -1990,7 +2032,7 @@ void CSplitMenu::PauseKey(const SInputEvent& event)
         const float square = SMenuCanvas(*this).square;
         const string text = PauseText(row);
         const float middle = SplitArt::ArrowMiddle(text.c_str(), 400 - SplitArt::TextWidth(text.c_str(), 22, square) * 0.5f, 22, square);
-        const bool value = row == Pause_LookSpeed || row == Pause_Invert || row == Pause_Tags;
+        const bool value = row == Pause_LookSpeed || row == Pause_Invert || row == Pause_Buttons || row == Pause_Tags;
         m_pauseKeys |= !value ? Pad_A : x < middle ? Pad_Left : Pad_Right;
         break;
     }
@@ -2008,6 +2050,7 @@ string CSplitMenu::PauseText(int row) const
     case Pause_Team: text = "SPLITSCREEN CO-OP"; break;
     case Pause_LookSpeed: text.Format("LOOK SPEED   <  %d  >", int(g_pGameCVars->cl_controllersensitivity + 0.5f)); break;
     case Pause_Invert: text.Format("INVERT LOOK   <  %s  >", invert && invert->GetIVal() ? "ON" : "OFF"); break;
+    case Pause_Buttons: text.Format("BUTTON NAMES   <  %s  >", SplitButtons::StyleName(SplitButtons::Current())); break;
     case Pause_Tags: text.Format("TEAMMATE TAGS   <  %s  >", SplitScreen::TeammateTags() ? "ON" : "OFF"); break;
     case Pause_Leave: text = "LEAVE GAME"; break;
     }
@@ -2036,8 +2079,8 @@ void CSplitMenu::DrawPause() const
         for (int p = 0; p < MaxPlayers; ++p) if (p != index && (SplitScreen::CurrentTeam().players[p].in || (SplitScreen::CurrentTeam().remote >> p & 1))) ++others;
         const bool host = index == 0;   // player 1 is the host: the launcher ends the game for everyone
         DrawLabel(400, top + 154, others ? host ? "PLAYER 1 IS THE HOST." : "THE OTHERS PLAY ON." : "NOBODY ELSE IS PLAYING.", 20, 0.8f, 0.83f, 0.8f, 1, true);
-        DrawLabel(400, top + 178, others ? host ? "THIS ENDS THE GAME FOR ALL PLAYERS." : keys ? "PRESS F2 TO COME BACK." : "PRESS START TO COME BACK." : "THIS ENDS THE GAME.", 20, 0.8f, 0.83f, 0.8f, 1, true);
-        DrawLabel(400, top + 344, keys ? "ENTER  LEAVE      ESC  STAY" : "A  LEAVE      B  STAY", 19, 0.7f, 0.75f, 0.72f, 1, true);
+        DrawLabel(400, top + 178, SplitButtons::Hint(others ? host ? "THIS ENDS THE GAME FOR ALL PLAYERS." : keys ? "PRESS F2 TO COME BACK." : "PRESS {START} TO COME BACK." : "THIS ENDS THE GAME."), 20, 0.8f, 0.83f, 0.8f, 1, true);
+        DrawLabel(400, top + 344, SplitButtons::Hint(keys ? "ENTER  LEAVE      ESC  STAY" : "{A}  LEAVE      {B}  STAY"), 19, 0.7f, 0.75f, 0.72f, 1, true);
         return;
     }
     for (int row = 0; row < Pause_Count; ++row)
@@ -2046,10 +2089,10 @@ void CSplitMenu::DrawPause() const
         const bool selected = row == m_pauseRow;
         DrawRect(x + 14 * square, y, w - 28 * square, step - 8, selected ? kAccent[0] * 0.35f : 0.08f, selected ? kAccent[1] * 0.35f : 0.1f, selected ? kAccent[2] * 0.35f : 0.1f, 0.9f);
         if (selected) DrawRect(x + 14 * square, y, 4 * square, step - 8, kAccent[0], kAccent[1], kAccent[2], 1);
-        DrawLabel(400, y + 8, PauseText(row).c_str(), 22, 1, 1, 1, 1, true);
+        DrawLabel(400, y + 5, PauseText(row).c_str(), 22, 1, 1, 1, 1, true);
     }
-    const bool value = m_pauseRow == Pause_LookSpeed || m_pauseRow == Pause_Invert || m_pauseRow == Pause_Tags;
-    DrawLabel(400, top + 344, keys ? value ? "LEFT / RIGHT  CHANGE      ESC  BACK" : "ARROWS + ENTER, OR CLICK      ESC  BACK" : value ? "LEFT / RIGHT  CHANGE      B  BACK" : "A  SELECT      B  BACK", 19, 0.6f, 0.65f, 0.62f, 1, true);
+    const bool value = m_pauseRow == Pause_LookSpeed || m_pauseRow == Pause_Invert || m_pauseRow == Pause_Buttons || m_pauseRow == Pause_Tags;
+    DrawLabel(400, top + 344, SplitButtons::Hint(keys ? value ? "LEFT / RIGHT  CHANGE      ESC  BACK" : "ARROWS + ENTER, OR CLICK      ESC  BACK" : value ? "LEFT / RIGHT  CHANGE      {B}  BACK" : "{A}  SELECT      {B}  BACK"), 19, 0.6f, 0.65f, 0.62f, 1, true);
 }
 
 void CSplitMenu::DrawInGame()
@@ -2376,7 +2419,7 @@ void CSplitMenu::DrawOverlays()
     };
     if (SplitScreen::PadLost())
     {
-        const char* what = "RECONNECT IT, OR PRESS START ON ANOTHER ONE";
+        const SplitButtons::Hint what("RECONNECT IT, OR PRESS {START} ON ANOTHER ONE");
         const float size = SplitArt::Fit(what, 19, 740, square), edge[3] = {0.95f, 0.7f, 0.25f};
         box(54, 58, what, size, edge);
         DrawLabel(400, 60, "CONTROLLER DISCONNECTED", 22, 0.95f, 0.7f, 0.25f, 1, true);
@@ -2413,7 +2456,7 @@ void CSplitMenu::DrawOverlays()
     if (m_deadSince <= 0) m_deadSince = now;
     if (now - m_deadSince < 3) return;
     // The server brings them back by itself after 15 s (CCoopRules::UpdateAutoRespawn).
-    string prompt = SplitScreen::Pad() >= 0 ? "PRESS RT TO RESPAWN" : "PRESS FIRE TO RESPAWN";
+    string prompt = SplitButtons::Hint(SplitScreen::Pad() >= 0 ? "PRESS {RT} TO RESPAWN" : "PRESS FIRE TO RESPAWN").text;
     const int left = int(15.0f - (now - m_deadSince) + 0.999f);
     if (left > 0) { char value[16]; sprintf_s(value, "  (%d)", left); prompt += value; }
     box(396, 40, prompt.c_str(), 22, kAccent);
@@ -2470,7 +2513,7 @@ void CSplitMenu::Draw()
     DrawLabel(400, 14, !m_online ? "SPLITSCREEN CO-OP" : m_joinGame ? "ONLINE CO-OP  -  JOIN" : "ONLINE CO-OP  -  HOST", 26, kAccent[0], kAccent[1], kAccent[2], 1, true);
 
     // Options.
-    const char* labels[] = {"PLAYERS", "SCREEN", "KEYBOARD & MOUSE", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND", "TEAMMATE TAGS"};
+    const char* labels[] = {"PLAYERS", "SCREEN", "KEYBOARD & MOUSE", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND", "BUTTON NAMES", "TEAMMATE TAGS"};
     for (int row = 0; row < Row_Start; ++row)
     {
         float x, y, w, h;
@@ -2506,9 +2549,9 @@ void CSplitMenu::Draw()
         string input;
         if (m_padOf[p] >= 0) input.Format("PAD %d", m_padOf[p] + 1);
         if (m_keyboardPlayer == p + 1) input += input.empty() ? "KEYBOARD & MOUSE" : " + KB/M";
-        if (input.empty()) input = "PRESS START TO JOIN";
+        if (input.empty()) input = SplitButtons::Hint("PRESS {START} TO JOIN").text;
         const bool missing = m_padOf[p] >= 0 && !m_pads[m_padOf[p]].connected;
-        if (missing) input += HasInput(p) ? " (PAD NOT CONNECTED)" : " IS OFF: PRESS START TO JOIN";
+        if (missing) input += SplitButtons::Hint(HasInput(p) ? " (PAD NOT CONNECTED)" : " IS OFF: PRESS {START} TO JOIN").text;
         DrawLabel(x + w * 0.5f, drawn ? middle + icon * 0.5f + 5 : middle, input.c_str(), 17, missing ? 1.0f : 0.9f, missing ? 0.4f : 0.9f, missing ? 0.3f : 0.9f, 1, true);
     }
 
@@ -2529,7 +2572,7 @@ void CSplitMenu::Draw()
         string state;
         if (!m_pads[i].connected) state = "OFF";
         else if (player >= 0) state.Format("PLAYER %d", player + 1);
-        else state = "PRESS START";
+        else state = SplitButtons::Hint("PRESS {START}").text;
         DrawLabel(x + kChipW * 0.5f, kTrayY + 15, state.c_str(), 13, dim * 0.8f, dim * 0.8f, dim * 0.8f, 1, true);
     }
 
@@ -2548,9 +2591,10 @@ void CSplitMenu::Draw()
         DrawLabel(400, 462, m_message.c_str(), 21, 1, 0.45f, 0.35f, 1, true);
     // What the selected row is about.
     const char* help = "";
+    const SplitButtons::Hint later("MORE PLAYERS CAN JOIN LATER: {START} ON A CONTROLLER, WHILE YOU PLAY");
     switch (m_row)
     {
-    case Row_Players: help = m_online ? "ON THIS PC. AT MOST 4 OVER ALL PCS" : "MORE PLAYERS CAN JOIN LATER: START ON A CONTROLLER, WHILE YOU PLAY"; break;
+    case Row_Players: help = m_online ? "ON THIS PC. AT MOST 4 OVER ALL PCS" : later.text; break;
     case Row_Layout: help = m_players == 1 ? "ONE PLAYER HAS THE WHOLE SCREEN" : m_layout == 2 ? "VIEWS ON SEVERAL MONITORS" : m_players == 2 ? "CAN ALSO BE CHANGED WHILE YOU PLAY" : "EVERY PLAYER GETS A PART OF THE SCREEN"; break;
     case Row_Keyboard: help = "THIS PLAYER USES KEYBOARD AND MOUSE, AND CAN HAVE A CONTROLLER TOO"; break;
     case Row_Chapter: help = m_online && m_joinGame ? "" : "A CHAPTER STARTS FROM ITS BEGINNING"; break;
@@ -2558,10 +2602,11 @@ void CSplitMenu::Draw()
     case Row_Subtitles: help = "FOR ALL VIEWS"; break;
     case Row_Sound: help = "WHOSE GAME IS HEARD: ALL VIEWS TOGETHER, OR ONLY PLAYER 1'S"; break;
     case Row_Start: if (Joined() > 0 && Joined() < m_players) help = "STARTS WITH THE PLAYERS WHO JOINED. MORE CAN JOIN WHILE YOU PLAY"; break;
+    case Row_Buttons: help = "FOR ALL PLAYERS ON THIS PC. EVERY PLAYER CAN CHANGE THEIR OWN WHILE PLAYING"; break;
     case Row_Tags: help = "NAMES OVER TEAMMATES. EVERY PLAYER CAN CHANGE THIS WHILE PLAYING"; break;
     }
     DrawLabel(400, 420, help, 18, 0.72f, 0.77f, 0.74f, 1, true);
-    const char* pads = "PADS: START JOINS   A SELECT   X LEAVE   B BACK   RIGHT STICK MOVES A POINTER, HOLD RT TO DRAG PADS";
+    const SplitButtons::Hint pads("PADS: {START} JOINS   {A} SELECT   {X} LEAVE   {B} BACK   RIGHT STICK MOVES A POINTER, HOLD {RT} TO DRAG PADS");
     DrawLabel(400, 553, pads, SplitArt::Fit(pads, 15, 780, min(canvas.square, 1.0f)), 0.6f, 0.65f, 0.62f, 1, true);
     DrawLabel(400, 573, "KEYBOARD: ARROWS, ENTER, ESC      MOUSE: CLICK, DRAG PADS", 15, 0.6f, 0.65f, 0.62f, 1, true);
 

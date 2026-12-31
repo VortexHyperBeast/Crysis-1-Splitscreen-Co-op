@@ -21,6 +21,7 @@ fed by its own pad.
   WM_CLOSE disconnect, commands.txt hook, progress.cfg, cutscene fullscreen (`-split_cinema`).
 - `Code/SplitMenu.cpp/.h`: in-game SPLITSCREEN CO-OP screen (F2 or BACK+START), overlays drawn from `CCoopRules::Update`.
 - `Code/SplitArt.h`: drawing and geometry of the pad icons, main menu button and pads page; no engine types, so it compiles and renders outside the game.
+- `Code/SplitButtons.h`: the one place that turns a pad button into its name or symbol (BUTTON NAMES: XBOX / PLAYSTATION, `PlayerN/buttons.cfg`). Write hints as `SplitButtons::Hint("{A}  SELECT")`, never the letter itself; the game's own hints go through it in PatchObjectives.cmake (HUDTextEvents).
 - `cmake/Patch*.cmake` + `cmake/snippets/SplitPad*.inc`: source patches applied to SDK game code at build
   (PatchSplitScreen = PlayerInput aspect/sticks, HUD bars, pad layout; PatchMenus; PatchObjectives).
 - `Code/Launcher/` (C#, .NET Framework 4) = `Mods\CrysisCoop\Bin64\CrysisCoopLauncher.exe`, the launcher; same options as the old Play-SplitScreen.ps1 (removed after test137, see git). `Code/Start/`: the start from the game's own exe. Both built and tested by `scripts/build-start.ps1`. `Mod/SplitScreen/README-SplitScreen.txt`.

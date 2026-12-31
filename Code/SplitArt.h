@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include "SplitButtons.h"
 
 // Drawing and geometry of the split-screen menus: the controller icon, the main menu's
 // SPLITSCREEN CO-OP button and the page of the pause menu where pads are dragged between views.
@@ -132,6 +133,42 @@ inline void Pointer(Canvas& canvas, float x, float y, const Color& c, float a)
     arrow(0, c);
 }
 
+// A button's symbol (SplitButtons::Symbol_...) in a text: its cell begins at x, the text is size high.
+inline void Symbol(Canvas& canvas, char symbol, float x, float y, float size, const Color& c, float a)
+{
+    using namespace SplitButtons;
+    const float s = canvas.square, r = size * 0.36f, cx = x + size * 0.25f * s, cy = y + size * 0.52f, line = Greater(size * 0.085f, 0.9f);
+    const int rows = 14;
+    const float high = 2 * r / rows;
+    // One row of an outline: from out left and right of the middle inwards.
+    auto sides = [&](float top, float out, float thick)
+    {
+        if (thick >= out) { canvas.Rect(cx - out * s, top, 2 * out * s, high, c, a); return; }
+        canvas.Rect(cx - out * s, top, thick * s, high, c, a);
+        canvas.Rect(cx + (out - thick) * s, top, thick * s, high, c, a);
+    };
+    for (int i = 0; i < rows; ++i)
+    {
+        const float v = (i + 0.5f) / rows * 2 - 1, top = cy - r + i * high;   // -1 at the top, 1 at the bottom
+        if (symbol == Symbol_Cross)
+        {
+            const float out = fabsf(v) * r * 0.86f + line * 0.7f;
+            sides(top, out, Lesser(line * 1.4f, out));
+        }
+        else if (symbol == Symbol_Circle)
+        {
+            const float out = sqrtf(1 - v * v) * r, inner = r - line, in = fabsf(v) * r < inner ? sqrtf(inner * inner - v * v * r * r) : 0;
+            sides(top, out, out - in);
+        }
+        else if (symbol == Symbol_Square) sides(top, r * 0.86f, i == 0 || i == rows - 1 ? r : line);
+        else
+        {
+            const float out = (v + 1) * 0.5f * r + line * 0.6f;
+            sides(top, out, i == rows - 1 ? out : Lesser(line * 1.25f, out));
+        }
+    }
+}
+
 // A panel with one cut corner, like the game's own menu buttons.
 inline void CutPanel(Canvas& canvas, const Area& area, float cut, const Color& c, float a)
 {
@@ -184,7 +221,7 @@ inline void MainButton(Canvas& canvas, float hover, float time, bool inGame)
     }
     canvas.Rect(b.CenterX() - 16 * canvas.square, my + mh + 3, 32 * canvas.square, 4, {0.32f, 0.36f, 0.34f}, 1);
     const char* what = inGame ? "WHO PLAYS WHICH VIEW" : "1 - 4 PLAYERS ON THIS PC";
-    const char* how = inGame ? "CLICK  OR  F2" : "CLICK,  F2  OR  BACK + START";
+    const SplitButtons::Hint how(inGame ? "CLICK  OR  F2" : "CLICK,  F2  OR  {BACK} + {START}");
     canvas.Label(b.CenterX(), b.y + 150, what, Fit(what, 17, b.w - 24, canvas.square), {0.92f, 0.95f, 0.92f}, 1, true);
     canvas.Label(b.CenterX(), b.y + 169, how, Fit(how, 14, b.w - 60, canvas.square), edge, 0.75f + 0.25f * pulse, true);
 }
@@ -343,7 +380,7 @@ inline void TeamPage(Canvas& canvas, const TeamView& view)
         canvas.Label(a.CenterX(), a.y + 41, "FREE", 17, soft, 1, true);
     }
     if (view.Count() < 4)
-        line(spare ? 488.0f : 440.0f, spare ? "PRESS START ON A FREE PAD TO JOIN AS A NEW PLAYER" : "CONNECT ANOTHER PAD AND PRESS START TO JOIN", 19, kAccent, 0.7f + 0.3f * pulse);
+        line(spare ? 488.0f : 440.0f, SplitButtons::Hint(spare ? "PRESS {START} ON A FREE PAD TO JOIN AS A NEW PLAYER" : "CONNECT ANOTHER PAD AND PRESS {START} TO JOIN"), 19, kAccent, 0.7f + 0.3f * pulse);
 
     if (view.held >= 0)
         PadIcon(canvas, view.heldX, view.heldY, 50, view.Holder(view.held) >= 0 ? kPlayers[view.Holder(view.held)] : Color{0.8f, 0.85f, 0.82f}, 1, view.held + 1);
@@ -358,8 +395,8 @@ inline void TeamPage(Canvas& canvas, const TeamView& view)
     else if (view.message && *view.message) line(510, view.message, 21, view.problem ? warning : white, 1);
     char keys[160];
     if (view.mouse) snprintf(keys, sizeof(keys), "MOUSE  DRAG      %s%sESC  BACK", view.layout ? "L  " : "", view.layout ? view.layout : "");
-    else if (view.held >= 0) snprintf(keys, sizeof(keys), "STICK  CHOOSE A VIEW      A  DROP HERE      B  PUT BACK");
-    else snprintf(keys, sizeof(keys), "A  PICK UP      %s%sB  BACK", view.layout ? "Y  " : "", view.layout ? view.layout : "");
-    line(564, keys, 20, soft, 1);
+    else if (view.held >= 0) snprintf(keys, sizeof(keys), "STICK  CHOOSE A VIEW      {A}  DROP HERE      {B}  PUT BACK");
+    else snprintf(keys, sizeof(keys), "{A}  PICK UP      %s%s{B}  BACK", view.layout ? "{Y}  " : "", view.layout ? view.layout : "");
+    line(564, SplitButtons::Hint(keys), 20, soft, 1);
 }
 }

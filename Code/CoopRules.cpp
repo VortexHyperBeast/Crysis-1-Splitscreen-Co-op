@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
+#include "SplitButtons.h"
 #include "SplitTest.h"
 #include "CoopRules.h"
 #include "CoopEntityUpdate.h"
@@ -664,8 +665,8 @@ void CCoopRules::DrawCutsceneVote()
     const bool press = SplitScreen::InSkipScene();
     // One view for all players, so it names those who still have to press.
     if (m_voteCount > 0 && !m_voteMissing.empty())
-        text.Format("Skip: %d/%d - waiting for player %s (%s)", m_voteCount, m_voteEligible, m_voteMissing.c_str(), press ? "B / Start / Back" : "hold Back / F5");
-    else text.Format(press ? "Press B / Start / Back (F5) to skip (%d/%d)" : "Hold Back / F5 to vote skip (%d/%d)", m_voteCount, m_voteEligible);
+        text.Format("Skip: %d/%d - waiting for player %s (%s)", m_voteCount, m_voteEligible, m_voteMissing.c_str(), SplitButtons::Hint(press ? "{B} / {START} / {BACK}" : "hold {BACK} / F5").text);
+    else text.Format(SplitButtons::Hint(press ? "Press {B} / {START} / {BACK} (F5) to skip (%d/%d)" : "Hold {BACK} / F5 to vote skip (%d/%d)"), m_voteCount, m_voteEligible);
     menu.DrawLeft(y, text.c_str(), 15);
 }
 

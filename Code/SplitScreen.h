@@ -113,6 +113,10 @@ bool PauseByPad();
 bool PadPlayer();
 // The pause menu's settings, kept per player in PlayerN/pausemenu.cfg: written at every change.
 void KeepSettings();
+// Names or symbols of the buttons in all hints (SplitButtons.h), kept per player in PlayerN/buttons.cfg.
+void SetButtons(int style);                    // this window's player
+int ReadButtons(int profile);                 // for the setup screen: folder PlayerN
+void WriteButtons(int profile, int style);
 // While the pause menu is open the game sees the pad at rest, and after it until its buttons are up.
 void SetPadPaused(bool paused);
 bool PadPaused();

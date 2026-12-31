@@ -1017,7 +1017,7 @@ public partial class Driver
         m_player[player].Need("Pause menu opened", 5, "BACK did not open the pause menu of player " + player);
         Thread.Sleep(1000);
         m_pads.Tap(Slot(player), Xbox360Button.Up);   // from RESUME up to LEAVE GAME
-        m_player[player].Need(@"\[SplitTest\] PAUSE open=1 row=5", 4, "the pause menu did not go to LEAVE GAME");
+        m_player[player].Need(@"\[SplitTest\] PAUSE open=1 (row=5 leaveAsked=\d\s|[^\r\n]*item=LEAVE GAME)", 4, "the pause menu did not go to LEAVE GAME");
         m_pads.Tap(Slot(player), Xbox360Button.A);
         m_player[player].Need(@"leaveAsked=1", 4, "LEAVE GAME did not ask again");
         m_pads.Tap(Slot(player), Xbox360Button.A);
@@ -1286,7 +1286,7 @@ public partial class Driver
             m_player[1].Need("Pause menu opened", 5, "F2 did not open the keyboard player's pause menu");
             Thread.Sleep(1000);
             KeyOne(0x48, 120, true);
-            m_player[1].Need(@"\[SplitTest\] PAUSE open=1 row=5", 4, "the pause menu did not go to LEAVE GAME");
+            m_player[1].Need(@"\[SplitTest\] PAUSE open=1 (row=5 leaveAsked=\d\s|[^\r\n]*item=LEAVE GAME)", 4, "the pause menu did not go to LEAVE GAME");
             Shot("host-pause");
             KeyOne(0x1C, 120, false);
             m_player[1].Need("leaveAsked=1", 4, "LEAVE GAME did not ask again");
