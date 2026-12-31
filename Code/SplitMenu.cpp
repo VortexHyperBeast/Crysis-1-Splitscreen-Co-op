@@ -590,6 +590,10 @@ void CSplitMenu::PollPads()
         pad.ly = pad.connected ? state.ly / 32767.0f : 0;
         pad.rx = pad.connected ? state.rx / 32767.0f : 0;
         pad.ry = pad.connected ? state.ry / 32767.0f : 0;
+        // Tells a press that never arrived from one that did nothing.
+        const unsigned short pressed = static_cast<unsigned short>(pad.buttons & ~pad.previous & (Pad_A | Pad_B | Pad_Start));
+        if (m_open && pressed && SplitTest::Enabled())
+            CryLogAlways("[SplitTest] PRESS pad %d buttons %04x, noted by the watcher %04x, %.2f s after opening", i + 1, int(pressed), int(taps), Now() - m_openedAt);
         const bool waited = pad.waitRest;
         ReadDirections(pad);
         // What a pad does while the screen opens, for a stick that is still held.

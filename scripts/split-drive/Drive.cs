@@ -1330,20 +1330,34 @@ public partial class Driver
     // OK on the page with the launcher's message. A second press tells whether only the first one got lost.
     void CloseNotice()
     {
-        Tap(Xbox360Button.A);
+        // Whether Windows saw the press at all, on which place and for how long, and which window had the keys then.
+        m_menu.Mark();
+        string front = Win.Front();
+        int place = m_pads.Place(0), before = Win.Buttons(place);
         var watch = Stopwatch.StartNew();
+        double seen = -1, last = -1;
+        m_pads.Set(0, Xbox360Button.A, true);
+        while (watch.ElapsedMilliseconds < 300)
+        {
+            if (watch.ElapsedMilliseconds >= 120) m_pads.Set(0, Xbox360Button.A, false);
+            int now = Win.Buttons(place);
+            if (now > 0 && (now & 0x1000) != 0) { last = watch.ElapsedMilliseconds; if (seen < 0) seen = last; }
+            Thread.Sleep(5);
+        }
+        string press = "pressed A at " + DateTime.Now.ToString("HH:mm:ss.fff") + " on place " + (place + 1) + " (buttons before: " + before + "), Windows saw it " + (seen < 0 ? "NOT AT ALL" : "from " + seen + " to " + last + " ms") + ", in front: " + front;
+        Say(press);
         if (Online("join page=code", 25) != null)
         {
             // A menu that stands still for a moment after its start takes the press late; one that loses it never does.
             double late = watch.Elapsed.TotalSeconds;
             Say("The message page closed " + Text(late) + " s after the press");
-            if (late > 3) Result("menu 7 OK on the message page", "LOOK", "the press counted only after " + Text(late) + " s; " + MenuLife());
+            if (late > 3) Result("menu 7 OK on the message page", "LOOK", "the press counted only after " + Text(late) + " s; " + press + "; " + MenuLife());
             return;
         }
         string life = MenuLife(), picture = Shot("notice-stays");
         m_menu.Mark();
         m_pads.Tap(0, Xbox360Button.A, 400);
-        throw new Fail("OK did not lead to the code page; a second, longer press " + (Online("join page=code", 5) != null ? "did" : "did not either") + "; " + life + "; picture " + picture);
+        throw new Fail("OK did not lead to the code page; a second, longer press " + (Online("join page=code", 5) != null ? "did" : "did not either") + "; " + press + "; " + life + "; picture " + picture);
     }
     // One point of the menu; after a failure the next one starts with a new menu.
     void MenuPoint(string name, Action test)
