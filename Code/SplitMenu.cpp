@@ -383,6 +383,11 @@ void CSplitMenu::PressKey(int key)
 
 void CSplitMenu::OnlineInput(int up, int side, bool accept, bool back, int pad)
 {
+    if ((accept || back) && m_navLogs < 60)
+    {
+        ++m_navLogs;
+        CryLogAlways("[SplitScreen] Menu: %s on online page %d, pad %d, %.2f s after opening", accept ? "OK" : "back", int(m_page), pad + 1, Now() - m_openedAt);
+    }
     if (m_page == Page_Notice)
     {
         // Back to where it can be tried again; the code is still there.
