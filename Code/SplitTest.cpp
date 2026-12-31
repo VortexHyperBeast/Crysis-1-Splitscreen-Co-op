@@ -1123,6 +1123,19 @@ void PlaceWeapon(CActor* player, const char* name)
     CryLogAlways("[SplitTest] weapon: no free floor around %s", player->GetEntity()->GetName());
 }
 
+// An accessory they carry, put on the weapon in their hands: the way the weapon menu does it.
+void Attach(CActor* player, const char* accessory)
+{
+    IItem* item = player->GetCurrentItem();
+    CWeapon* weapon = item ? static_cast<CWeapon*>(item->GetIWeapon()) : nullptr;
+    IEntityClass* type = gEnv->pEntitySystem->GetClassRegistry()->FindClass(accessory);
+    const bool carried = type && player->GetInventory() && player->GetInventory()->GetCountOfClass(accessory) > 0;
+    const bool on = weapon && weapon->GetAccessory(accessory);
+    CryLogAlways("[SplitTest] attach: %s, %s on %s, carried=%d already on=%d", player->GetEntity()->GetName(), accessory,
+        weapon ? weapon->GetEntity()->GetClass()->GetName() : "no weapon", carried ? 1 : 0, on ? 1 : 0);
+    if (weapon && carried && !on) weapon->SwitchAccessory(accessory);
+}
+
 void GiveGrenades(CActor* player)
 {
     IEntityClass* type = gEnv->pEntitySystem->GetClassRegistry()->FindClass("explosivegrenade");
@@ -1433,6 +1446,7 @@ void Command(IConsoleCmdArgs* args)
         if (player && mate) Front(player, mate, float(atof(arg(4))));
     }
     else if (!stricmp(verb, "weapon") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) PlaceWeapon(actor, *arg(3) ? arg(3) : "FY71"); }
+    else if (!stricmp(verb, "attach") && *arg(2) && *arg(3)) { if (CActor* actor = PlayerArg(arg(2))) Attach(actor, arg(3)); }
     else if (!stricmp(verb, "grenade") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) GiveGrenades(actor); }
     else if (!stricmp(verb, "ladder") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) ToLadder(actor, max(1, atoi(arg(3))), arg(4), arg(5)); }
     else if (!stricmp(verb, "goto") && args->GetArgCount() > 5)
@@ -1936,6 +1950,20 @@ void SplitTest::UpdateFrames()
             CryLogAlways("[SplitTest] HANDS %s health=%d vehicle=%d scene=%d away=%s time=%02d:%02d:%02d.%03d", hands.c_str(), actor ? actor->GetHealth() : 0,
                 actor && actor->GetLinkedVehicle() ? 1 : 0, SplitScreen::CinemaOn() || g_pGame->GetIGameFramework()->GetIViewSystem()->IsPlayingCutScene() ? 1 : 0,
                 away ? away->GetEntity()->GetClass()->GetName() : "none", clock.wHour, clock.wMinute, clock.wSecond, clock.wMilliseconds);
+        }
+        // The sight on it, and whether they look through it.
+        static string s_sight;
+        string sight;
+        if (CWeapon* weapon = item ? static_cast<CWeapon*>(item->GetIWeapon()) : nullptr)
+        {
+            const char* on = "none";
+            for (const char* scope : { "SniperScope", "AssaultScope", "Reflex" }) if (weapon->GetAccessory(scope)) on = scope;
+            sight.Format("%s sight=%s zoomed=%d", hands.c_str(), on, weapon->IsZoomed() ? 1 : 0);
+        }
+        if (sight != s_sight)
+        {
+            s_sight = sight;
+            CryLogAlways("[SplitTest] SIGHT %s", sight.c_str());
         }
     }
     static float s_since = -1, s_last = 0, s_slowest = 0;

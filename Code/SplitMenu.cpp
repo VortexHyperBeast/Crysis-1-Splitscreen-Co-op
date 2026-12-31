@@ -282,6 +282,7 @@ void CSplitMenu::Close()
 {
     if (!m_open) return;
     m_open = false;
+    m_closedAt = Now();
     InterlockedIncrement(&g_tapRun);
     if (gEnv->pInput && gEnv->pInput->GetExclusiveListener() == this) gEnv->pInput->SetExclusiveListener(m_previousExclusive);
     m_previousExclusive = nullptr;
@@ -1003,9 +1004,27 @@ bool CSplitMenu::ButtonMouse(int x, int y, EHARDWAREMOUSEEVENT event)
     return over && event != HARDWAREMOUSEEVENT_MOVE;
 }
 
+// BACK + START opens the co-op screen. The main menu must not hear it: there BACK asks whether to quit the game, and
+// a START that comes a frame before our screen says yes. B goes back as before. After our screen was closed the
+// main menu hears no pad for a moment, or the B that closed it would ask the same question.
+bool CSplitMenu::PadOpensScreen(const SInputEvent& event) const
+{
+    if (m_inGame || event.deviceId != eDI_XI || event.state != eIS_Pressed || !OnMainMenu()) return false;
+    if (event.keyId == eKI_XI_Back || Now() < m_closedAt + 0.4f) return true;
+    if (event.keyId != eKI_XI_Start) return false;
+    for (int i = 0; i < MaxPlayers; ++i)
+    {
+        SXInputState state = {};
+        XInputGetStateFn getState = XInput();
+        if (m_pads[i].connected && getState && getState(DWORD(i), &state) == ERROR_SUCCESS && (state.buttons & Pad_Back)) return true;
+    }
+    return false;
+}
+
 // The menu's own buttons are found with the D-pad or the arrow keys; this one lies to the right of them.
 bool CSplitMenu::ButtonKey(const SInputEvent& event)
 {
+    if (PadOpensScreen(event)) return true;
     if (!m_framework || !m_buttonShown || event.state != eIS_Pressed) return false;
     switch (event.keyId)
     {

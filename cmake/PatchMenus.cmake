@@ -149,6 +149,10 @@ coop_replace_menu_fragment(coop_flash_menu_source
 coop_replace_menu_fragment(coop_flash_menu_source
     "\tif(IsActive())\n\t{\n\t\t//handling skip and back stuff\n"
     "\t// Any button ends the videos before the main menu, all of them at once.\n\tif(IsActive() && m_stateEntryMovies < eEMS_Stop && !gEnv->pConsole->GetStatus() && SplitScreen::SkipsVideo(rInputEvent))\n\t{\n\t\tStopVideo();\n\t\tm_stateEntryMovies = eEMS_Stop;\n\t\tCryLogAlways(\"[SplitScreen] Videos before the menu skipped\");\n\t\treturn true;\n\t}\n\tif(!SplitScreen::PadPlayer() && static_cast<CCoopGame*>(g_pGame)->SplitMenu().ButtonKey(rInputEvent)) return true;\n\n\tif(IsActive())\n\t{\n\t\t//handling skip and back stuff\n")
+# So that the log tells an ordinary end from a crash.
+coop_replace_menu_fragment(coop_flash_menu_source
+    "\telse if(!strcmp(szCommand,\"Quit\"))\n\t{\n"
+    "\telse if(!strcmp(szCommand,\"Quit\"))\n\t{\n\t\tCryLogAlways(\"[SplitScreen] Quit chosen in the menu\");\n")
 # Back from a game the videos were seen already.
 coop_replace_menu_fragment(coop_flash_menu_source
     "\tif(g_pGameCVars->g_skipIntro==1)\n"

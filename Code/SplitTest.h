@@ -33,6 +33,8 @@ class CCoopRules;
 //   split_test weapon <player> [class]   a gun (FY71 without a class) on the floor 1.2 m in front of the player where they stand, and the view
 //                                        turned to it after 1.5 s. Then press X. "[SplitTest] LOOK" in the player's log says whether the window
 //                                        can pick it up from there, "[SplitTest] WATCH" in the server's what the server puts into the hands
+//   split_test attach <player> <class>   SniperScope, AssaultScope: put on the weapon in the hands, if they carry it (team.cfg). The
+//                                        player's log then has "[SplitTest] SIGHT <gun> sight=<class> zoomed=<0|1>" at every change
 //   split_test grenade <player>          three frag grenades, and WATCH. A tap of Y (shorter than 0.5 s) throws one when it is let go
 //   split_test ladder <player> [n] [x y] puts the player at the foot of the nearest ladder within 600 m of them (or of x y; n = the n-th nearest),
 //                                        facing it. Harbor: ladder 1 1 2274 2819, Awakening: ladder 1 1 2628 2206. X = grab it,

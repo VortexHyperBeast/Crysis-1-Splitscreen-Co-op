@@ -137,7 +137,7 @@ public class Driver
             m_pads.Set(0, Xbox360Button.Back, false);
             if (m_menu.Wait(@"\[SplitTest\] MENU open=1", 4) != null) { Thread.Sleep(1200); return; }
         }
-        throw new Fail("BACK + START did not open the co-op screen");
+        throw new Fail("BACK + START did not open the co-op screen" + (Ended() ? ": THE MENU HAS ENDED. " + LastWords() : ""));
     }
     Match State(string pattern, double seconds) { return m_menu.Wait(@"\[SplitTest\] MENU open=1 [^\r\n]*" + pattern, seconds); }
 
@@ -566,7 +566,12 @@ public class Driver
                     Match hands = m_player[player].Last(@"\[SplitTest\] HANDS (\w+)");
                     if (hands == null || hands.Groups[1].Value != gun) throw new Fail("player " + player + " holds " + Line(hands, "nothing known") + " instead of " + gun);
                     // Put on unless the gun came with it; the server passes it on to the windows.
-                    Server("#local p=System.GetEntityByName(\"Player" + player + "\") local g=p and p.inventory:GetCurrentItem() local w=g and g.weapon if w and not w:GetAccessory(\"" + scope + "\") then w:SwitchAccessory(\"" + scope + "\") end");
+                    m_server.Mark();
+                    m_player[player].Mark();
+                    Server("split_test attach " + player + " " + scope);
+                    Match put = m_server.Wait(@"\[SplitTest\] attach: ", 6);
+                    if (put == null) throw new Fail("this build has no \"split_test attach\" (it came with test152)");
+                    m_player[player].Need(@"\[SplitTest\] SIGHT " + gun + " sight=" + scope, 8, scope + " did not get onto the gun; server: " + put.Value);
                     Thread.Sleep(4000);
                     double left0, right0, middle0, left, right, middle;
                     Sides(player, out left0, out right0, out middle0);
@@ -591,7 +596,8 @@ public class Driver
                     string light = how + ", sides " + left.ToString("0") + "/" + right.ToString("0") + ", before " + left0.ToString("0") + "/" + right0.ToString("0") + ", middle " + middle.ToString("0") + ", picture " + picture;
                     if (left0 < 10 && right0 < 10) Result(name, "LOOK", "too dark to measure: " + light);
                     else if (left < 6 && right < 6 && middle > 6) Result(name, "PASS", light);
-                    else Result(name, "LOOK", "no black sides: is the scope up at all? " + light);
+                    else if (m_player[player].First(@"\[SplitTest\] SIGHT " + gun + " sight=" + scope + " zoomed=1") == null) Result(name, "FAIL", "LT did not bring the scope up (no zoomed=1 in the log). " + light);
+                    else Result(name, "FAIL", "the scope is up (zoomed=1 in the log), but the sides are not black. " + light);
                 });
             }
         });
@@ -725,9 +731,55 @@ public class Driver
         });
         CloseGame();
     }
+    static bool Ended() { return Process.GetProcessesByName("CrysisSplitScreen").Length == 0; }
+    // How the menu ended: chosen in the menu, or a crash. Its last lines go into drive.log, whole.
+    string LastWords()
+    {
+        Thread.Sleep(4000);   // Windows writes its report a little later
+        string crash = Crash(DateTime.Now.AddSeconds(-40));
+        m_menu.Fresh(m_menu.Since);
+        Match chosen = m_menu.Last(@"\[SplitScreen\] Quit chosen in the menu");
+        Match[] lines = m_menu.All(@"^[^\r\n]");
+        foreach (Match line in lines.Skip(Math.Max(0, lines.Length - 40))) Say("    Menu.log: " + line.Value);
+        foreach (string name in new[] { "error.log", "error.dmp" })
+            foreach (string folder in new[] { m_root, Path.Combine(m_root, "Bin64"), Path.Combine(m_data, "Player1") })
+                if (File.Exists(Path.Combine(folder, name)) && File.GetLastWriteTime(Path.Combine(folder, name)) > DateTime.Now.AddMinutes(-1)) crash += " new file " + Path.Combine(folder, name);
+        return (crash == "" ? "Windows has no crash report for it" : crash) + "; " + (chosen != null ? "QUIT was chosen in the menu" : "no line about QUIT (only from test152 on)");
+    }
+    // In the main menu BACK asks whether to quit the game, and START may say yes. BACK + START must not end it.
+    void QuitGroup()
+    {
+        m_pads.Connect(2);
+        Settings(2, 0, 0, 1);
+        Point("BACK, then START in the main menu", () =>
+        {
+            Launch(LauncherExe, "-TestHelpers");
+            MenuUp();
+            m_pads.Tap(0, Xbox360Button.Back);
+            Thread.Sleep(1500);
+            string asked = Shot("after-BACK");
+            m_pads.Tap(0, Xbox360Button.Start);
+            Thread.Sleep(4000);
+            bool ended = Ended();
+            Check("BACK, then START in the main menu", !ended, (ended ? "the game ended. " + LastWords() : "the menu is still there, see " + Shot("after-START")) + "; after BACK: " + asked);
+        });
+        CloseGame();
+        Point("B closes the co-op screen and nothing else", () =>
+        {
+            Launch(LauncherExe, "-TestHelpers");
+            MenuUp();
+            OpenSetup();
+            m_pads.Tap(0, Xbox360Button.B);
+            Thread.Sleep(1500);
+            if (Ended()) throw new Fail("the menu has ended. " + LastWords());
+            Result("B closes the co-op screen and nothing else", "LOOK", "no question about quitting may stand there: " + Shot("after-B"));
+        });
+        CloseGame();
+    }
     // The menu does not react: does the pad arrive in Windows, does the menu still run, does the mouse start the game?
     string Silent()
     {
+        if (Ended()) return "THE MENU HAS ENDED. " + LastWords();
         string text = "In front: " + Win.Front() + ". Menu window answers Windows: " + string.Join(",", Process.GetProcessesByName("CrysisSplitScreen").Select(p => p.Responding ? "yes" : "NO"));
         m_menu.Mark();
         m_pads.Set(0, Xbox360Button.A, true);
@@ -774,7 +826,7 @@ public class Driver
                     ++good;
                     m_menu.Mark();
                     m_pads.Tap(0, Xbox360Button.B);
-                    m_menu.Need(@"\[SplitTest\] MENU open=0", 3, "B did not close the co-op screen");
+                    if (m_menu.Wait(@"\[SplitTest\] MENU open=0", 3) == null) throw new Fail("B did not close the co-op screen. " + Silent());
                     Thread.Sleep(700);
                 }
                 OpenSetup();
@@ -975,7 +1027,7 @@ public class Driver
         try
         {
             m_pads = new Pads();
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "buttons", ButtonGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);

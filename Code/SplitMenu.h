@@ -118,6 +118,8 @@ private:
     bool m_team = false;         // the page is open
     bool m_teamAsked = false;    // open the screen (in the game: the pause menu) once the game's own menu is gone
     float m_openedAt = 0;
+    float m_closedAt = -10;
+    bool PadOpensScreen(const SInputEvent& event) const;
     int m_navLogs = 0;
     void LogScreen(const char* when);
     float m_mouseFrom = 0;       // clicks count from then on, see StrayClick
