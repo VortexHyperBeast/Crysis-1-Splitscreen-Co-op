@@ -79,6 +79,14 @@ foreach(coop_cloak_mood IN ITEMS ENTER LEAVE)
     string(REPLACE "${coop_nanosuit_old}" "${coop_nanosuit_new}" coop_nanosuit_source "${coop_nanosuit_source}")
 endforeach()
 
+# A player may change the suit during the game (SplitLook.cpp): the materials go by the model they wear now.
+set(coop_nanosuit_old "\tint mode=m_currentMode;\n \tif (m_invulnerable)")
+string(FIND "${coop_nanosuit_source}" "${coop_nanosuit_old}" found)
+if(found LESS 0)
+    message(FATAL_ERROR "The pinned NanoSuit player suit patch no longer matches its source.")
+endif()
+string(REPLACE "${coop_nanosuit_old}" "\tif (m_pOwner->IsPlayer())\n\t\tPrecache();\n\n${coop_nanosuit_old}" coop_nanosuit_source "${coop_nanosuit_source}")
+
 set(COOP_NANOSUIT "${CMAKE_BINARY_DIR}/generated/NanoSuit.cpp")
 set(coop_previous_nanosuit_source "")
 if(EXISTS "${COOP_NANOSUIT}")

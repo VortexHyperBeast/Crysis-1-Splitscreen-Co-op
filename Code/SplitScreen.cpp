@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
+#include "SplitLook.h"
 #include "SplitButtons.h"
 #include "SplitPlayers.h"
 
@@ -982,7 +983,7 @@ void SplitScreen::Init()
     if (const char* tags = Arg("split_tags")) g_tags = g_tagsSetup = atoi(tags) != 0;
     LoadSettings();
     SplitButtons::Current() = ReadButtons(Profile());
-    if (g_player) g_ownName = ReadName(Profile());
+    if (g_player) { g_ownName = ReadName(Profile()); SplitLook::Load(); }
     if (const char* cinema = Arg("split_cinema"))
     {
         int x = 0, y = 0, w = 0, h = 0;
@@ -1401,6 +1402,7 @@ void SplitScreen::SetOwnName(const string& name)
     WriteName(Profile(), g_ownName);
     CryLogAlways("[SplitScreen] Own name: %s", g_ownName.empty() ? "(none)" : g_ownName.c_str());
 }
+void SplitScreen::SendOwnAgain() { g_nameChanged = true; }
 bool SplitScreen::NameToSend(bool known)
 {
     if (known && !g_nameChanged) return false;

@@ -51,6 +51,7 @@ struct Entry
     Name name;          // "" = PLAYER N
     int ping = -1;      // to the host, in ms; -1 = not known
     bool quiet = false; // nothing has been heard from their window for a moment
+    int suit = 0;       // SplitLook::ESuit
     bool known = false; // their window has told the server their name (an empty one too)
 };
 struct List { Entry players[4]; };
@@ -88,7 +89,7 @@ inline void Write(const List& list, char (&text)[160])
         if (list.players[p].in)
         {
             const Entry& entry = list.players[p];
-            length += snprintf(text + length, sizeof(text) - length, "%d,%d,%d,%s;", p + 1, entry.ping < 0 ? -1 : entry.ping > 9999 ? 9999 : entry.ping, (entry.quiet ? 1 : 0) | (entry.known ? 2 : 0), entry.name.text);
+            length += snprintf(text + length, sizeof(text) - length, "%d,%d,%d,%s;", p + 1, entry.ping < 0 ? -1 : entry.ping > 9999 ? 9999 : entry.ping, (entry.quiet ? 1 : 0) | (entry.known ? 2 : 0) | (entry.suit & 3) << 2, entry.name.text);
         }
 }
 inline List Read(const char* text)
@@ -103,6 +104,7 @@ inline List Read(const char* text)
         entry.ping = ping;
         entry.quiet = (flags & 1) != 0;
         entry.known = (flags & 2) != 0;
+        entry.suit = flags >> 2 & 3;
         text += used;
         const char* end = strchr(text, ';');
         char name[32] = {};
@@ -198,7 +200,7 @@ inline Places Place(float square, int rows)
     p.columns = 1;
     if (p.w + gap + listW <= 784)
     {
-        p.step = rows > 6 ? 41.0f : 46.0f;
+        p.step = Lesser(46.0f, 376.0f / rows);   // ends above the bottom edge
         p.y = 108;
         p.x = Lesser(400 - p.w * 0.5f, 792 - p.w - gap - listW);
         p.listX = p.x + p.w + gap;
@@ -207,8 +209,8 @@ inline Places Place(float square, int rows)
     }
     else
     {
-        p.step = 33;
-        p.y = 52;
+        p.step = Lesser(33.0f, 280.0f / rows);   // the list with four players and the code has to fit below
+        p.y = 36;
         p.x = 400 - p.w * 0.5f;
         p.listX = p.x;
         p.listW = p.w;

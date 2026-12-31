@@ -12,6 +12,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - Online: a lobby. HOST opens it in the main menu before anything loads: the others join with the code, everybody sees who is in (name, ping) and what the host has chosen. The host changes save, chapter and difficulty meanwhile; START GAME loads it on all PCs. After LEAVE GAME by the host everybody is back in the lobby. Joining a running game with the code still works.
 - Online: four saves, each with the chapter reached, weapons, date and players.
 - Online: a line says when the host's PC has not answered for some seconds.
+- SUIT in the pause menu: the American or the Korean nanosuit, for every player on their own, saved and seen by everybody, split-screen and online. In a vehicle, on a ladder, cloaked or down the change waits.
 - Setting BUTTON NAMES: XBOX or PLAYSTATION, on the setup screen (for all players of this PC) and in every player's pause menu (their own, saved). It changes the names in our menus and hints and in the game's own hints, and draws cross, circle, square and triangle. The buttons do what they did.
 
 ## Online co-op, step 1 (own branch, not in the game yet)

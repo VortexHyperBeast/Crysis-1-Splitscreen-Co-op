@@ -783,6 +783,115 @@ public partial class Driver
         });
         CloseGame();
     }
+    // The two nanosuits (SplitLook.cpp). docs/online-check.md, "suit"
+    void SuitGroup()
+    {
+        var files = new List<string>();
+        for (int p = 1; p <= 4; ++p) files.Add(Path.Combine(m_data, "Player" + p, "suit.cfg"));
+        Dictionary<string, string> kept = files.Where(File.Exists).ToDictionary(f => f, f => File.ReadAllText(f));
+        try
+        {
+            foreach (string file in kept.Keys) File.Delete(file);
+            m_pads.Connect(2);
+            Play(2, "Vertical", 0, m_pads.List(2));
+            SkipByAll();
+            Settle();
+            Point("suit 1 pause menu", () =>
+            {
+                for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                m_pads.Tap(Slot(2), Xbox360Button.Back);
+                m_player[2].Need("Pause menu opened", 5, "BACK did not open the pause menu of player 2");
+                Thread.Sleep(1000);
+                PauseRow(2, "SUIT");
+                m_pads.Tap(Slot(2), Xbox360Button.Right);
+                m_player[2].Need("Own suit: KOREAN", 4, "RIGHT on SUIT did not change it");
+                Worn("suit 1 pause menu", 2, "KOREAN", 12);
+                string picture = Shot("suit-pause");
+                m_pads.Tap(Slot(2), Xbox360Button.B);
+                Result("suit 1 saved", File.Exists(files[1]) && File.ReadAllText(files[1]).Contains("korean") ? "PASS" : "FAIL", "Player2\\suit.cfg; picture " + picture);
+            });
+            Point("suit 2 arms and other player", () =>
+            {
+                Thread.Sleep(1500);
+                string arms = Shot("suit-arms");
+                Server("split_test front 1 2");
+                Thread.Sleep(3000);
+                Result("suit 2 looks", "LOOK", "pictures " + arms + " (player 2: Korean arms and gun in hand), " + Shot("suit-front") + " (player 1 sees the Korean suit with a gun, no T-pose)");
+            });
+            Point("suit 3 fire and modes", () =>
+            {
+                m_server.Mark();
+                Server("split_test fired 2 5");
+                Thread.Sleep(700);
+                m_pads.Trigger(Slot(2), true, true); Thread.Sleep(1500); m_pads.Trigger(Slot(2), true, false);
+                Match shots = m_server.Wait(@"FIRED Player2 [^\r\n]*shots=(\d+)", 12);
+                Check("suit 3 fires", shots != null && shots.Groups[1].Value != "0", shots == null ? "no answer" : shots.Value + "; picture " + Shot("suit-fired"));
+            });
+            Point("suit 4 down, revive, death", () =>
+            {
+                Server("split_test down 2");
+                Thread.Sleep(3000);
+                string down = Shot("suit-down");
+                Server("split_test revive 2");
+                Thread.Sleep(3000);
+                string up = Shot("suit-revived");
+                Server("split_test kill 2");
+                Thread.Sleep(3000);
+                Server("split_test revive 2");
+                Thread.Sleep(4000);
+                Result("suit 4 looks", "LOOK", "pictures " + down + ", " + up + ", " + Shot("suit-respawned") + ": Korean each time, gun in hand");
+            });
+            Point("suit 5 waits for a vehicle", () =>
+            {
+                for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                Server("split_test flat 2");
+                Thread.Sleep(5000);
+                Server("split_test suit 2 american");
+                Match early = m_player[1].Wait("Suit of Player2: AMERICAN", 8);
+                string seat = Shot("suit-seat");
+                m_pads.Tap(Slot(2), Xbox360Button.X, 700);
+                Check("suit 5 not in a seat", early == null, "changed in the seat: " + (early != null) + "; picture " + seat);
+                Worn("suit 5 after getting out", 2, "AMERICAN", 20);
+            });
+            Point("suit 6 leave and come back", () =>
+            {
+                Leave(2);
+                m_launcher.Need("Player 2 left", 30, "the launcher did not see player 2 leave");
+                Thread.Sleep(3000);
+                for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                m_pads.Tap(Slot(2), Xbox360Button.Start, 200);
+                m_launcher.Need("player 2 joins", 15, "START did not bring player 2 back");
+                Worn("suit 6 after coming back", 2, "KOREAN", 150);
+                Thread.Sleep(3000);
+                Shot("suit-back");
+            });
+            Point("suit 7 next chapter", () =>
+            {
+                for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                Server("split_test next rescue");
+                Worn("suit 7 next chapter", 2, "KOREAN", 300);
+            });
+        }
+        finally
+        {
+            CloseGame();
+            foreach (string file in files) if (File.Exists(file)) File.Delete(file);
+            foreach (var old in kept) File.WriteAllText(old.Key, old.Value);
+        }
+    }
+    // Every window has to change the model by itself.
+    void Worn(string point, int player, string suit, int seconds)
+    {
+        var said = new List<string>();
+        bool all = true;
+        for (int p = 1; p <= m_players; ++p)
+        {
+            Match line = m_player[p].Wait(@"Suit of Player" + player + ": " + suit + @" (on|FAILED)[^\r\n]*", seconds);
+            all = all && line != null && line.Groups[1].Value == "on";
+            said.Add("window " + p + ": " + (line == null ? Line(m_player[p].Last(@"Suit: no file [^\r\n]*"), "nothing") : line.Value));
+        }
+        Check(point, all, string.Join(" | ", said));
+    }
     // Down through the pause menu to the row that begins so.
     void PauseRow(int player, string item)
     {
@@ -1974,7 +2083,7 @@ public partial class Driver
         {
             m_pads = new Pads();
             Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "names", NameGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);

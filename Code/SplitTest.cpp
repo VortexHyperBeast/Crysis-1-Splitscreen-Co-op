@@ -1514,6 +1514,11 @@ void Command(IConsoleCmdArgs* args)
             Rules()->SendFlowEvent(CCoopRules::eFlow_TestSpeed, actor->GetEntity()->GetName());
         }
     }
+    // "split_test suit 2 korean": as if that player had chosen it; until their window says something else.
+    else if (!stricmp(verb, "suit") && *arg(3))
+    {
+        if (CActor* actor = PlayerArg(arg(2))) Rules()->SetPlayerSuit(actor->GetChannelId(), !stricmp(arg(3), "korean"));
+    }
     else if (!stricmp(verb, "gun") && *arg(2))
     {
         if (CActor* actor = PlayerArg(arg(2)))

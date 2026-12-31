@@ -50,6 +50,9 @@ powershell -ExecutionPolicy Bypass -File scripts\split-drive.ps1 -Crysis <folder
    BUTTON NAMES to PLAYSTATION and back, the name after leaving and coming back. Pictures "names-...": list see-through and beside the menu,
    nothing cut off or on top of each other; AB and K on list, message and tags; symbols (cross, circle, square, triangle) only in player 1's view.
    In all groups: a line "stood ... m from where the server has them" is the repair of the 6 m fault: count them, no fail.
+   **suit** (about 12 minutes; needs a build with `Code/SplitLook.cpp`): SUIT in the pause menu, both windows, arms, firing, down, revive, death,
+   not in a seat, coming back, next chapter. LOOK lines need eyes: no T-pose, gun in the hand, Korean arms. By hand once: the four suit modes
+   and cloak (switch while cloaked: it changes after the cloak), ladder, swimming, a scene.
 5. Last, in this order: **vehicles, vehdeath, latejoin, seats, guns, vehback, onlinefaults, vehonline, count** (every kind of vehicle: seats, guns, driving, getting out; deaths in seats and wrecks). Dying in a seat is final:
    by design for now, no fail.
 

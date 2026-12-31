@@ -47,6 +47,7 @@ class CCoopRules;
 //   split_test gun <player>              for a player in a vehicle, 10 s, in the server log and the player's own ("[SplitTest] GUN"): the seat's
 //                                        weapons with their aim angles, shots and ammo. Presses by itself: 1-4 s right stick + RT on the pad,
 //                                        5-8 s the same given straight to the vehicle. Only the second moves the gun = the pad bindings are at fault
+//   split_test suit <player> korean|american  as if that player had chosen this suit in the pause menu (not saved)
 //   split_test vehicles                  every vehicle ("VEHICLE"), each of its seats ("VSEAT") and every fixed gun ("MOUNT") of the level as it is now
 //   split_test place <id>                that empty vehicle to flat open ground, a boat to open water, near to where it stood; <id> from "vehicles"
 //   split_test beside <player> <id> [side] [gap]  the player on foot beside a vehicle or gun, looking at it: side 0 right, 1 left, 2 behind, 3 in front

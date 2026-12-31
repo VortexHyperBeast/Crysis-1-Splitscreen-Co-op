@@ -175,7 +175,7 @@ private:
     SplitPlayers::Typing m_name;
     int m_namePad = -1;                            // setup screen: the pad that types
     string m_names[4];                             // setup screen: the players' own names
-    enum EPauseRow { Pause_Resume, Pause_Team, Pause_Name, Pause_LookSpeed, Pause_Invert, Pause_Buttons, Pause_Tags, Pause_Leave, Pause_Count };
+    enum EPauseRow { Pause_Resume, Pause_Team, Pause_Name, Pause_Suit, Pause_LookSpeed, Pause_Invert, Pause_Buttons, Pause_Tags, Pause_Leave, Pause_Count };
     bool m_paused = false;
     bool m_leaveAsked = false;   // LEAVE GAME was chosen: asks once more
     int m_pauseRow = Pause_Resume;

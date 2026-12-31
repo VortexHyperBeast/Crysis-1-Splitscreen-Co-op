@@ -437,6 +437,10 @@ private:
     void SendParkChecks();
     // Who is in the game, under which name and how good their connection is: for the pause menu of every window.
     void SendPlayers();
+public:
+    void SetPlayerSuit(int channel, int suit) { m_playerSuits[channel] = suit == 1 ? 1 : 0; }
+private:
+    std::map<int, int> m_playerSuits;         // server: by channel, SplitLook::ESuit
     std::map<int, string> m_playerNames;      // server: by channel, as their window has sent it
     std::map<int, int> m_quiet;               // server: seconds in a row without a sound from them
     // The same for players on foot who stand still.

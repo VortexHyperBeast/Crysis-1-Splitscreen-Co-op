@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
+#include "SplitLook.h"
 #include "SplitButtons.h"
 #include "SplitPlayers.h"
 #include "SplitTest.h"
@@ -2028,6 +2029,8 @@ void CCoopRules::SendPlayers()
         auto known = m_playerNames.find(channel);
         entry.known = known != m_playerNames.end();
         if (entry.known) entry.name = SplitPlayers::Clean(known->second.c_str());
+        auto suit = m_playerSuits.find(channel);
+        if (suit != m_playerSuits.end()) entry.suit = suit->second;
         INetChannel* net = framework->GetNetChannel(channel);
         if (!net || !(SplitScreen::CurrentTeam().remote >> (number - 1) & 1)) continue;
         entry.ping = max(0, int(net->GetPing(true) * 1000 + 0.5f));
@@ -2306,6 +2309,7 @@ IMPLEMENT_RMI(CCoopRules, SvAirstrike)
         const int channel = g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel);
         const string name = SplitPlayers::Clean(params.text.c_str()).text;
         m_playerNames[channel] = name;
+        SetPlayerSuit(channel, atoi(params.arg.c_str()));
         IActor* actor = GetActorByChannelId(channel);
         CryLogAlways("[SplitScreen] Name of %s: %s", actor ? actor->GetEntity()->GetName() : "somebody", name.empty() ? "(none)" : name.c_str());
         return true;
@@ -2342,6 +2346,7 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
             FlowEventParams answer;
             answer.kind = eFlow_Players;
             answer.text = SplitScreen::OwnName();
+            answer.arg.Format("%d", SplitLook::Own());
             GetGameObject()->InvokeRMI(SvAirstrike(), answer, eRMI_ToServer);
         }
         return true;
@@ -6502,6 +6507,7 @@ static bool OnlyBlackBarsPlaying()
 void CCoopRules::Update(float frameTime)
 {
     DrawFade(frameTime);
+    SplitLook::Update();
     if (gEnv->bClient && m_creditsStart > 0)
     {
         const float since = gEnv->pTimer->GetAsyncTime().GetSeconds() - m_creditsStart;

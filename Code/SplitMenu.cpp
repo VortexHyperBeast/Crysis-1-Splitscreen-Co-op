@@ -3,6 +3,7 @@
 #include "Actor.h"
 #include "CoopText.h"
 #include "SplitScreen.h"
+#include "SplitLook.h"
 #include "SplitOnline.h"
 #include "SplitPlayers.h"
 #include "SplitTest.h"
@@ -2197,6 +2198,7 @@ void CSplitMenu::ChangePause(int direction, bool wrap)
     {
         if (ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController")) invert->Set(invert->GetIVal() ? 0 : 1);
     }
+    else if (m_pauseRow == Pause_Suit) { SplitLook::SetOwn(SplitLook::Own() ? 0 : 1); return; }
     else if (m_pauseRow == Pause_Buttons) { SplitScreen::SetButtons(SplitButtons::Current() ? 0 : 1); return; }
     else if (m_pauseRow == Pause_Tags) SplitScreen::SetTeammateTags(!SplitScreen::TeammateTags());
     else return;
@@ -2485,7 +2487,7 @@ void CSplitMenu::PauseKey(const SInputEvent& event)
         const string text = PauseText(row);
         const float size = SplitArt::Fit(text.c_str(), 22, place.w - 36 * square, square);
         const float middle = SplitArt::ArrowMiddle(text.c_str(), center - SplitArt::TextWidth(text.c_str(), size, square) * 0.5f, size, square);
-        const bool value = row == Pause_LookSpeed || row == Pause_Invert || row == Pause_Buttons || row == Pause_Tags;
+        const bool value = row == Pause_LookSpeed || row == Pause_Suit || row == Pause_Invert || row == Pause_Buttons || row == Pause_Tags;
         m_pauseKeys |= !value ? Pad_A : x < middle ? Pad_Left : Pad_Right;
         break;
     }
@@ -2502,6 +2504,7 @@ string CSplitMenu::PauseText(int row) const
     case Pause_Resume: text = "RESUME"; break;
     case Pause_Team: text = "SPLITSCREEN CO-OP"; break;
     case Pause_Name: text.Format("NAME   %s", SplitScreen::OwnName().empty() ? "(NONE)" : SplitScreen::OwnName().c_str()); break;
+    case Pause_Suit: text.Format("SUIT   <  %s  >", SplitLook::Name(SplitLook::Own())); break;
     case Pause_LookSpeed: text.Format("LOOK SPEED   <  %d  >", int(g_pGameCVars->cl_controllersensitivity + 0.5f)); break;
     case Pause_Invert: text.Format("INVERT LOOK   <  %s  >", invert && invert->GetIVal() ? "ON" : "OFF"); break;
     case Pause_Buttons: text.Format("BUTTON NAMES   <  %s  >", SplitButtons::StyleName(SplitButtons::Current())); break;
@@ -2548,7 +2551,7 @@ void CSplitMenu::DrawPause()
         const string text = PauseText(row);
         DrawLabel(center, y + (step - 8) * 0.5f - 11, text.c_str(), SplitArt::Fit(text.c_str(), 22, w - 36 * square, square), 1, 1, 1, 1, true);
     }
-    const bool value = m_pauseRow == Pause_LookSpeed || m_pauseRow == Pause_Invert || m_pauseRow == Pause_Buttons || m_pauseRow == Pause_Tags;
+    const bool value = m_pauseRow == Pause_LookSpeed || m_pauseRow == Pause_Suit || m_pauseRow == Pause_Invert || m_pauseRow == Pause_Buttons || m_pauseRow == Pause_Tags;
     DrawLabel(center, hint, SplitButtons::Hint(keys ? value ? "LEFT / RIGHT  CHANGE      ESC  BACK" : "ARROWS + ENTER, OR CLICK      ESC  BACK" : value ? "LEFT / RIGHT  CHANGE      {B}  BACK" : "{A}  SELECT      {B}  BACK"), 19, 0.6f, 0.65f, 0.62f, 1, true);
 }
 

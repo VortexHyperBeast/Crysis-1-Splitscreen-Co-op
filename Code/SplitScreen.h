@@ -119,6 +119,7 @@ string ReadName(int profile);
 void WriteName(int profile, const string& name);
 const string& OwnName();                      // of this window's player, "" = none
 void SetOwnName(const string& name);
+void SendOwnAgain();                          // name and suit, with the next list
 bool NameToSend(bool known);                  // the server does not have it yet; asked for with every list
 const char* PlayerName(int number);           // as the others see them: "PLAYER 2" without a name of their own
 const char* EntityName(const char* name);     // the same for an entity's name; anything but "PlayerN" stays as it is
