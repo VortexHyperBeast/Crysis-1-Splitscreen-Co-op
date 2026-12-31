@@ -82,7 +82,7 @@ static class JoinCode
 
 static class Wire
 {
-    public const byte Hello = 0xC1, Challenge = 0xC2, Proof = 0xC3, Welcome = 0xC4, Refused = 0xC5, Ping = 0xC6, Status = 0xC7, Ask = 0xC8, Answer = 0xC9, Game = 0xCA, Bye = 0xCB, Pong = 0xCC;
+    public const byte Hello = 0xC1, Challenge = 0xC2, Proof = 0xC3, Welcome = 0xC4, Refused = 0xC5, Ping = 0xC6, Status = 0xC7, Ask = 0xC8, Answer = 0xC9, Game = 0xCA, Bye = 0xCB, Pong = 0xCC, Tell = 0xCD, Lobby = 0xCE;
     public const byte WrongCode = 1, OtherVersion = 2, Waiting = 3;
     public const byte Take = 1, Free = 2;
     public const int GameHeader = 6;
@@ -98,6 +98,12 @@ static class Wire
     public static byte[] Part(byte[] packet, int from, int length) { var part = new byte[length]; Buffer.BlockCopy(packet, from, part, 0, length); return part; }
     public static byte[] Random(int length) { var bytes = new byte[length]; using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes); return bytes; }
     public static byte[] Mac(byte[] key, params byte[][] parts) { using (var mac = new HMACSHA256(key)) return mac.ComputeHash(Make(0, parts)); }
+    // As SplitPlayers::Clean has it; what comes from another PC goes into files that the game reads.
+    public static string Name(string text)
+    {
+        string clean = new string((text ?? "").ToUpperInvariant().Where(c => (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == ' ').ToArray()).Trim();
+        return clean.Length > 12 ? clean.Substring(0, 12).Trim() : clean;
+    }
     public static bool Same(byte[] packet, int from, byte[] other)
     {
         if (packet.Length < from + other.Length) return false;
@@ -229,6 +235,8 @@ class OnlineHost
         public readonly Stream[] Streams = new Stream[5];
         public int LastAsk = -1;
         public byte[] LastAnswer;
+        public int Took = -1;                              // its ping in ms, and its players' names, as it says
+        public readonly string[] Names = new string[5];
     }
 
     readonly object m_lock = new object();
@@ -265,6 +273,21 @@ class OnlineHost
     public int ServerPort { set { lock (m_lock) { m_serverPort = value; foreach (Guest guest in m_guests) CloseStreams(guest); } } }
     public bool Ready { set { m_ready = value; } }
     public bool Complete { set { m_complete = value; } }
+    // The lobby: what the guests' menus show. They wait for as long as it is open.
+    volatile string m_lobby;
+    volatile bool m_gathering;
+    public string Lobby { set { m_lobby = value; } }
+    public bool Gathering { set { m_gathering = value; } }
+    // Of the player in that place on another PC.
+    public void Of(int place, out string name, out int took)
+    {
+        lock (m_lock)
+        {
+            Guest guest = m_guests.FirstOrDefault(g => g.Places[place]);
+            name = guest == null ? "" : guest.Names[place] ?? "";
+            took = guest == null || guest.Gone ? -1 : guest.Took;
+        }
+    }
 
     public int GuestPlaces { get { lock (m_lock) return Places(); } }
     int Places() { int places = 0; for (int p = 1; p <= 4; ++p) if (m_guests.Any(g => g.Places[p])) places |= 1 << (p - 1); return places; }
@@ -316,8 +339,14 @@ class OnlineHost
                 }
                 byte taken = (byte)Places();
                 for (int p = 1; p <= 4; ++p) if (m_own[p]) taken |= (byte)(1 << (p - 1));
-                byte flags = (byte)((m_ready ? 1 : 0) | (m_complete ? 2 : 0));
-                foreach (Guest guest in m_guests) Send(Wire.Make(Wire.Status, guest.Token, new[] { flags, taken }), guest.Address);
+                byte flags = (byte)((m_ready ? 1 : 0) | (m_complete ? 2 : 0) | (m_gathering ? 4 : 0));
+                string lobby = m_gathering ? m_lobby : null;
+                foreach (Guest guest in m_guests)
+                {
+                    // First the text: who sees the lobby end has its last state.
+                    if (lobby != null) Send(Wire.Make(Wire.Lobby, guest.Token, Encoding.ASCII.GetBytes(lobby)), guest.Address);
+                    Send(Wire.Make(Wire.Status, guest.Token, new[] { flags, taken }), guest.Address);
+                }
                 foreach (string address in m_wrong.Where(w => w.Value.Until + 600000 < now).Select(w => w.Key).ToArray()) m_wrong.Remove(address);
             }
             Thread.Sleep(1000);
@@ -362,6 +391,13 @@ class OnlineHost
                 guest.LastAnswer = Wire.Make(Wire.Answer, guest.Token, new[] { data[5], data[6], Answer(guest, data[7], data[8]) });
             }
             Send(guest.LastAnswer, from);
+            break;
+        case Wire.Tell:
+            string[] lines = Encoding.ASCII.GetString(data, 5, Math.Min(length - 5, 200)).Split('\n');
+            int took;
+            guest.Took = int.TryParse(lines[0], out took) ? Math.Max(-1, Math.Min(took, 9999)) : -1;
+            foreach (string line in lines.Skip(1))
+                if (line.Length > 2 && line[0] >= '2' && line[0] <= '4' && line[1] == ' ') guest.Names[line[0] - '0'] = Wire.Name(line.Substring(2));
             break;
         case Wire.Bye:
             m_say("Online: the PC at " + from + " left.");
@@ -524,7 +560,7 @@ class OnlineGuest
     readonly object m_measure = new object();
     int m_pings, m_pongs, m_slowest, m_sum;
     long m_out, m_in, m_since = Wire.Now, m_second, m_inSecond, m_inMost;
-    void Measured(int took) { lock (m_measure) { ++m_pongs; m_sum += took; m_slowest = Math.Max(m_slowest, took); } }
+    void Measured(int took) { m_took = took; lock (m_measure) { ++m_pongs; m_sum += took; m_slowest = Math.Max(m_slowest, took); } }
     void Report()
     {
         lock (m_measure)
@@ -544,6 +580,13 @@ class OnlineGuest
     public bool Ready { get { return m_ready && Silent < 5; } }      // the host's server takes players
     public bool Complete { get { return m_complete; } }
     public bool Ended { get { return m_ended; } }                    // the host said goodbye
+    public bool Gathering { get { return m_gathering; } }            // the host's lobby is open
+    public string Lobby { get { return m_lobby; } }                  // what it shows
+    public int Took { get { return m_took; } }                       // the last ping in ms, -1 = none yet
+    public string Names { set { m_names = value; } }                 // "3 NAME" a line, for the lobby
+    volatile bool m_gathering;
+    volatile string m_lobby = "", m_names = "";
+    volatile int m_took = -1;
     public int Taken { get { return m_taken; } }
     public double Silent { get { return (Wire.Now - Interlocked.Read(ref m_seen)) / 1000.0; } }
 
@@ -730,6 +773,7 @@ class OnlineGuest
             lock (m_lock) token = m_token;
             lock (m_measure) ++m_pings;
             Send(Wire.Make(Wire.Ping, token, BitConverter.GetBytes((int)Wire.Now)));
+            if (m_gathering) Send(Wire.Make(Wire.Tell, token, Encoding.ASCII.GetBytes(m_took + "\n" + m_names)));
             Report();
             if (Silent > 4) Knock();   // the way through a router can change
             else lock (m_asking) foreach (int place in m_unfreed.ToArray()) if (Ask(Wire.Free, place) >= 0) m_unfreed.Remove(place);
@@ -792,7 +836,11 @@ class OnlineGuest
             if (length < 7) break;
             m_ready = (data[5] & 1) != 0;
             m_complete = (data[5] & 2) != 0;
+            m_gathering = (data[5] & 4) != 0;   // before the places: they say that the host has spoken
             m_taken = data[6];
+            break;
+        case Wire.Lobby:
+            if (length < 1000) m_lobby = new string(Encoding.ASCII.GetString(data, 5, length - 5).Where(c => c == '\n' || (c >= ' ' && c <= '~')).ToArray());
             break;
         case Wire.Pong:
             if (length >= 9) Measured((int)Wire.Now - BitConverter.ToInt32(data, 5));

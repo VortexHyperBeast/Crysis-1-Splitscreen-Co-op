@@ -4,6 +4,7 @@
 #include <IInput.h>
 #include <IHardwareMouse.h>
 #include "SplitArt.h"
+#include "SplitOnline.h"
 #include "SplitPlayers.h"
 
 // In-game split-screen setup ("SPLITSCREEN CO-OP" screen), like the Far Cry
@@ -48,7 +49,7 @@ public:
 
     enum { MaxPlayers = 4 };
     // ONLINE CO-OP uses the same setup page for the players of this PC, between two pages of its own (SplitOnline.h).
-    enum EPage { Page_Setup, Page_Choice, Page_Code, Page_Notice };
+    enum EPage { Page_Setup, Page_Choice, Page_Code, Page_Notice, Page_Lobby };
     enum ERow { Row_Players, Row_Layout, Row_Keyboard, Row_Chapter, Row_Difficulty, Row_Subtitles, Row_Sound, Row_Buttons, Row_Tags, Row_Start, Row_Cancel, Row_Count };
 
 private:
@@ -108,6 +109,22 @@ private:
     int MostPlayers() const { return !m_online ? int(MaxPlayers) : m_onlineSplit ? MaxPlayers - 1 : 1; }
     int ButtonAt(float x, float y) const;
     void DrawGathering();
+    // The lobby: the launcher runs already and holds the connections; this page shows its lobby.cfg and answers in lobby-ask.txt.
+    void OpenLobby(void* launcher);
+    void LeaveLobby();
+    void UpdateLobby();
+    void AskLobby(bool begin, bool leave);
+    void LobbyInput(int up, int side, bool accept, bool back);
+    void DrawLobby();
+    void ReadSave();                     // chapter reached, date and players of the chosen save
+    SplitOnline::Lobby m_lobby;
+    void* m_launcher = nullptr;
+    int m_lobbyRow = SplitOnline::Lobby_Start, m_save = 1;
+    bool m_lobbySure = false, m_lobbyAsked = false;   // the host wants to close it; START was pressed
+    float m_lobbyRead = 0, m_lobbyOpened = 0;
+    string m_saveNote;
+    bool m_launcherFirst = false;        // the menu came back into a lobby that was there already
+    bool m_lobbyShown = false, m_leaving = false;
     bool ReadNotice();                   // why the last online game ended, from the launcher
     string m_notice;
     bool m_noticeRead = false;

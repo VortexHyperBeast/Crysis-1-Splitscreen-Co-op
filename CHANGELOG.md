@@ -9,6 +9,8 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - A boat somebody moved is at its new place for players who join later; a wrong seat within the same vehicle is repaired.
 - Online: B held on the host's waiting screen asks once when others are in; short presses of START count; a line about Windows' network question.
 - Online: after a server restart the game waits up to a minute for the players on other PCs. Launcher and level builder have to be the same on all PCs too. "Connection broke" and "game is full" are told apart.
+- Online: a lobby. HOST opens it in the main menu before anything loads: the others join with the code, everybody sees who is in (name, ping) and what the host has chosen. The host changes save, chapter and difficulty meanwhile; START GAME loads it on all PCs. After LEAVE GAME by the host everybody is back in the lobby. Joining a running game with the code still works.
+- Online: four saves, each with the chapter reached, weapons, date and players.
 - Online: a line says when the host's PC has not answered for some seconds.
 - Setting BUTTON NAMES: XBOX or PLAYSTATION, on the setup screen (for all players of this PC) and in every player's pause menu (their own, saved). It changes the names in our menus and hints and in the game's own hints, and draws cross, circle, square and triangle. The buttons do what they did.
 

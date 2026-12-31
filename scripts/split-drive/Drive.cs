@@ -1492,35 +1492,46 @@ public partial class Driver
         Tap(Xbox360Button.A);
         Match start = m_menu.Need(@"\[SplitScreen\] Menu START:", 5, "A on HOST GAME did nothing");
         if (!start.Value.Contains("-Players " + players + " ")) throw new Fail("the menu does not start " + players + " players: " + start.Value);
-        m_menu.Fresh(DateTime.UtcNow);
         m_players = players;
-        m_launcher.Need("All players started", 420, "the host's windows did not start");
-        for (int p = 1; p <= players; ++p) m_player[p].Need("Lobby: ready", 200, "player " + p + " is not on the waiting screen");
-        Thread.Sleep(3000);
+        NeedOnline("host page=lobby [^\\r\\n]*lobby=open host=1 in=" + players + " ", 15, "the lobby did not open");
+        Thread.Sleep(1500);
     }
+    // START in the lobby; everybody loads and the chapter begins by itself.
+    void BeginLobby(int all, string chapter)
+    {
+        DateTime now = DateTime.UtcNow;
+        m_server.Fresh(now);
+        for (int p = 1; p <= 4; ++p) m_player[p].Fresh(now);
+        m_launcher.Mark();
+        Tap(Xbox360Button.A);
+        m_launcher.Need("The host begins: " + chapter, 10, "START in the lobby did not begin " + chapter);
+        m_launcher.Need("Starting the server: " + chapter, 120, "the server did not start");
+        m_launcher.Need("All players started", 420, "the host's windows did not start");
+        m_menu.Fresh(DateTime.UtcNow);
+        Match start = m_server.Need(@"LOBBY start players=(\d)", 260, "the chapter did not begin");
+        if (start.Groups[1].Value != "" + all) throw new Fail("it began without somebody: " + start.Value + " instead of " + all);
+    }
+    // A process whose end the other launcher takes for the end of its menu: this one.
+    static string OwnPid() { return "" + Process.GetCurrentProcess().Id; }
     string HostCode() { return File.ReadAllText(Path.Combine(m_data, "online.txt")).Split(' ')[0]; }
-    // The big code in player 1's view, and the text in the others'.
+    // The big code on the left of the lobby page.
     string Waiting(string name)
     {
-        string bad = "";
-        using (var picture = new Picture(Win.Width, Win.Height))
-            for (int p = 1; p <= m_players; ++p)
-            {
-                double mean, spread;
-                picture.Light(View(p), 0.3, 0.24, 0.7, 0.39, out mean, out spread);
-                if (spread < 12) bad += " player " + p + " shows no code (spread " + spread.ToString("0") + ");";
-            }
-        return (bad == "" ? "" : "NOT SHOWN:" + bad + " ") + "picture " + Shot(name);
+        double mean, spread;
+        using (var picture = new Picture(Win.Width, Win.Height)) picture.Light(new Rectangle(0, 0, Win.Width, Win.Height), 0.1, 0.16, 0.42, 0.27, out mean, out spread);
+        return (spread >= 12 ? "" : "NOT SHOWN: no code (spread " + spread.ToString("0") + ") ") + "picture " + Shot(name);
     }
     void LeaveWaiting()
     {
-        m_menu.Fresh(DateTime.UtcNow);
-        m_player[1].Mark();
-        m_pads.Tap(0, Xbox360Button.B, 1600);
-        // With somebody else in, it asks once.
-        if (m_player[1].Wait("Waiting screen: B held, asked once", 3) != null) { Thread.Sleep(500); m_pads.Tap(0, Xbox360Button.B, 1600); }
-        m_launcher.Need("Player 1, the host, left", 40, "B held on the waiting screen did not end the game");
-        m_launcher.Need("Back to the menu", 60, "the menu did not come back");
+        m_launcher.Mark();
+        Tap(Xbox360Button.B);
+        // With another PC in, it asks once.
+        if (Online("host page=lobby [^\\r\\n]*sure=1", 1) != null) Tap(Xbox360Button.A);
+        m_launcher.Need("Left the lobby", 10, "B did not close the lobby");
+        NeedOnline(@"\w+ page=choice", 5, "the choice did not come back");
+        Tap(Xbox360Button.B);
+        m_menu.Wait(@"\[SplitTest\] MENU open=0", 4);
+        Thread.Sleep(600);
     }
     static void KeyPlace(int key, out int row, out int column) { row = "000111222333444"[key] - '0'; column = "012012012102021"[key] - '0'; }
     // The number pad with D-pad and A.
@@ -1596,11 +1607,18 @@ public partial class Driver
         {
             OpenOnline();
             HostFromMenu(true, 2);
-            string seen = Waiting("waiting-2-players");
-            bool begun = m_server.Wait("LOBBY start", 180) != null;
-            string later = Waiting("waiting-3-minutes-later");
+            string seen = Waiting("lobby-2-players");
+            Thread.Sleep(30000);
             int there = Process.GetProcessesByName("CrysisSplitScreen").Length;
-            Check("menu 2 HOST, Contact, 2 players", !seen.StartsWith("NOT") && !later.StartsWith("NOT") && !begun && there == 2, "code: " + seen + "; after 3 minutes: " + (begun ? "IT BEGAN BY ITSELF" : "still waiting") + ", " + there + " windows, " + later);
+            bool server = Process.GetProcessesByName("CrysisHeadlessServer").Length > 0;
+            // SAVE, CHAPTER and DIFFICULTY from START upwards.
+            Tap(Xbox360Button.Up); m_pads.Tap(0, Xbox360Button.Right);
+            bool hard = State("difficulty=HARD [^\\r\\n]*lobby=open [^\\r\\n]*row=2", 4) != null;
+            Tap(Xbox360Button.Up); m_pads.Tap(0, Xbox360Button.Up); m_pads.Tap(0, Xbox360Button.Right);
+            bool second = State("lobby=open [^\\r\\n]*row=0 save=2 reached=-1", 4) != null;
+            string other = Shot("lobby-save-2");
+            m_pads.Tap(0, Xbox360Button.Left);
+            Check("menu 2 HOST, Contact, 2 players", !seen.StartsWith("NOT") && !server && there == 1 && hard && second, "code: " + seen + "; after 30 s: " + there + " window, server " + (server ? "RUNS" : "not started") + "; difficulty: " + hard + ", second save: " + second + ", picture " + other);
             LeaveWaiting();
         });
         MenuPoint("menu 3 HOST with the second pad off", () =>
@@ -1609,22 +1627,22 @@ public partial class Driver
             m_pads.Unplug(1);
             try { HostFromMenu(true, 1); }
             finally { m_pads.Plug(1); }
-            string seen = Waiting("waiting-pad-2-off");
-            Check("menu 3 HOST with the second pad off", !seen.StartsWith("NOT") && m_server.First("LOBBY start") == null, "starts with 1 player and waits: " + seen);
+            string seen = Waiting("lobby-pad-2-off");
+            Check("menu 3 HOST with the second pad off", !seen.StartsWith("NOT"), "the lobby has 1 player: " + seen);
             LeaveWaiting();
         });
         MenuPoint("menu 4 NO keeps the setup of YES", () =>
         {
             OpenOnline();
             HostFromMenu(false, 1);
-            string seen = Waiting("waiting-no-split");
+            string seen = Waiting("lobby-no-split");
             LeaveWaiting();
             OpenOnline();
             Split(true);
             Tap(Xbox360Button.A);
             NeedOnline("host page=setup", 5, "HOST did not open");
             string players = Regex.Match(Newest(), @"players=(\d)").Groups[1].Value;
-            Check("menu 4 NO keeps the setup of YES", players == "3" || players == "2", "after a game with NO the setup of YES has " + players + " players; " + seen);
+            Check("menu 4 NO keeps the setup of YES", players == "3" || players == "2", "after a lobby with NO the setup of YES has " + players + " players; " + seen);
             m_pads.Tap(0, Xbox360Button.B); m_pads.Tap(0, Xbox360Button.B);
         });
         MenuPoint("menu 5 a guest joins, START begins, next chapter", () =>
@@ -1633,49 +1651,50 @@ public partial class Driver
             HostFromMenu(true, 2);
             int w = Win.Width / 2, h = Win.Height / 2;
             guest.Mark();
-            StartOther("-Join " + HostCode() + " -Players 1 -KeyboardPlayer 0 -Pads " + m_pads.Place(2) + " -Subtitles 0 -TestHelpers -TestData B -TestPads " + m_pads.Place(2) + " -TestRects 1=" + w + "," + h + "," + w + "," + h);
+            Directory.CreateDirectory(Path.Combine(b, "Player1"));
+            File.WriteAllText(Path.Combine(b, "Player1", "name.cfg"), "BO\n");
+            File.Delete(Path.Combine(b, "lobby-ask.txt"));
+            string join = "-Join " + HostCode() + " -Players 1 -KeyboardPlayer 0 -Pads " + m_pads.Place(2) + " -Subtitles 0 -TestHelpers -TestData B -TestPads " + m_pads.Place(2) + " -TestRects 1=" + w + "," + h + "," + w + "," + h;
+            // First one that only looks in: a lobby of its own, whose menu is this script.
+            Process looker = StartOther(join + " -Lobby -WaitForPid " + OwnPid());
             guest.Need("In the game as player 3", 60, "the guest did not get in");
+            bool named = State("lobby=open host=1 in=3 [^\\r\\n]*names=[^,]*,[^,]*,BO,", 6) != null;
+            string picture = Shot("lobby-with-guest");
+            string sees = "";
+            for (int i = 0; i < 20 && !(sees = File.Exists(Path.Combine(b, "lobby.cfg")) ? File.ReadAllText(Path.Combine(b, "lobby.cfg")).Replace("\r\n", "\n") : "").Contains("state open"); ++i) Thread.Sleep(500);
+            File.WriteAllText(Path.Combine(b, "lobby-ask.txt"), "leave 1\nend\n");
+            bool left = looker.WaitForExit(10000) && State("lobby=open host=1 in=2 ", 6) != null;
+            Check("menu 5 guest in the lobby", named && left && sees.Contains("chapter 0") && sees.Contains("p1 "), "host's list has BO: " + named + "; leaves again: " + left + "; the guest's side: " + sees.Replace("\n", " ") + "; picture " + picture);
+            guest.Mark();
+            File.Delete(Path.Combine(b, "lobby-ask.txt"));
+            StartOther(join);
+            guest.Need("In the game as player 3", 60, "the guest did not get in");
+            if (State("lobby=open host=1 in=3 ", 6) == null) throw new Fail("the lobby does not show the guest");
+            for (int i = 0; i < 5 && Online("host page=lobby [^\\r\\n]*row=3 ", 0.4) == null; ++i) Tap(Xbox360Button.Down);
             var third = new Log(Path.Combine(b, "Player1", "Player3.log"));
-            guest.Need("All players started", 420, "the guest's window did not start");
-            third.Need("Lobby: ready", 200, "player 3 is not on the waiting screen");
-            Thread.Sleep(4000);
-            string picture = Shot("waiting-with-guest");
-            bool early = m_server.First("LOBBY start") != null;
-            m_pads.Tap(0, Xbox360Button.Start, 200);
-            m_launcher.Need("begins the game", 10, "START did not begin the game");
-            Match start = m_server.Need(@"LOBBY start players=(\d)", 60, "the game did not begin after START");
-            Check("menu 5 START begins", !early && start.Groups[1].Value == "3", start.Value + "; picture before: " + picture);
+            BeginLobby(3, "Contact");
+            Result("menu 5 START begins with everybody", "PASS", "3 players from 2 launchers");
             Thread.Sleep(15000);
             Server("split_test next village");
             var progress = Path.Combine(m_data, "online-progress.cfg");
             for (int i = 0; i < 240 && !(File.Exists(progress) && File.ReadAllText(progress).Contains("chapter 1")); ++i) Thread.Sleep(500);
-            m_menu.Fresh(DateTime.UtcNow);
             m_server.Mark();
             m_server.Wait("SKIP begin", 120);
             Thread.Sleep(5000);
             m_players = 2;
             SceneOn();
             SkipByAllOf(3, third);
-            Leave(1);
-            m_launcher.Need("Back to the menu", 60, "the menu did not come back");
-            bool told = guest.Wait("The host has ended the game", 30) != null;
-            OpenOnline();
-            Tap(Xbox360Button.A);
-            NeedOnline("host page=setup", 5, "HOST did not open");
-            Match chapter = Regex.Match(Newest(), @"chapter=(\w+)");
-            Check("menu 5 CONTINUE online", told && chapter.Groups[1].Value == "Recovery", "guest told: " + told + "; the setup stands on " + chapter.Groups[1].Value);
-            DateTime again = DateTime.UtcNow;
-            m_launcher.Mark(); m_server.Fresh(again);
-            for (int p = 1; p <= 4; ++p) m_player[p].Fresh(again);
-            Tap(Xbox360Button.A);
-            m_menu.Need(@"\[SplitScreen\] Menu START:", 5, "A on CONTINUE did nothing");
             m_menu.Fresh(DateTime.UtcNow);
-            m_launcher.Need("Starting the server: Recovery", 60, "CONTINUE did not start Recovery");
-            m_players = 2;
-            m_launcher.Need("All players started", 420, "the windows did not start");
-            for (int p = 1; p <= 2; ++p) m_player[p].Need("Lobby: ready", 200, "player " + p + " is not on the waiting screen");
-            Result("menu 5 CONTINUE starts", "PASS", "Recovery, waiting screen: " + Waiting("continue"));
-            LeaveWaiting();
+            m_launcher.Mark();
+            Leave(1);
+            m_launcher.Need("Back to the lobby", 60, "LEAVE GAME did not lead back to the lobby");
+            bool told = guest.Wait("The host has ended the game", 30) != null;
+            NeedOnline("host page=lobby [^\\r\\n]*lobby=open host=1 in=2 ", 150, "the menu did not come back into the lobby");
+            Match chapter = Regex.Match(Newest(), @"chapter=(\w+)");
+            Thread.Sleep(1500);
+            Check("menu 5 back in the lobby", told && chapter.Groups[1].Value == "Recovery", "guest told: " + told + "; the lobby stands on " + chapter.Groups[1].Value + "; " + Waiting("lobby-after-the-game"));
+            BeginLobby(2, "Recovery");
+            Result("menu 5 CONTINUE from the lobby", "PASS", "Recovery with 2 players");
         });
         CloseGame();
         Process host = null;
@@ -1708,16 +1727,37 @@ public partial class Driver
             NeedOnline("join page=notice", 120, "the menu does not say what happened");
             Check("menu 6 host killed", true, "menu with the message " + (int)watch.Elapsed.TotalSeconds + " s later, picture " + Shot("host-gone"));
         });
+        Point("menu 9 JOIN into a lobby", () =>
+        {
+            Thread.Sleep(1500);
+            CloseNotice();
+            string codes = Path.Combine(a, "online.txt"), ask = Path.Combine(a, "lobby-ask.txt");
+            File.Delete(codes); File.Delete(ask);
+            Process lobby = StartOther("-Host -Lobby -WaitForPid " + OwnPid() + " -Players 1 -Chapter Relic -KeyboardPlayer 0 -Pads x -TestHelpers -TestData A -TestPads x");
+            for (int i = 0; !File.Exists(codes); ++i) { if (i > 60) throw new Fail("the other lobby has no code"); Thread.Sleep(500); }
+            for (int i = 0; i < 6; ++i) m_pads.Tap(0, Xbox360Button.X);
+            TypeByPad(File.ReadAllText(codes).Split(' ')[0]);
+            Tap(Xbox360Button.Start);
+            NeedOnline("join page=lobby [^\\r\\n]*lobby=open host=0 in=2 here=2 ", 30, "the guest's menu does not show the lobby");
+            Thread.Sleep(1500);
+            string picture = Shot("lobby-as-guest");
+            File.WriteAllText(ask, "chapter 4\ndifficulty 4\nleave 0\nend\n");
+            Thread.Sleep(3000);
+            string changed = Shot("lobby-as-guest-host-chose-onslaught");
+            string seen = File.ReadAllText(Path.Combine(m_data, "lobby.cfg"));
+            File.WriteAllText(ask, "leave 1\nend\n");
+            lobby.WaitForExit(10000);
+            bool told = Online("join page=notice", 20) != null;
+            Check("menu 9 JOIN into a lobby", told && seen.Contains("chapter 4") && seen.Contains("difficulty 4"), "sees the host's choice: " + seen.Contains("chapter 4") + "; host closes it, message: " + told + "; pictures " + picture + ", " + changed);
+        });
         Point("menu 7 nothing found, then the address by hand", () =>
         {
             Thread.Sleep(1500);
             CloseNotice();
             bool kept = Regex.IsMatch(Newest(), @" code=\d{6} ");
-            m_launcher.Mark();
+            m_launcher.Mark(); m_menu.Mark();
             m_pads.Tap(0, Xbox360Button.Start, 200);
             m_launcher.Need("ERROR: No game with the code", 90, "no word that nothing was found");
-            // Only now: the old menu wrote its log while it closed, and that one has the first message page in it.
-            m_menu.Fresh(DateTime.UtcNow);
             NeedOnline("join page=notice", 120, "the menu does not say that nothing was found");
             string picture = Shot("nothing-found");
             Thread.Sleep(1500);

@@ -75,6 +75,17 @@ bool Flag(const char* name)
     return !value || !*value || *value == '-' || atoi(value) != 0;
 }
 
+// "\\progress.cfg"; online games have four saves of their own: "\\online-progress.cfg", "\\online-progress-2.cfg" and so on.
+string SaveFile(const char* what)
+{
+    string file;
+    if (!Flag("split_online")) { file.Format("\\%s.cfg", what); return file; }
+    const char* save = Arg("split_save");
+    const int number = save ? atoi(save) : 1;
+    if (number > 1 && number <= 4) file.Format("\\online-%s-%d.cfg", what, number); else file.Format("\\online-%s.cfg", what);
+    return file;
+}
+
 // ---------------------------------------------------------------------------
 // Import table patching. CryInput.dll imports XInput by ordinal (1.2.1:
 // 2 = XInputGetState, 3 = XInputSetState, 4 = XInputGetCapabilities);
@@ -1025,7 +1036,7 @@ void UpdateProgress()
     const string folder = SplitScreen::DataFolder();
     if (folder.empty()) return;
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
-    if (FILE* file = fopen((folder + (Flag("split_online") ? "\\online-progress.cfg" : "\\progress.cfg")).c_str(), "w"))
+    if (FILE* file = fopen((folder + SaveFile("progress")).c_str(), "w"))
     {
         fprintf(file, "chapter %s\nlevel %s\n", chapter, name);
         fclose(file);
@@ -1334,7 +1345,7 @@ static string TeamFile()
     const string folder = SplitScreen::DataFolder();
     if (folder.empty()) return "";
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
-    return folder + (Flag("split_online") ? "\\online-team.cfg" : "\\team.cfg");
+    return folder + SaveFile("team");
 }
 void SplitScreen::WriteTeam(const string& text)
 {

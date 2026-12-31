@@ -198,6 +198,170 @@ inline void NoticePage(Canvas& canvas, const char* text)
     Button(canvas, {310, 470, 180, 40}, "OK", true);
 }
 
+// ---- The lobby in the main menu: who is in, and what the host has chosen. The launcher writes it (WriteLobby in
+// Launcher.cs) a line at a time: "chapter 3", "p2 54 ALEX" (place, ping, name) and so on, with "end" at the end.
+struct Lobby
+{
+    enum EState { Opening, Open, Begun };
+    EState state = Opening;
+    bool host = false;
+    unsigned long launcher = 0;
+    int chapter = 0, difficulty = 2, save = 1, quiet = 0;   // quiet: seconds without a word from the host
+    unsigned here = 0;                                       // players on this PC, one bit each
+    struct Player { bool in = false; int ping = -1; char name[13] = {}; } players[4];
+    int Count() const { int n = 0; for (const Player& p : players) n += p.in ? 1 : 0; return n; }
+};
+inline int Within(int value, int least, int most) { return value < least ? least : value > most ? most : value; }
+// False: not there yet, or only half of it.
+inline bool ReadLobby(const char* text, Lobby& lobby)
+{
+    Lobby read;
+    bool whole = false;
+    for (const char* line = text; line && *line; )
+    {
+        const char* end = strchr(line, '\n');
+        char one[64] = {}, word[16] = {};
+        size_t length = end ? size_t(end - line) : strlen(line);
+        if (length > sizeof(one) - 1) length = sizeof(one) - 1;
+        memcpy(one, line, length);
+        if (length && one[length - 1] == '\r') one[length - 1] = 0;
+        line = end ? end + 1 : nullptr;
+        unsigned long number = 0;
+        int place = 0, ping = -1, from = 0, value = 0;
+        if (!strcmp(one, "end")) { whole = true; break; }
+        if (sscanf(one, "launcher %lu", &number) == 1) read.launcher = number;
+        else if (sscanf(one, "state %15s", word) == 1) read.state = !strcmp(word, "open") ? Lobby::Open : !strcmp(word, "begin") ? Lobby::Begun : Lobby::Opening;
+        else if (sscanf(one, "host %d", &value) == 1) read.host = value != 0;
+        else if (sscanf(one, "here %d", &value) == 1) read.here = unsigned(value) & 15;
+        else if (sscanf(one, "quiet %d", &value) == 1) read.quiet = value;
+        else if (sscanf(one, "chapter %d", &value) == 1) read.chapter = Within(value, 0, 10);
+        else if (sscanf(one, "difficulty %d", &value) == 1) read.difficulty = Within(value, 1, 4);
+        else if (sscanf(one, "save %d", &value) == 1) read.save = Within(value, 1, 4);
+        else if (sscanf(one, "p%d %d%n", &place, &ping, &from) == 2 && place >= 1 && place <= 4)
+        {
+            Lobby::Player& player = read.players[place - 1];
+            player.in = true;
+            player.ping = Within(ping, -1, 9999);
+            while (one[from] == ' ') ++from;
+            strncpy(player.name, one + from, sizeof(player.name) - 1);
+        }
+    }
+    if (whole) lobby = read;
+    return whole;
+}
+
+enum ELobbyRow { Lobby_Save, Lobby_Chapter, Lobby_Difficulty, Lobby_Start, Lobby_Leave, Lobby_Rows };
+inline Area LobbyArea(int row)
+{
+    if (row == Lobby_Leave) return {420, 416, 340, 40};
+    if (row == Lobby_Start) return {420, 340, 340, 58};
+    return {420, 100.0f + row * 74, 340, 64};
+}
+inline int LobbyAt(float x, float y, bool host) { for (int i = host ? 0 : int(Lobby_Leave); i < Lobby_Rows; ++i) if (LobbyArea(i).Has(x, y)) return i; return -1; }
+
+struct LobbyView
+{
+    Lobby lobby;
+    int selected = Lobby_Start;
+    bool sure = false;                    // the host wants to leave: asks once more
+    const char* code = "";
+    const char* networks[3] = {};
+    const char* save = "";                // "NEW GAME" or the chapter it has reached, and who played it when
+    const char* saveNote = "";
+    const char* chapter = "";
+    const char* chapterNote = "";
+    const char* difficulty = "";
+    const char* message = "";
+    float time = 0;
+};
+inline void LobbyPage(Canvas& canvas, const LobbyView& v)
+{
+    const Color dim = {0.62f, 0.67f, 0.64f}, white = {1, 1, 1};
+    const char* const dots[] = {"", ".", "..", "..."};
+    const char* const wait = dots[int(v.time * 2) & 3];
+    const Lobby& l = v.lobby;
+    const bool host = l.host;
+    char text[160];
+    Head(canvas, "ONLINE CO-OP  -  LOBBY");
+    if (l.state == Lobby::Opening)
+    {
+        sprintf(text, "%s%s", *v.message ? v.message : "ONE MOMENT", wait);
+        canvas.Label(400, 270, text, Fit(text, 24, 760, canvas.square), white, 1, true);
+        const SplitButtons::Hint back("{B}  BACK          ESC  BACK");
+        canvas.Label(400, 553, back, Fit(back, 15, 780, canvas.square), dim, 1, true);
+        return;
+    }
+    // Left: how to get in, and who is.
+    if (host)
+    {
+        canvas.Label(210, 76, "THE OTHERS CHOOSE  ONLINE CO-OP, JOIN", Fit("THE OTHERS CHOOSE  ONLINE CO-OP, JOIN", 17, 340, canvas.square), dim, 1, true);
+        char code[16];
+        Spaced(v.code, code);
+        canvas.Label(210, 98, code, 62, {1, 0.93f, 0.75f}, 1, true);
+        if (v.networks[0]) canvas.Label(210, 172, "OR ALSO AN ADDRESS OF THIS PC:", Fit("OR ALSO AN ADDRESS OF THIS PC:", 14, 340, canvas.square), dim, 1, true);
+        for (int i = 0; i < 3 && v.networks[i]; ++i) canvas.Label(210, 189.0f + i * 17, v.networks[i], Fit(v.networks[i], 14, 340, canvas.square), {0.75f, 0.78f, 0.76f}, 1, true);
+    }
+    else
+    {
+        const char* who = l.players[0].name;
+        if (*who) sprintf(text, "%.12s'S LOBBY", who); else sprintf(text, "THE HOST'S LOBBY");
+        canvas.Label(210, 100, text, Fit(text, 30, 340, canvas.square), {1, 0.93f, 0.75f}, 1, true);
+        if (l.quiet) sprintf(text, "NO ANSWER FROM THE HOST, WAITING (%d)", l.quiet); else sprintf(text, "THE GAME BEGINS WHEN THE HOST STARTS IT%s", wait);
+        canvas.Label(210, 158, text, Fit(text, 17, 340, canvas.square), l.quiet ? Color{1, 0.55f, 0.4f} : dim, 1, true);
+    }
+    for (int p = 0; p < 4; ++p)
+    {
+        const Lobby::Player& player = l.players[p];
+        const float y = 250.0f + p * 52;
+        const Color c = player.in ? kPlayers[p] : Color{0.35f, 0.38f, 0.36f};
+        canvas.Rect(40, y, 340, 44, Mix({0, 0, 0}, c, player.in ? 0.25f : 0.12f), 0.8f);
+        canvas.Rect(40, y, 5, 44, c, 1);
+        const bool here = (l.here >> p & 1) != 0;
+        if (*player.name) sprintf(text, "%s", player.name); else if (player.in) sprintf(text, "PLAYER %d", p + 1); else sprintf(text, "FREE");
+        canvas.Label(58, y + 10, text, Fit(text, 22, 170, canvas.square), c, 1, false);
+        if (!player.in) continue;
+        if (here) sprintf(text, "THIS PC");
+        else if (player.ping >= 0) sprintf(text, "%s%d MS", p ? "" : "HOST, ", player.ping);
+        else sprintf(text, "%s", p ? "ANOTHER PC" : "HOST");
+        canvas.Label(300, y + 14, text, Fit(text, 16, 140, canvas.square), {0.75f, 0.78f, 0.76f}, 1, true);
+    }
+    // Right: what is played.
+    const char* const labels[] = {"SAVE", "CHAPTER", "DIFFICULTY"};
+    const char* const values[] = {v.save, v.chapter, v.difficulty};
+    const char* const notes[] = {v.saveNote, v.chapterNote, ""};
+    for (int row = 0; row < Lobby_Start; ++row)
+    {
+        if (row == Lobby_Save && !host) continue;
+        const Area b = LobbyArea(row);
+        const bool on = host && row == v.selected;
+        canvas.Rect(b.x, b.y, b.w, b.h, on ? Color{0.22f, 0.30f, 0.17f} : Color{0.08f, 0.1f, 0.1f}, 0.95f);
+        if (on) canvas.Rect(b.x, b.y, 4, b.h, kAccent, 1);
+        canvas.Label(b.x + 14, b.y + 5, labels[row], 14, dim, 1, false);
+        if (host) sprintf(text, "<  %.80s  >", values[row]); else sprintf(text, "%.80s", values[row]);
+        canvas.Label(b.CenterX(), b.y + (*notes[row] ? 17 : 24), text, Fit(text, 23, b.w - 24, canvas.square), white, 1, true);
+        if (*notes[row]) canvas.Label(b.CenterX(), b.y + 45, notes[row], Fit(notes[row], 14, b.w - 20, canvas.square), dim, 1, true);
+    }
+    if (host)
+    {
+        sprintf(text, "START GAME  (%d PLAYER%s)", l.Count(), l.Count() == 1 ? "" : "S");
+        Button(canvas, LobbyArea(Lobby_Start), text, v.selected == Lobby_Start, 24);
+    }
+    Button(canvas, LobbyArea(Lobby_Leave), host ? "CLOSE THE LOBBY" : "LEAVE", v.selected == Lobby_Leave || !host);
+    if (v.sure)
+    {
+        const SplitButtons::Hint ask("THIS SENDS EVERYBODY AWAY.  {A} CLOSE IT      {B} STAY");
+        canvas.Label(400, 484, ask, Fit(ask, 19, 780, canvas.square), {1, 0.55f, 0.4f}, 1, true);
+    }
+    else if (*v.message) canvas.Label(400, 484, v.message, Fit(v.message, 18, 780, canvas.square), {1, 0.93f, 0.75f}, 1, true);
+    if (host)
+    {
+        const char* wall = "NOBODY CAN JOIN?  WINDOWS MAY ASK ABOUT THE NETWORK BEHIND THIS PICTURE: ALLOW ACCESS.   PLAYERS CAN ALSO JOIN LATER WITH THIS CODE";
+        canvas.Label(400, 516, wall, Fit(wall, 14, 780, canvas.square), dim, 1, true);
+    }
+    const SplitButtons::Hint how(host ? "CONTROLLER: D-PAD, {A} SELECT, {Y} YOUR NAME, {B} BACK      KEYBOARD: ARROWS, ENTER, N = YOUR NAME, ESC      MOUSE: CLICK" : "{Y} YOUR NAME      {B} LEAVE            N YOUR NAME      ESC LEAVE");
+    canvas.Label(400, 553, how, Fit(how, 15, 780, canvas.square), dim, 1, true);
+}
+
 // ---- Before the game: everybody gathers, and the host starts it
 struct Gathering
 {
