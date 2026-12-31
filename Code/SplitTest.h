@@ -48,6 +48,10 @@ class CCoopRules;
 //                                        weapons with their aim angles, shots and ammo. Presses by itself: 1-4 s right stick + RT on the pad,
 //                                        5-8 s the same given straight to the vehicle. Only the second moves the gun = the pad bindings are at fault
 //   split_test back <player|all> <after> <hold>  holds BACK on that player's pad, <after> seconds from now, for <hold> seconds
+//   split_test sync <seconds>            the server and every window write what they have, five times a second, to sync.txt beside their log
+//                                        (Server, PlayerN): players, soldiers, vehicles; once a second doors, items on the floor, objectives.
+//                                        All with the same clock of this PC; split-drive.ps1 compares the files. 0 = stop
+//   split_test aim <player> <seconds>    turns the player's view to the enemy of "shoot" again and again, so that their own shots hit
 //   split_test keys                      26 s of real key presses and mouse moves in the keyboard player's window (it must be in front): walk,
 //                                        turn, fire, jump, map open and closed, F (into a car nearby, or out of the one they sit in), W, turn, fire,
 //                                        F again, Esc menu open and closed. Every player's log ("[SplitTest] KEYS") shows once a second what
@@ -81,4 +85,7 @@ void HoldBack(const char* player, const char* times);
 // Clients also: "[SplitTest] HANDS" = the weapon in this player's hands, at every change.
 // The first time also "[SplitTest] SETTINGS" = what this window draws and plays, to compare the players' windows.
 void UpdateFrames();
+void Sync(float seconds);
+void JoinSync(CCoopRules& rules, int channel);
+void UpdateSync(CCoopRules& rules);
 }

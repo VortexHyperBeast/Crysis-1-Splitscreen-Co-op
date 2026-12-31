@@ -8,6 +8,8 @@
 #include "NanoSuit.h"
 #include "OffHand.h"
 #include "Player.h"
+#include "HUD/HUD.h"
+#include "HUD/HUDMissionObjectiveSystem.h"
 #include "VehicleMovementBase.h"
 #include "Weapon.h"
 #include "GameActions.h"
@@ -19,12 +21,14 @@
 #include <IFlowSystem.h>
 #include <IGameTokens.h>
 #include <IInput.h>
+#include <IItemSystem.h>
 #include <ILevelSystem.h>
 #include <IViewSystem.h>
 #include <IRenderer.h>
 #include <IStatObj.h>
 #include <IVehicleSystem.h>
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <set>
@@ -880,6 +884,24 @@ void UpdateShoot(float now)
         CryLogAlways("[SplitTest] shoot: no clear ground in front of %s", target->GetEntity()->GetName());
 }
 
+// The player's own window keeps the enemy in the middle, like a player who follows them.
+EntityId g_aimPlayer = 0;
+float g_aimUntil = 0, g_aimNext = 0;
+void UpdateAim(float now)
+{
+    if (!g_aimPlayer || now < g_aimNext) return;
+    g_aimNext = now + 0.25f;
+    CActor* player = ActorOf(g_aimPlayer);
+    CActor* enemy = g_shooter ? ActorOf(g_shooter) : nullptr;
+    if (!player || !enemy || enemy->GetHealth() <= 0 || now > g_aimUntil) { g_aimPlayer = 0; return; }
+    AABB box;
+    enemy->GetEntity()->GetWorldBounds(box);
+    const Vec3 chest = box.GetCenter() + Vec3(0, 0, (box.max.z - box.min.z) * 0.15f);
+    string at;
+    at.Format("%.3f %.3f %.3f 0", chest.x, chest.y, chest.z);
+    Rules()->SendFlowEvent(CCoopRules::eFlow_TestLook, player->GetEntity()->GetName(), at);
+}
+
 string g_speedPlayer;
 float g_speedUntil = 0, g_speedNext = 0;
 
@@ -1448,6 +1470,24 @@ void Command(IConsoleCmdArgs* args)
     {
         if (CActor* actor = PlayerArg(arg(2))) Shoot(actor, atof(arg(3)) > 0 ? float(atof(arg(3))) : 30.0f, arg(4));
     }
+    else if (!stricmp(verb, "aim") && *arg(2))
+    {
+        if (CActor* actor = PlayerArg(arg(2)))
+        {
+            g_aimPlayer = actor->GetEntityId();
+            g_aimUntil = gEnv->pTimer->GetCurrTime() + (atof(arg(3)) > 0 ? float(atof(arg(3))) : 10.0f);
+            g_aimNext = 0;
+            CryLogAlways("[SplitTest] aim %s: %s", actor->GetEntity()->GetName(), g_shooter ? "at the enemy of shoot" : "no enemy, use shoot first");
+        }
+    }
+    else if (!stricmp(verb, "sync"))
+    {
+        const float seconds = float(atof(arg(2)));
+        string text;
+        text.Format("%.1f", seconds);
+        Rules()->SendFlowEvent(CCoopRules::eFlow_TestSync, "", text);
+        SplitTest::Sync(seconds);
+    }
     else if (!stricmp(verb, "ride") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) Ride(actor); }
     else if (!stricmp(verb, "front") && *arg(2) && *arg(3))
     {
@@ -1554,7 +1594,7 @@ void SplitTest::Update(CCoopRules& rules)
         g_finishNext = now + 4;
         g_finishSince = -1;
         g_finishStep = g_finishNudges = g_finishStory = 0;
-        g_shooter = g_rider = g_protect = g_enter = g_watch = g_lookPlayer = 0;
+        g_shooter = g_rider = g_protect = g_enter = g_watch = g_lookPlayer = g_aimPlayer = 0;
         g_fired.clear();
     }
     if (now >= s_next)
@@ -1574,6 +1614,7 @@ void SplitTest::Update(CCoopRules& rules)
     UpdateEnter(now);
     UpdateFinish(now);
     UpdateShoot(now);
+    UpdateAim(now);
     UpdateRide(now);
     UpdateWatch(now);
     UpdateProtect(now);
@@ -2041,4 +2082,168 @@ void SplitTest::UpdateSpeed()
     IEntity* entity = gEnv->pEntitySystem->FindEntityByName(g_speedPlayer.c_str());
     IActor* actor = entity ? ActorOf(entity->GetId()) : nullptr;
     if (actor && (gEnv->bServer || actor == local)) LogSpeed(actor);
+}
+
+// ---- What the server and every window have at the same moments (split_test sync)
+
+namespace
+{
+FILE* g_syncFile = nullptr;
+long long g_syncUntil = 0, g_syncSlot = 0;
+
+// The same in every process of this PC.
+long long PcClock()
+{
+    static LARGE_INTEGER s_rate = {};
+    if (!s_rate.QuadPart) QueryPerformanceFrequency(&s_rate);
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    return now.QuadPart / s_rate.QuadPart * 1000 + now.QuadPart % s_rate.QuadPart * 1000 / s_rate.QuadPart;
+}
+
+// Entity ids differ between server and windows. What the level placed has a GUID, everything else its name.
+string SyncKey(IEntity* entity)
+{
+    string key;
+    key.Format("%s#%llx", entity->GetName(), entity->GetGuid());
+    key.replace(' ', '_');
+    return key.empty() ? string("?") : key;
+}
+
+const char* InHands(CActor* actor)
+{
+    IItem* item = actor->GetCurrentItem();
+    return item ? item->GetEntity()->GetClass()->GetName() : "nothing";
+}
+
+void WriteActors()
+{
+    IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+    while (IActor* found = actors->Next())
+    {
+        CActor* actor = static_cast<CActor*>(found);
+        IEntity* entity = actor->GetEntity();
+        if (!entity) continue;
+        const Vec3 at = entity->GetWorldPos();
+        IVehicle* vehicle = actor->GetLinkedVehicle();
+        IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(entity->GetId()) : nullptr;
+        if (actor->IsPlayer())
+        {
+            CNanoSuit* suit = static_cast<CPlayer*>(actor)->GetNanoSuit();
+            fprintf(g_syncFile, "P %s %.2f %.2f %.2f %d %d %.0f %s %s %d %d %d\n", SyncKey(entity).c_str(), at.x, at.y, at.z, int(actor->GetHealth()),
+                suit ? int(suit->GetMode()) : -1, Energy(actor), InHands(actor), vehicle ? SyncKey(vehicle->GetEntity()).c_str() : "none", seat ? int(seat->GetSeatId()) : 0,
+                actor->GetSpectatorMode() ? 1 : 0, actor == g_pGame->GetIGameFramework()->GetClientActor() ? 1 : 0);
+        }
+        else
+            fprintf(g_syncFile, "A %s %.2f %.2f %.2f %d %d %s %s\n", SyncKey(entity).c_str(), at.x, at.y, at.z, actor->GetHealth() > 0 ? 1 : 0,
+                entity->IsHidden() ? 1 : 0, InHands(actor), vehicle ? SyncKey(vehicle->GetEntity()).c_str() : "none");
+    }
+}
+
+void WriteVehicles()
+{
+    IVehicleIteratorPtr vehicles = g_pGame->GetIGameFramework()->GetIVehicleSystem()->CreateVehicleIterator();
+    while (IVehicle* vehicle = vehicles->Next())
+    {
+        IEntity* entity = vehicle->GetEntity();
+        if (!entity) continue;
+        const Vec3 at = entity->GetWorldPos();
+        const Vec3 along = entity->GetWorldRotation() * Vec3(0, 1, 0);
+        fprintf(g_syncFile, "V %s %.2f %.2f %.2f %.1f %d %d\n", SyncKey(entity).c_str(), at.x, at.y, at.z, RAD2DEG(atan2f(along.y, along.x)),
+            vehicle->IsDestroyed() ? 1 : 0, entity->IsHidden() ? 1 : 0);
+    }
+}
+
+bool Named(const char* type, const char* part)
+{
+    string small = type;
+    small.MakeLower();
+    return strstr(small.c_str(), part) != nullptr;
+}
+
+// Doors, lifts, and everything that lies about to be picked up.
+void WriteThings()
+{
+    IItemSystem* items = g_pGame->GetIGameFramework()->GetIItemSystem();
+    IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
+    while (IEntity* entity = entities->Next())
+    {
+        const char* type = entity->GetClass()->GetName();
+        const Vec3 at = entity->GetWorldPos();
+        if (IItem* item = items->GetItem(entity->GetId()))
+        {
+            if (!item->GetOwnerId() && !entity->GetParent())
+                fprintf(g_syncFile, "I %s %.2f %.2f %.2f %s %d\n", SyncKey(entity).c_str(), at.x, at.y, at.z, type, entity->IsHidden() ? 1 : 0);
+        }
+        else if (Named(type, "door") || Named(type, "elevator") || Named(type, "lift"))
+        {
+            const Quat q = entity->GetWorldRotation();
+            fprintf(g_syncFile, "D %s %.2f %.2f %.2f %.4f %.4f %.4f %.4f %d\n", SyncKey(entity).c_str(), at.x, at.y, at.z, q.w, q.v.x, q.v.y, q.v.z, entity->IsHidden() ? 1 : 0);
+        }
+    }
+}
+
+// A window: what its HUD shows, not what it was told.
+void WriteObjectives(CCoopRules& rules)
+{
+    CHUD* hud = gEnv->bServer ? nullptr : g_pGame->GetHUD();
+    for (const string& id : rules.Objectives().Ids())
+    {
+        int status = rules.Objectives().GetStatus(id.c_str());
+        if (hud)
+        {
+            CHUDMissionObjective* shown = hud->GetMissionObjectiveSystem().GetMissionObjective(id.c_str());
+            status = shown ? int(shown->GetStatus()) : -1;
+        }
+        string name = id;
+        name.replace(' ', '_');
+        fprintf(g_syncFile, "O %s %d\n", name.c_str(), status);
+    }
+}
+}
+
+void SplitTest::Sync(float seconds)
+{
+    if (!Enabled()) return;
+    if (g_syncFile) { fclose(g_syncFile); g_syncFile = nullptr; }
+    if (seconds <= 0) { CryLogAlways("[SplitTest] SYNC stopped"); return; }
+    string path = SplitScreen::DataFolder(), part;
+    if (path.empty()) return;
+    if (gEnv->bServer) part = "\\Server\\sync.txt"; else part.Format("\\Player%d\\sync.txt", SplitScreen::Profile());
+    path += part;
+    // Goes on in the same file after a chapter change or a new join.
+    g_syncFile = fopen(path.c_str(), "a");
+    if (g_syncFile) setvbuf(g_syncFile, nullptr, _IOFBF, 1 << 18);
+    g_syncUntil = PcClock() + (long long)(seconds * 1000);
+    g_syncSlot = 0;
+    CryLogAlways("[SplitTest] SYNC %s for %.0f s", g_syncFile ? "writes" : "CANNOT WRITE", seconds);
+}
+
+void SplitTest::JoinSync(CCoopRules& rules, int channel)
+{
+    const long long left = g_syncUntil - PcClock();
+    if (!Enabled() || !g_syncFile || left <= 0) return;
+    string text;
+    text.Format("%.1f", left / 1000.0f);
+    rules.SendFlowEvent(CCoopRules::eFlow_TestSync, "", text, channel);
+}
+
+void SplitTest::UpdateSync(CCoopRules& rules)
+{
+    if (!g_syncFile) return;
+    const long long now = PcClock();
+    if (now >= g_syncUntil) { Sync(0); return; }
+    const long long slot = now / 200;
+    if (slot == g_syncSlot) return;
+    g_syncSlot = slot;
+    ILevel* level = g_pGame->GetIGameFramework()->GetILevelSystem()->GetCurrentLevel();
+    ITimeOfDay* time = gEnv->p3DEngine->GetTimeOfDay();
+    fprintf(g_syncFile, "T %lld %s %d %.3f\n", now, level && level->GetLevelInfo() ? level->GetLevelInfo()->GetName() : "none", rules.SkipVoteOpen() ? 1 : 0,
+        time ? time->GetTime() : 0.0f);
+    WriteActors();
+    WriteVehicles();
+    if (slot % 5) return;
+    WriteThings();
+    WriteObjectives(rules);
+    fflush(g_syncFile);
 }

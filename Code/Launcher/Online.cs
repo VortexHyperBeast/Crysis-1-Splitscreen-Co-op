@@ -11,7 +11,7 @@
 // One UDP port on the host (64087 if it is free). Every packet starts with its kind:
 //   HELLO guest(8)                             CHALLENGE guest(8) nonce(16)
 //   PROOF guest(8) build(8) mac(32)            WELCOME guest(8) token(4) mac(32) / REFUSED guest(8) reason
-//   PING token(4)                              STATUS token(4) flags taken
+//   PING token(4) time(4)                      PONG token(4) time(4) / STATUS token(4) flags taken, once a second
 //   ASK token(4) number(2) what place          ANSWER token(4) number(2) place
 //   GAME token(4) stream, packet               BYE token(4)
 using System;
@@ -82,7 +82,7 @@ static class JoinCode
 
 static class Wire
 {
-    public const byte Hello = 0xC1, Challenge = 0xC2, Proof = 0xC3, Welcome = 0xC4, Refused = 0xC5, Ping = 0xC6, Status = 0xC7, Ask = 0xC8, Answer = 0xC9, Game = 0xCA, Bye = 0xCB;
+    public const byte Hello = 0xC1, Challenge = 0xC2, Proof = 0xC3, Welcome = 0xC4, Refused = 0xC5, Ping = 0xC6, Status = 0xC7, Ask = 0xC8, Answer = 0xC9, Game = 0xCA, Bye = 0xCB, Pong = 0xCC;
     public const byte WrongCode = 1, OtherVersion = 2, Waiting = 3;
     public const byte Take = 1, Free = 2;
     public const int GameHeader = 6;
@@ -129,6 +129,86 @@ static class Wire
         new Thread(() => loop()) { IsBackground = true, Priority = ThreadPriority.AboveNormal }.Start();
     }
     public static long Now { get { return Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency; } }
+}
+
+// Only for tests (-TestHelpers): a connection as over a VPN or far away, between two launchers on one PC. The file link.txt in
+// the guest's folder says what it is like and can change while they play: "<delay> <jitter> <loss>" = milliseconds there and
+// back, up to so many more, percent lost each way; "break <seconds>" = nothing gets through for that long.
+class TestLink
+{
+    class Packet { public byte[] Data; public long Due; public Action<byte[]> Go; }
+    class Way { public readonly Queue<Packet> Queue = new Queue<Packet>(); public long Last; }
+
+    [System.Runtime.InteropServices.DllImport("winmm.dll")] static extern int timeBeginPeriod(int milliseconds);
+    readonly object m_lock = new object();
+    readonly Way[] m_ways = { new Way(), new Way() };
+    readonly Random m_random = new Random(1);
+    readonly string m_file;
+    readonly Action<string> m_say;
+    string m_text = "";
+    int m_delay, m_jitter;
+    double m_loss;
+    long m_broken;
+    volatile bool m_closed;
+
+    public TestLink(string file, Action<string> say)
+    {
+        m_file = file; m_say = say;
+        try { timeBeginPeriod(1); } catch (Exception) { }   // else a wait of 1 ms takes 15
+        Wire.Run(Run);
+    }
+    public void Close() { m_closed = true; }
+
+    void Read()
+    {
+        string text = "";
+        try { if (System.IO.File.Exists(m_file)) text = System.IO.File.ReadAllText(m_file).Trim(); } catch (System.IO.IOException) { return; }
+        if (text == m_text) return;
+        m_text = text;
+        string[] part = text.Split(' ');
+        lock (m_lock)
+        {
+            int seconds;
+            if (part[0] == "break" && part.Length > 1 && int.TryParse(part[1], out seconds)) m_broken = Wire.Now + seconds * 1000;
+            else
+            {
+                int delay = 0, jitter = 0, loss = 0;
+                if (part.Length >= 3) { int.TryParse(part[0], out delay); int.TryParse(part[1], out jitter); int.TryParse(part[2], out loss); }
+                m_delay = delay; m_jitter = jitter; m_loss = loss / 100.0;
+            }
+        }
+        m_say("Online: TEST CONNECTION " + (text == "" ? "as it is" : text));
+    }
+
+    // way: 0 = to the host, 1 = from it. Keeps the order, as most connections do.
+    public void Pass(int way, byte[] data, int length, Action<byte[]> go)
+    {
+        lock (m_lock)
+        {
+            long now = Wire.Now;
+            if (now < m_broken || m_random.NextDouble() < m_loss) return;
+            Way to = m_ways[way];
+            to.Last = Math.Max(to.Last, now + m_delay / 2 + (m_jitter > 0 ? m_random.Next(m_jitter + 1) : 0));
+            to.Queue.Enqueue(new Packet { Data = Wire.Part(data, 0, length), Due = to.Last, Go = go });
+        }
+    }
+
+    void Run()
+    {
+        long next = 0;
+        while (!m_closed)
+        {
+            if (Wire.Now >= next) { next = Wire.Now + 250; Read(); }
+            foreach (Way way in m_ways)
+                for (;;)
+                {
+                    Packet packet;
+                    lock (m_lock) { if (way.Queue.Count == 0 || way.Queue.Peek().Due > Wire.Now) break; packet = way.Queue.Dequeue(); }
+                    try { packet.Go(packet.Data); } catch (Exception) { }   // a socket that has just been closed
+                }
+            Thread.Sleep(1);
+        }
+    }
 }
 
 // The host's side: lets guests in, gives out the places 2 to 4, and passes their packets on.
@@ -270,6 +350,9 @@ class OnlineHost
         case Wire.Game:
             if (length > Wire.GameHeader) ToServer(guest, data, length);
             break;
+        case Wire.Ping:
+            if (length >= 9) Send(Wire.Make(Wire.Pong, guest.Token, Wire.Part(data, 5, 4)), from);
+            break;
         case Wire.Ask:
             if (length < 9) break;
             int number = data[5] | data[6] << 8;
@@ -346,6 +429,8 @@ class OnlineHost
             }
             return 0;
         }
+        // Asked again for a place of its own: the word that it is free again, or the answer to the first time, got lost.
+        if (place >= 2 && place <= 4 && guest.Places[place]) { CloseStream(guest, place); return place; }
         // The place asked for, or else the lowest one that is free.
         foreach (int p in new[] { (int)place, 2, 3, 4 })
             if (p >= 2 && p <= 4 && !m_own[p] && !m_guests.Any(g => g.Places[p]))
@@ -432,6 +517,29 @@ class OnlineGuest
         m_code = code; m_address = address; m_ports = ports; m_key = Wire.Key(code); m_build = build; m_say = say;
     }
     public IPEndPoint Host { get { return m_host; } }
+    public TestLink Link { set { m_link = value; } }
+    TestLink m_link;
+
+    // How good the connection is, for the log: once a minute.
+    readonly object m_measure = new object();
+    int m_pings, m_pongs, m_slowest, m_sum;
+    long m_out, m_in, m_since = Wire.Now;
+    void Measured(int took) { lock (m_measure) { ++m_pongs; m_sum += took; m_slowest = Math.Max(m_slowest, took); } }
+    void Report()
+    {
+        lock (m_measure)
+        {
+            double seconds = (Wire.Now - m_since) / 1000.0;
+            if (seconds < 60) return;
+            // The newest one is still on its way.
+            int lost = Math.Max(0, m_pings - 1 - m_pongs);
+            m_say("Online: connection " + (m_pongs == 0 ? "without an answer" : m_sum / m_pongs + " ms, at most " + m_slowest + " ms") + ", " + lost + " of " + m_pings + " lost, " +
+                (int)(m_in / 1024 / seconds) + " KB/s in, " + (int)(m_out / 1024 / seconds) + " KB/s out");
+            m_pings = m_pongs = m_slowest = m_sum = 0;
+            m_out = m_in = 0;
+            m_since = Wire.Now;
+        }
+    }
 
     public bool Ready { get { return m_ready && Silent < 5; } }      // the host's server takes players
     public bool Complete { get { return m_complete; } }
@@ -537,14 +645,21 @@ class OnlineGuest
         Wire.Run(Tick);
     }
 
-    void Send(byte[] packet) { try { m_socket.Send(packet); } catch (Exception) { } }
+    void Send(byte[] packet) { try { ToHost(packet, packet.Length); } catch (Exception) { } }
+    void ToHost(byte[] data, int length)
+    {
+        lock (m_measure) m_out += length;
+        if (m_link != null) m_link.Pass(0, data, length, late => m_socket.Send(late));
+        else m_socket.Send(data, 0, length, SocketFlags.None);
+    }
     void Knock() { Send(Wire.Make(Wire.Hello, m_id)); }
 
     // A place for one more player here, that one if it is free: its number, or 0 if the game is full.
-    public int Take(int place) { return Ask(Wire.Take, place); }
+    public int Take(int place) { lock (m_asking) { m_unfreed.Remove(place); return Math.Max(0, Ask(Wire.Take, place)); } }
+    readonly HashSet<int> m_unfreed = new HashSet<int>();   // left while the connection was gone: the host is told later
     public void Free(int place)
     {
-        Ask(Wire.Free, place);
+        lock (m_asking) if (Ask(Wire.Free, place) < 0) m_unfreed.Add(place);
         lock (m_lock) { Door door = m_doors[place]; m_doors[place] = null; if (door != null) door.Socket.Close(); }
     }
     int Ask(byte what, int place)
@@ -564,7 +679,7 @@ class OnlineGuest
                     Thread.Sleep(20);
                 }
             }
-            return 0;
+            return -1;
         }
     }
 
@@ -599,7 +714,7 @@ class OnlineGuest
                     Buffer.BlockCopy(m_token, 0, buffer, 1, 4);
                     buffer[5] = (byte)(place | (door.Count & 31) << 3);
                 }
-                m_socket.Send(buffer, 0, Wire.GameHeader + length, SocketFlags.None);
+                ToHost(buffer, Wire.GameHeader + length);
             }
             catch (ObjectDisposedException) { return; }
             catch (SocketException) { lock (m_lock) if (m_doors[place] != door) return; Thread.Sleep(1); }
@@ -612,8 +727,11 @@ class OnlineGuest
         {
             byte[] token;
             lock (m_lock) token = m_token;
-            Send(Wire.Make(Wire.Ping, token));
+            lock (m_measure) ++m_pings;
+            Send(Wire.Make(Wire.Ping, token, BitConverter.GetBytes((int)Wire.Now)));
+            Report();
             if (Silent > 4) Knock();   // the way through a router can change
+            else lock (m_asking) foreach (int place in m_unfreed.ToArray()) if (Ask(Wire.Free, place) >= 0) m_unfreed.Remove(place);
             Thread.Sleep(1000);
         }
     }
@@ -627,7 +745,13 @@ class OnlineGuest
             try { length = m_socket.Receive(buffer); }
             catch (Exception) { if (m_closed) return; Thread.Sleep(5); continue; }
             if (length < 5) continue;
-            try { Handle(buffer, length); } catch (Exception error) { m_say("Online: " + error.Message); }
+            lock (m_measure) m_in += length;
+            try
+            {
+                if (m_link != null) m_link.Pass(1, buffer, length, late => Handle(late, late.Length));
+                else Handle(buffer, length);
+            }
+            catch (Exception error) { m_say("Online: " + error.Message); }
         }
     }
 
@@ -664,6 +788,9 @@ class OnlineGuest
             m_complete = (data[5] & 2) != 0;
             m_taken = data[6];
             break;
+        case Wire.Pong:
+            if (length >= 9) Measured((int)Wire.Now - BitConverter.ToInt32(data, 5));
+            break;
         case Wire.Answer:
             if (length >= 8) lock (m_lock) { m_answer = data[7]; m_answered = data[5] | data[6] << 8; }
             break;
@@ -693,6 +820,7 @@ class OnlineGuest
             m_closed = true;
             foreach (Door door in m_doors) if (door != null) door.Socket.Close();
         }
+        if (m_link != null) { Thread.Sleep(700); m_link.Close(); }   // the goodbye is still on its way
         if (m_socket != null) m_socket.Close();
     }
 }

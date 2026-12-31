@@ -1,5 +1,6 @@
 #pragma once
 #include <map>
+#include <vector>
 
 class CCoopRules;
 class CHUD;
@@ -23,6 +24,7 @@ public:
     void SetMain(CCoopRules& rules, const char* id, bool goal);
     void SetRadar(CCoopRules& rules, IEntity* entity, int bit, bool enabled);
     int GetStatus(const char* id) const;
+    std::vector<string> Ids() const { std::vector<string> ids; for (const auto& entry : m_states) ids.push_back(entry.first); return ids; }
     const char* GetMain() const { return m_main.empty() ? m_goal.c_str() : m_main.c_str(); }
     void SendSnapshot(CCoopRules& rules, int channel) const;
     void Receive(const Params& params);

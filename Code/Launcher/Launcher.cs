@@ -838,6 +838,7 @@ class Launcher
         if (!JoinCode.Read(m_join, out code)) throw new Problem("The code " + m_join + " is not complete. It has 6 digits, like 123 456.");
         Say("Looking for the game with the code " + JoinCode.Spaced(code) + (m_address != null ? ", also at " + m_address : "") + "...");
         m_guest = new OnlineGuest(code, m_address, Build(), Say);
+        if (m_test) m_guest.Link = new TestLink(DataFile("link.txt"), Say);
         m_guest.Connect(15);
         Say("Found it at " + m_guest.Host + ".");
         var numbers = new List<int>();

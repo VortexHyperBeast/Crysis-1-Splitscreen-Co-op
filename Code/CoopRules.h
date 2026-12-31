@@ -186,6 +186,7 @@ public:
     IVehicle* BoardableVehicle(CActor& actor) const;
     static EntityId GameUseTarget(IActor& actor);   // what the game itself offers the use key
     bool SceneHolding() const { return m_sceneHoldCount > 0; }
+    bool SkipVoteOpen() const { return m_voteActive; }
     // A client's HUD started the level's airstrike on a target (FlowEventParams.text: its GUID).
     DECLARE_SERVER_RMI_NOATTACH(SvAirstrike, FlowEventParams, eNRT_ReliableOrdered);
     DECLARE_SERVER_RMI_NOATTACH(SvLobbyReady, LobbyReadyParams, eNRT_ReliableOrdered);
@@ -233,7 +234,7 @@ public:
         eFlow_Progress, eFlow_Material, eFlow_MusicLogic, eFlow_Fade, eFlow_Staging, eFlow_Collider, eFlow_Airstrike, eFlow_Transform,
         eFlow_SuitMode, eFlow_CameraShake, eFlow_ItemAnimation, eFlow_PlayerLink, eFlow_GameToken, eFlow_VTOLReset, eFlow_VTOLPlace, eFlow_MaterialParam,
         eFlow_Relay, eFlow_LineStop, eFlow_Rotate, eFlow_ActorBeam, eFlow_NanoMaterial, eFlow_Dialog, eFlow_VehicleTransition,
-        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle, eFlow_TestSwap, eFlow_TestLook };
+        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle, eFlow_TestSwap, eFlow_TestLook, eFlow_TestSync };
     // Safe seat transfers (Exit -> delay -> Enter) so CVehicle::NetSerialize on clients
     // never unlinks a passenger moved to a lower-indexed seat in the same frame.
     bool TransferPlayerSeat(EntityId playerId, IVehicle* vehicle, TVehicleSeatId targetSeat);
@@ -394,6 +395,8 @@ private:
     string m_airstrike; // the enabled targets, for a joining client
     std::map<string, string> m_areaStates; // gravity area GUID -> its last event
     std::vector<std::pair<string, string>> m_materialParams; // GUID|slot|sub|kind|param -> event arg, in the order set
+    std::map<string, string> m_materials;                   // GUID -> material that a graph set
+    std::vector<std::pair<string, string>> m_musicLogic;    // what the graph told the music, in the order set
     std::map<string, std::pair<int, bool>> m_nanoMaterials;
     struct Tracked { bool seen = false; QuatT sent; Quat target = Quat(IDENTITY); float relayEnd = 0; };
     std::map<EntityId, Tracked> m_tracked; // the last transform sent

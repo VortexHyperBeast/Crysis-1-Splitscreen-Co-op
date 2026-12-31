@@ -954,6 +954,18 @@ void CCoopRules::SendFlowEvent(EFlowEvent kind, const string& text, const string
         else if (text == "SetDefect" || text == "Repair") m_suitState["d" + arg] = { text, arg };
         else if (text == "CloakLevel") m_suitState["c"] = { text, arg };
     }
+    if (!channel && kind == eFlow_Material) m_materials[text] = arg;
+    if (!channel && kind == eFlow_MusicLogic)
+    {
+        // Set values and on/off replace what they said before; Add values count up and only make sense at their moment.
+        const bool run = text == "Start" || text == "Stop";
+        if (run || !strncmp(text.c_str(), "Set", 3))
+        {
+            for (auto it = m_musicLogic.begin(); it != m_musicLogic.end(); )
+                if (it->first == text || (run && (it->first == "Start" || it->first == "Stop"))) it = m_musicLogic.erase(it); else ++it;
+            m_musicLogic.push_back({ text, arg });
+        }
+    }
     if (kind == eFlow_SequenceStart) m_sequenceStarts[text] = arg;
     else if (kind == eFlow_SequenceStop) m_sequenceStarts.erase(text);
     else if (kind == eFlow_Progress)
@@ -1245,6 +1257,9 @@ bool CCoopRules::OnClientEnteredGame(int channelId, bool isReset)
             params.text = m_flowProgressValue; params.arg.clear();
             GetGameObject()->InvokeRMI(ClFlowEvent(), params, eRMI_ToClientChannel, channelId);
         }
+        // The whole material first: a parameter belongs to the one that is on the entity.
+        for (const auto& entry : m_materials) SendFlowEvent(eFlow_Material, entry.first, entry.second, channelId);
+        for (const auto& entry : m_musicLogic) SendFlowEvent(eFlow_MusicLogic, entry.first, entry.second, channelId);
         for (const auto& entry : m_materialParams)
         {
             FlowEventParams params;
@@ -1289,6 +1304,7 @@ bool CCoopRules::OnClientEnteredGame(int channelId, bool isReset)
         for (const auto& entry : m_corpses)
             if (entry.second.cleaned)
                 GetGameObject()->InvokeRMI(ClRetireCorpse(), EntityParams(entry.first), eRMI_ToClientChannel, channelId);
+        SplitTest::JoinSync(*this, channelId);
     }
     return entered;
 }
@@ -2489,6 +2505,11 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
         if (m_hud) m_hud->ShowSubtitle("split_test", show);
         ICVar* subtitles = gEnv->pConsole->GetCVar("hud_subtitles");
         CryLogAlways("[SplitTest] SUBTITLE %s (hud=%d hud_subtitles=%d)", show ? "on" : "off", m_hud ? 1 : 0, subtitles ? subtitles->GetIVal() : -1);
+        return true;
+    }
+    else if (params.kind == eFlow_TestSync)
+    {
+        SplitTest::Sync(float(atof(params.arg.c_str())));
         return true;
     }
     else if (params.kind == eFlow_TestLook)
@@ -5593,6 +5614,7 @@ void CCoopRules::PostUpdate(float frameTime)
     SplitTest::UpdateLook();
     SplitTest::UpdateKeys();
     SplitTest::UpdateFrames();
+    SplitTest::UpdateSync(*this);
     // Reapply after native actor/item updates, even while the HUD is hidden.
     // This also restores presentation after a normal end, abort or skip.
     UpdateSceneTeam();

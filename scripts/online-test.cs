@@ -34,7 +34,13 @@ class T {
   Is(good==3000,"3000 round trips, median "+d[1500].ToString("0.000")+" ms, 99% "+d[2970].ToString("0.000")+" ms");
   // a stranger's packets
   var st=Udp(); st.SendTo(new byte[]{0xCA,1,2,3,4,3,9,9,9},at); for(int i=0;i<200;i++){var junk=new byte[rnd.Next(1,80)];rnd.NextBytes(junk);junk[0]=(byte)(0xC0+rnd.Next(13));st.SendTo(junk,at);} Is(trip(w3b,a,3,50)>0,"junk from a stranger does no harm");
+  Is(a.Take(3)==3&&trip(w3b,a,3,50)>0,"asked again for its own place");
   a.Free(3); Is(host.Take(new[]{3})==3,"freed place"); g.Close(); Thread.Sleep(200); Is(host.GuestPlaces==0,"guest left");
+  // the test connection: 80 ms there and back, 10 % lost, then a break
+  host.Free(3); string link=System.IO.Path.GetTempFileName(); System.IO.File.WriteAllText(link,"80 0 0"); var l=new OnlineGuest(777,me,build,say); l.Link=new TestLink(link,say); Thread.Sleep(400); l.Connect(3);
+  Is(l.Take(0)==3,"place over a slow connection"); var w5=Udp(); watch.Restart(); int far=0; for(int i=0;i<10;i++) if(trip(w5,l,3,300)>0) far++; double each=watch.Elapsed.TotalMilliseconds/10; Is(far==10&&each>=78&&each<130,"round trip "+each.ToString("0")+" ms of 80");
+  System.IO.File.WriteAllText(link,"0 0 20"); Thread.Sleep(500); w5.ReceiveTimeout=60; far=0; for(int i=0;i<300;i++) if(trip(w5,l,3,300)>0) far++; Is(far>150&&far<230,far+" of 300 round trips with 20 % lost each way (about 192)");
+  System.IO.File.WriteAllText(link,"break 5"); Thread.Sleep(500); l.Free(3); Is(host.Take(new[]{3})==0,"left during a break: the host does not know yet"); Thread.Sleep(5500); Is(host.Take(new[]{3})==3,"it knows after the break"); l.Close(); System.IO.File.Delete(link);
   Thread.Sleep(2100); var g2=new OnlineGuest(777,me,build,say); g2.Connect(3); host.Close(); Thread.Sleep(300); Is(g2.Ended,"host's goodbye");
   // somebody who tries codes
   host=new OnlineHost(777,build,say); string last=""; for(int i=0;i<8&&!last.Contains("Too many");i++){ last=Fails(()=>new OnlineGuest(1000+i,me,build,say).Connect(6))??"in"; }
