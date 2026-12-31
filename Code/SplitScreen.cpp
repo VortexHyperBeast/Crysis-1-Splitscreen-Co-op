@@ -7,6 +7,8 @@
 #include <ILevelSystem.h>
 #include "Game.h"
 #include "GameCVars.h"
+#include "GameRules.h"
+#include "SplitTest.h"
 #include <ISound.h>
 #include <windows.h>
 #include <shlobj.h>
@@ -388,6 +390,13 @@ DWORD WINAPI CloseForSure(void*)
     TerminateProcess(GetCurrentProcess(), 0);
     return 0;
 }
+void CloseInAnyCase()
+{
+    static bool s_closing = false;
+    if (s_closing) return;
+    s_closing = true;
+    if (HANDLE thread = CreateThread(nullptr, 0, &CloseForSure, nullptr, 0, nullptr)) CloseHandle(thread);
+}
 
 LRESULT CALLBACK SplitWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
@@ -412,12 +421,7 @@ LRESULT CALLBACK SplitWindowProc(HWND window, UINT message, WPARAM wparam, LPARA
         return MA_NOACTIVATE;
     case WM_CLOSE:
         SplitScreen::OnClosing();
-        {
-            static bool s_closing = false;
-            HANDLE thread = s_closing ? nullptr : CreateThread(nullptr, 0, &CloseForSure, nullptr, 0, nullptr);
-            s_closing = true;
-            if (thread) CloseHandle(thread);
-        }
+        CloseInAnyCase();
         // Say goodbye: without it the server keeps this player for its 30 s timeout.
         if (gEnv->pConsole && g_pGame && g_pGame->GetIGameFramework()->GetClientChannel())
         {
@@ -575,13 +579,6 @@ bool Overlapped()
     return false;
 }
 
-bool IsBelow(HWND other)
-{
-    for (HWND above = GetWindow(g_window, GW_HWNDPREV); above; above = GetWindow(above, GW_HWNDPREV))
-        if (above == other) return true;
-    return false;
-}
-
 // Behind a scene a window shows nothing at all, so that it cannot shine through whatever happens to the order.
 void ShowNothing(bool nothing)
 {
@@ -593,10 +590,14 @@ void ShowNothing(bool nothing)
 }
 
 // Windows can refuse the place on top to a program that is not in front. Ask again as part of the program that is,
-// and the second time come to the front as a click would do.
+// and the second time come to the front as a click would do. That takes the keyboard from its player for a moment:
+// three times at most, then only the plain way until it has been on top for a while.
 void ForceTopmost()
 {
-    static int s_tries = 0;
+    static int s_tries = 0, s_hard = 0;
+    static DWORD s_last = 0;
+    if (GetTickCount() - s_last > 60000) s_hard = 0;
+    s_last = GetTickCount();
     const UINT keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
     auto onTop = [] { return (GetWindowLongPtr(g_window, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; };
     HWND front = g_getForeground ? g_getForeground() : GetForegroundWindow();
@@ -604,7 +605,7 @@ void ForceTopmost()
     const bool joined = other && other != own && !IsHungAppWindow(front) && AttachThreadInput(own, other, TRUE);
     SetWindowPos(g_window, HWND_NOTOPMOST, 0, 0, 0, 0, keep);
     SetWindowPos(g_window, HWND_TOPMOST, 0, 0, 0, 0, keep);
-    if (!onTop() && !g_behind)
+    if (!onTop() && !g_behind && s_hard++ < 3)
     {
         keybd_event(VK_MENU, 0, 0, 0);
         keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
@@ -648,18 +649,11 @@ void ApplyWindow()
     RECT current = {};
     GetWindowRect(g_window, &current);
     const bool moved = current.left != rect.left || current.top != rect.top || current.right != rect.right || current.bottom != rect.bottom;
-    // During a cutscene the other windows on the monitor wait right behind the one that
-    // covers it. They stay topmost: a window without the keyboard focus cannot get that
-    // back afterwards. That holds for everyone there, also whose own scene is over a moment
-    // earlier or who is just joining: two windows that both want to be on top flicker.
-    // Never behind one that is not topmost itself at that moment (its new size can take that from it for a
-    // while): this window would lose its place as well and stay behind the desktop's windows after the scene.
-    const bool coverTopmost = g_behind && (GetWindowLongPtr(g_behind, GWL_EXSTYLE) & WS_EX_TOPMOST);
-    if (g_behind && !moved && (exStyle & WS_EX_TOPMOST))
-    {
-        if (coverTopmost && !IsBelow(g_behind)) SetWindowPos(g_window, g_behind, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-        return;
-    }
+    // During a cutscene the other windows on the monitor show nothing at all (ShowNothing), so their order does
+    // not matter: it is left alone. They stay topmost, which a window without the keyboard focus cannot get
+    // back afterwards. Placing them behind the covering window could cost them that: Windows takes it away
+    // from a window that is put behind one that is not topmost at that moment (its size is just changing).
+    if (g_behind && !moved && (exStyle & WS_EX_TOPMOST)) return;
     // Above the taskbar, like a fullscreen game.
     const bool topmost = (exStyle & WS_EX_TOPMOST) != 0;
     if (style == wanted && (exStyle | WS_EX_TOPMOST) == (wantedEx | WS_EX_TOPMOST) && topmost && !moved)
@@ -671,7 +665,7 @@ void ApplyWindow()
     }
     SetWindowLongPtr(g_window, GWL_STYLE, wanted);
     SetWindowLongPtr(g_window, GWL_EXSTYLE, wantedEx);
-    SetWindowPos(g_window, coverTopmost && topmost ? g_behind : HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
+    SetWindowPos(g_window, HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
         SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     CryLogAlways("[SplitScreen] Window placed at %ld,%ld %ldx%ld", rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
     if (!(GetWindowLongPtr(g_window, GWL_EXSTYLE) & WS_EX_TOPMOST)) ForceTopmost();
@@ -785,6 +779,7 @@ void UpdateCover(float now)
         g_settleUntil = now + 1;
         CryLogAlways("[SplitScreen] Scene %s the monitor", cover ? "covers" : "no longer covers");
     }
+    if (g_behind) ShowNothing(true);   // before its place changes, and shown again after
     if (changed || moved) ApplyWindow();
     ShowNothing(g_behind != nullptr);
     // Whatever lies over a scene goes to the log, with its place on the monitor.
@@ -1089,6 +1084,10 @@ void UpdateLeave()
     s_leaving = true;
     NoteExit(chosen ? "left.txt" : "rejoin.txt", g_disconnectCause, s_connected, chosen);
     CryLogAlways("[SplitScreen] No game any more (cause %d, was connected %d): closing%s", g_disconnectCause, s_connected ? 1 : 0, chosen ? "" : ", asking to rejoin");
+    // -split_testhang 1: hangs here; 2: hangs without the time limit, for the launcher to clear up.
+    const char* hang = SplitTest::Enabled() ? Arg("split_testhang") : nullptr;
+    if (!hang || atoi(hang) != 2) CloseInAnyCase();
+    if (hang && atoi(hang) > 0) Sleep(INFINITE);
     gEnv->pConsole->ExecuteString("quit");
 }
 }
@@ -1191,8 +1190,31 @@ static void FocusMenu()
     SetForegroundWindow(window);
 }
 
+// The server has no window to close: without its launcher and without players it ends by itself.
+static void UpdateServerAlone()
+{
+    static HANDLE s_launcher = nullptr;
+    static bool s_asked = false, s_quit = false;
+    static float s_next = 0, s_since = -1;
+    if (g_autoStart <= 0 || !g_session || s_quit || !gEnv->pTimer) return;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < s_next) return;
+    s_next = now + 2;
+    if (!s_asked) { s_asked = true; s_launcher = OpenProcess(SYNCHRONIZE, FALSE, DWORD(g_session)); }
+    if (!s_launcher || WaitForSingleObject(s_launcher, 0) != WAIT_OBJECT_0) return;
+    CGameRules* rules = g_pGame ? g_pGame->GetGameRules() : nullptr;
+    if (rules && rules->GetPlayerCount() > 0) { s_since = -1; return; }
+    if (s_since < 0) { s_since = now; CryLogAlways("[SplitScreen] The launcher is gone and nobody plays: the server ends in 60 s"); return; }
+    if (now - s_since < 60) return;
+    s_quit = true;
+    CryLogAlways("[SplitScreen] The server ends: no launcher, no players");
+    CloseInAnyCase();
+    gEnv->pConsole->ExecuteString("quit");
+}
+
 void SplitScreen::Update()
 {
+    UpdateServerAlone();
     UpdateProgress();
     UpdateServerCommands();
     UpdateTeam();
@@ -1403,15 +1425,23 @@ bool SplitScreen::NoInput()
     if (g_player <= 0 || g_kbm || !g_getState || !gEnv->pTimer) return false;
     return g_pad < 0 || !PadPresent();
 }
+// The keyboard player sees it only for a while: they may have put the pad away.
 bool SplitScreen::PadLost()
 {
     static bool s_seen = false, s_lost = false;
-    if (g_kbm || g_pad < 0 || !g_getState || !gEnv->pTimer) return false;
+    static float s_since = 0;
+    if (g_pad < 0 || !g_getState || !gEnv->pTimer) return false;
     const bool present = PadPresent();
     s_seen = s_seen || present;
     const bool lost = s_seen && !present;
-    if (lost != s_lost) CryLogAlways("[SplitScreen] Pad %d %s", g_pad, lost ? "lost: notice shown" : "is back");
-    return s_lost = lost;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (lost != s_lost)
+    {
+        s_since = now;
+        CryLogAlways("[SplitScreen] Pad %d %s", g_pad, lost ? "lost: notice shown" : "is back");
+    }
+    s_lost = lost;
+    return lost && (!g_kbm || now - s_since < 20);
 }
 bool SplitScreen::PadRightTrigger()
 {

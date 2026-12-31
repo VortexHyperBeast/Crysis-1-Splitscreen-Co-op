@@ -1011,14 +1011,8 @@ bool CSplitMenu::PadOpensScreen(const SInputEvent& event) const
 {
     if (m_inGame || event.deviceId != eDI_XI || event.state != eIS_Pressed || !OnMainMenu()) return false;
     if (event.keyId == eKI_XI_Back || Now() < m_closedAt + 0.4f) return true;
-    if (event.keyId != eKI_XI_Start) return false;
-    for (int i = 0; i < MaxPlayers; ++i)
-    {
-        SXInputState state = {};
-        XInputGetStateFn getState = XInput();
-        if (m_pads[i].connected && getState && getState(DWORD(i), &state) == ERROR_SUCCESS && (state.buttons & Pad_Back)) return true;
-    }
-    return false;
+    // START alone too: BACK may follow a moment later. A does the same there.
+    return event.keyId == eKI_XI_Start && !m_buttonFocused;
 }
 
 // The menu's own buttons are found with the D-pad or the arrow keys; this one lies to the right of them.

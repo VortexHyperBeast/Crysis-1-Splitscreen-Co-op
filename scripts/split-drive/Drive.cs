@@ -143,9 +143,10 @@ public class Driver
     Match State(string pattern, double seconds) { return m_menu.Wait(@"\[SplitTest\] MENU open=1 [^\r\n]*" + pattern, seconds); }
 
     // A game without the menu. Players' windows are up and the first scene has begun.
-    void Play(int players, string layout, int keyboard, string pads)
+    void Play(int players, string layout, int keyboard, string pads) { Play(players, layout, keyboard, pads, ""); }
+    void Play(int players, string layout, int keyboard, string pads, string more)
     {
-        Launch(LauncherExe, "-Players " + players + " -Layout " + layout + " -Chapter Recovery -KeyboardPlayer " + keyboard + " -Pads " + pads + " -Subtitles 0 -TestHelpers");
+        Launch(LauncherExe, "-Players " + players + " -Layout " + layout + " -Chapter Recovery -KeyboardPlayer " + keyboard + " -Pads " + pads + " -Subtitles 0 -TestHelpers" + more);
         InGame(players);
     }
     void InGame(int players)
@@ -770,6 +771,29 @@ public class Driver
             Check("BACK, then START in the main menu", !ended, (ended ? "the game ended. " + LastWords() : "the menu is still there, see " + Shot("after-START")) + "; after BACK: " + asked);
         });
         CloseGame();
+        Point("START a moment before BACK", () =>
+        {
+            Launch(LauncherExe, "-TestHelpers");
+            MenuUp();
+            for (int round = 0; round < 6; ++round)
+            {
+                if (round > 0) m_pads.Tap(0, Xbox360Button.Down);   // another button of the main menu each time
+                m_menu.Mark();
+                m_pads.Set(0, Xbox360Button.Start, true);
+                Thread.Sleep(50);
+                m_pads.Set(0, Xbox360Button.Back, true);
+                Thread.Sleep(200);
+                m_pads.Set(0, Xbox360Button.Start, false);
+                m_pads.Set(0, Xbox360Button.Back, false);
+                if (m_menu.Wait(@"\[SplitTest\] MENU open=1", 4) == null) throw new Fail("round " + (round + 1) + ": the co-op screen did not open. " + (Ended() ? LastWords() : "See " + Shot("start-back")));
+                Thread.Sleep(1000);
+                m_pads.Tap(0, Xbox360Button.B);
+                Thread.Sleep(1200);
+                if (Ended()) throw new Fail("round " + (round + 1) + ": the menu has ended. " + LastWords());
+            }
+            Result("START a moment before BACK", "LOOK", "opened 6 times; the main menu's first page must stand there: " + Shot("after-6-times"));
+        });
+        CloseGame();
         Point("B closes the co-op screen and nothing else", () =>
         {
             Launch(LauncherExe, "-TestHelpers");
@@ -779,6 +803,96 @@ public class Driver
             Thread.Sleep(1500);
             if (Ended()) throw new Fail("the menu has ended. " + LastWords());
             Result("B closes the co-op screen and nothing else", "LOOK", "no question about quitting may stand there: " + Shot("after-B"));
+        });
+        CloseGame();
+    }
+    // A window that hangs while closing is cleared away, and its player can come back.
+    void HangGroup()
+    {
+        m_pads.Connect(2);
+        Point("a window hangs while closing", () =>
+        {
+            Play(2, "Horizontal", 0, m_pads.List(2), " -ExtraArgs \"-split_testhang 2\"");
+            SkipByAll();
+            Settle();
+            Leave(2);
+            Match ended = m_launcher.Need("Player 2's window did not close by itself", 45, "the launcher did not end the window that hangs");
+            m_launcher.Need("Player 2 left", 15, "player 2 still counts as in the game");
+            m_pads.Tap(1, Xbox360Button.Start, 200);
+            Match back = m_launcher.Need("player 2 joins", 15, "START did not bring player 2 back");
+            Leave(1);
+            Match host = m_launcher.Need("Player 1, the host, left", 45, "with player 1 hanging the game did not end");
+            Check("a window hangs while closing", true, ended.Value + "; " + back.Value + "; " + host.Value);
+        });
+        CloseGame();
+    }
+    // The keyboard player's own pad goes off: START on another one gives them that one. Never on: a new player.
+    void PadGroup()
+    {
+        m_pads.Connect(3);
+        Point("keyboard player's pad goes off", () =>
+        {
+            Play(2, "Horizontal", 1, m_pads.List(2));
+            SkipByAll();
+            Settle();
+            m_player[1].Mark();
+            m_pads.Unplug(0);
+            m_player[1].Need(@"Pad \d lost: notice shown", 10, "player 1 got no notice");
+            Thread.Sleep(3000);
+            string picture = Shot("pad-1-off");
+            m_pads.Tap(2, Xbox360Button.Start, 200);
+            Match taken = m_launcher.Wait("takes over player 1", 10), joins = m_launcher.First("player 3 joins");
+            Check("keyboard player's pad goes off", taken != null && joins == null, Line(taken, "not taken over") + (joins != null ? "; " + joins.Value : "") + "; notice: " + picture);
+        });
+        CloseGame();
+        Point("keyboard player's pad was never on", () =>
+        {
+            string pads = m_pads.List(2);
+            m_pads.Unplug(0);
+            Play(2, "Horizontal", 1, pads);
+            Match joins = null;
+            for (int i = 0; i < 3 && joins == null; ++i) { m_pads.Tap(2, Xbox360Button.Start, 200); joins = m_launcher.Wait("player 3 joins", 8); }
+            Check("keyboard player's pad was never on", joins != null && m_launcher.First("takes over player 1") == null, Line(joins, "nobody joined"));
+        });
+        CloseGame();
+        m_pads.ConnectAll();
+    }
+    // The port is taken; the server stops three times; the launcher is killed.
+    void FaultGroup()
+    {
+        m_pads.Connect(2);
+        Point("network port taken", () =>
+        {
+            using (var taken = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 64087)))
+            {
+                Play(2, "Horizontal", 0, m_pads.List(2));
+                Check("network port taken", m_launcher.First("UDP port 64087 is not free: using 47087") != null, Line(m_launcher.First("UDP port"), "no word about the port") + "; the game runs");
+            }
+        });
+        Point("launcher killed", () =>
+        {
+            if (Process.GetProcessesByName("CrysisHeadlessServer").Length == 0) throw new Fail("no game is running for this check");
+            foreach (string name in new[] { "CrysisCoopLauncher", "CrysisSplitScreen" })
+                foreach (Process process in Mine().Where(p => p.ProcessName.Equals(name, StringComparison.OrdinalIgnoreCase))) try { process.Kill(); process.WaitForExit(8000); } catch (Exception) { }
+            var watch = Stopwatch.StartNew();
+            while (watch.Elapsed.TotalSeconds < 180 && Process.GetProcessesByName("CrysisHeadlessServer").Length > 0) Thread.Sleep(1000);
+            bool gone = Process.GetProcessesByName("CrysisHeadlessServer").Length == 0;
+            Check("launcher killed", gone, gone ? "the server ended by itself after " + (int)watch.Elapsed.TotalSeconds + " s" : "the server still runs after 3 minutes");
+        });
+        CloseGame();
+        Point("server stops three times", () =>
+        {
+            Play(2, "Horizontal", 0, m_pads.List(2));
+            for (int stop = 1; stop <= 3; ++stop)
+            {
+                Thread.Sleep(20000);
+                m_launcher.Mark();
+                foreach (Process process in Mine().Where(p => p.ProcessName.Equals("CrysisHeadlessServer", StringComparison.OrdinalIgnoreCase))) process.Kill();
+                if (stop < 3) m_launcher.Need("Player 2: pad", 300, "after stop " + stop + " the game did not come back");
+            }
+            Match told = m_launcher.Wait("ERROR: The game's server stopped three times", 30);
+            Thread.Sleep(3000);
+            Check("server stops three times", told != null && Ended(), Line(told, "no message in Launcher.log") + "; windows " + (Ended() ? "closed" : "STILL THERE"));
         });
         CloseGame();
     }
@@ -1034,7 +1148,7 @@ public class Driver
         {
             m_pads = new Pads();
             Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);

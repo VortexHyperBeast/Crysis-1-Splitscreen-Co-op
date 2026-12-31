@@ -47,6 +47,7 @@ fed by its own pad.
 
 ## Current state (2026-12-31)
 - **test152 = building/latest**: BACK + START in the main menu could quit the game (BACK brings up the original's "quit?" question, START said yes; proven on ROG-ALLY-1 with test151). Fix: `CSplitMenu::PadOpensScreen`. Log "Quit chosen in the menu". Test helper `split_test attach`, client log "[SplitTest] SIGHT".
+- **test153 = written, not built** (wait for the test152 results): fixes from the code review (`/mnt/project-files/bug-hunt/test152-code-review.md`), all 10 points; list in CHANGELOG. Driver groups `hang`, `pad`, `faults` check them. Test switch `-ExtraArgs "-split_testhang 1|2"`.
 - The project's `release-0.1.0-beta` folder still has test151: replace it when test152 has passed. Not published; the owner publishes.
 - Test PC now: ROG-ALLY-1 only (ROG-ALLY-2 is used by another chat). Its built-in pad holds place 1; the driver uses the free places.
 - test151 passed on ROG-ALLY-2: both Steam entries, launch option with and without -dx9, one press on START GAME with a pad off, arrows by mouse and RT, pointers and dragging, skip by B/START/BACK/F5, players without a pad don't block the vote, views stay visible after skips, binoculars with 1, 2 and 4 players. The normal game crashes there without our files too: not our bug.

@@ -2,6 +2,16 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test153 (not built yet)
+- **Leaving:** a window that hangs while it closes is ended after a few seconds, so its place is free again and player 1 leaving always ends the game.
+- **Keyboard player on a pad:** when their pad goes off they get the notice too, and START on another pad within two minutes gives them that one instead of adding a player.
+- **No more silent end:** when the server stops for the third time, the last window keeps crashing or the main menu crashes at the start, a message says what happened and where the log is.
+- **Network port:** if the port is taken or kept back by Windows (Hyper-V, WSL, Docker), the game takes another one.
+- **Cutscenes:** the hidden views are no longer moved behind the scene, which could cost them their place on top (likely cause of the blank view, not proven). The repair takes the keyboard focus three times at most.
+- **Main menu:** START alone does nothing on the original menu any more (A does), so START just before BACK presses nothing behind the co-op screen.
+- **Launcher killed:** the hidden server ends by itself a minute after the last player is gone.
+- A Documents folder that can't be written to is named in the message; a locked settings file no longer stops the start.
+
 ## test152 (not in the game yet)
 - **Main menu:** BACK + START could quit the game instead of opening the co-op screen: the original menu heard both buttons too, BACK as "quit the game?" and START as "yes" (seen on the ROG Ally with test151). It no longer hears them. B goes back as before, and the B that closes the co-op screen does nothing else.
 - **Test helpers** for weapon scopes, only with the developer switch.

@@ -12,7 +12,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -64,7 +66,7 @@ class Launcher
     readonly int[] m_padOf = { -1, -1, -1, -1 };
     int m_start, m_sequence, m_padsSince;
     string m_lastPads = "", m_lastSignature = "", m_serverLog;
-    bool m_toMenu;
+    bool m_toMenu, m_playing;
 
     [STAThread]
     static int Main(string[] args) { return new Launcher().Run(args); }
@@ -145,10 +147,15 @@ class Launcher
 
     int Run(string[] args)
     {
-        Directory.CreateDirectory(m_data);
         int result = 0;
         try
         {
+            // Windows' "Controlled folder access" or a OneDrive folder that is not there can refuse this.
+            try { Directory.CreateDirectory(m_data); File.AppendAllText(m_log, ""); }
+            catch (Exception error)
+            {
+                throw new Problem("The co-op cannot write to its folder " + m_data + ". " + error.Message + " If Windows Security has \"Controlled folder access\" on, allow CrysisCoopLauncher.exe there; if Documents is in OneDrive, make sure OneDrive is running.");
+            }
             Read(args);
             ShowSplash();
             if (m_waitForPid != 0) { try { Process.GetProcessById(m_waitForPid).WaitForExit(60000); } catch (Exception) { } }
@@ -158,10 +165,12 @@ class Launcher
         catch (Exception error)
         {
             Say("ERROR: " + (error is Problem ? error.Message : error.ToString()));
+            // The game's windows lie on top of everything, this message too.
+            foreach (Process process in m_clients.Values) Kill(process, true);
             HideSplash();
             if (!Quiet)
             {
-                MessageBox.Show(error.Message, "Split-screen co-op could not start", MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly);
+                MessageBox.Show(error.Message, m_playing ? "Split-screen co-op has stopped" : "Split-screen co-op could not start", MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly);
                 m_toMenu = m_waitForPid != 0;   // from the menu: back to it
             }
             result = m_fromGame ? 11 : 1;
@@ -317,6 +326,7 @@ class Launcher
         Say("Game started. SPLITSCREEN CO-OP is the big button on the right of the main menu (or F2, or BACK + START).");
         for (int i = 0; i < 60 && !window.HasExited && window.MainWindowHandle == IntPtr.Zero; ++i) { Thread.Sleep(500); window.Refresh(); }
         HideSplash();
+        if (window.HasExited && window.ExitCode != 0) throw new Problem("The main menu closed while it was starting (code " + window.ExitCode + "). Log: " + PlayerFile(1, "Menu.log"));
         if (m_steam)
         {
             // Steam counts Crysis as running for as long as what it started runs: stay until the menu, the
@@ -627,7 +637,9 @@ class Launcher
     {
         string cfg = PlayerFile(1, "game.cfg");
         if (!File.Exists(cfg)) yield break;
-        foreach (Match match in Regex.Matches(File.ReadAllText(cfg), "^\\s*(sys_spec_[a-z]+)\\s*=\\s*\"?([1-4])\"?\\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline))
+        string text = "";
+        try { text = ReadShared(cfg); } catch (IOException) { }   // player 1's window may be writing it
+        foreach (Match match in Regex.Matches(text, "^\\s*(sys_spec_[a-z]+)\\s*=\\s*\"?([1-4])\"?\\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline))
             if (!match.Groups[1].Value.Equals("sys_spec_Full", StringComparison.OrdinalIgnoreCase)) { yield return "+" + match.Groups[1].Value; yield return match.Groups[2].Value; }
     }
 
@@ -682,6 +694,19 @@ class Launcher
         catch (Exception) { return false; }
     }
 
+    // It said how it ended, but its process is still there: it hangs on the way out, with no window left to ask.
+    bool HangsClosing(int player)
+    {
+        foreach (string name in new[] { "left.txt", "rejoin.txt" })
+            try
+            {
+                string note = PlayerFile(player, name);
+                if (File.Exists(note) && (DateTime.UtcNow - File.GetLastWriteTimeUtc(note)).TotalSeconds > 20) return true;
+            }
+            catch (Exception) { }
+        return false;
+    }
+
     // Opens a window for one more player. The others make room once it is there (end of the main loop).
     void AddPlayer(int player)
     {
@@ -701,7 +726,9 @@ class Launcher
         foreach (int player in m_clients.Keys.OrderBy(p => p).ToArray())
         {
             int own = m_padOf[player - 1];
-            if (player == m_keyboard || m_joining.ContainsKey(player) || (own >= 0 && Pads.SecondsOff(own) <= 2)) continue;
+            if (m_joining.ContainsKey(player) || (own >= 0 && Pads.SecondsOff(own) <= 2)) continue;
+            // The keyboard player can go on without a pad: only for one that was on and went off just now.
+            if (player == m_keyboard && (own < 0 || Pads.SecondsOff(own) > 120)) continue;
             FreePad(pad);
             m_padOf[player - 1] = pad;
             Say("Pad " + (pad + 1) + " takes over player " + player + ", whose own pad is off.");
@@ -720,6 +747,22 @@ class Launcher
     // The keyboard player starts last so their window ends up in front.
     int[] StartOrder(IEnumerable<int> players) { return players.OrderBy(p => p == m_keyboard).ThenBy(p => p).ToArray(); }
 
+    // Only this PC uses the port. Another program can hold it, and Windows can keep it back (Hyper-V, WSL, Docker):
+    // then the next one, all below the range that Windows gives out.
+    void ChoosePort()
+    {
+        foreach (int port in new[] { m_port, 47087, 37087, 28087, 17087 })
+        {
+            if (IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners().Any(e => e.Port == port)) continue;
+            try { using (var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp)) socket.Bind(new IPEndPoint(IPAddress.Loopback, port)); }
+            catch (SocketException) { continue; }
+            if (port != m_port) Say("UDP port " + m_port + " is not free: using " + port + ".");
+            m_port = port;
+            return;
+        }
+        throw new Problem("No free network port for the game on this PC (UDP " + m_port + ", 47087, 37087, 28087, 17087).");
+    }
+
     void Prepare()
     {
         // On a very wide monitor two views side by side have the better shape, unless a layout was asked for.
@@ -729,7 +772,7 @@ class Launcher
         Say("Crysis split-screen co-op: " + m_players + " players, layout " + m_layout + ", chapter " + m_chapter);
         StopOrphanServer();
         if (Running(GameExe) || Running(ServerExe)) throw new Problem("A split-screen game is already running. Close it first.");
-        if (IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners().Any(e => e.Port == m_port)) throw new Problem("UDP port " + m_port + " is in use.");
+        ChoosePort();
         m_start = Array.FindIndex(Chapters, c => c.Name.Equals(m_chapter, StringComparison.OrdinalIgnoreCase) || c.Level.Equals(m_chapter, StringComparison.OrdinalIgnoreCase));
         int number;
         if (m_start < 0 && int.TryParse(m_chapter, out number) && number >= 1 && number <= Chapters.Length) m_start = number - 1;
@@ -778,6 +821,7 @@ class Launcher
             Thread.Sleep(3000);
         }
         m_starting = new int[0];
+        m_playing = true;
         Say("All players started. The chapter begins once everyone has loaded.");
         int recoveries = 0;
         DateTime recoveredAt = DateTime.UtcNow;
@@ -839,7 +883,8 @@ class Launcher
     bool RecoverServer(ref int recoveries, ref DateTime recoveredAt)
     {
         if ((DateTime.UtcNow - recoveredAt).TotalMinutes >= 10) recoveries = 0;
-        if (recoveries >= 2 || m_clients.Count == 0 || CampaignComplete()) { Say("The server closed."); return false; }
+        if (m_clients.Count == 0 || CampaignComplete()) { Say("The server closed."); return false; }
+        if (recoveries >= 2) throw new Problem("The game's server stopped three times in a short while. CONTINUE goes on at the chapter you had reached. Log: " + m_serverLog);
         ++recoveries;
         recoveredAt = DateTime.UtcNow;
         ShowSplash();
@@ -864,6 +909,7 @@ class Launcher
         m_players = playing.Length;
         m_joining.Clear();
         WriteSession(Views(playing), 0);
+        ChoosePort();
         StartServer();
         foreach (int player in playing) { m_returns[player] = 0; m_clients[player] = StartPlayer(player); Thread.Sleep(3000); }
         return true;
@@ -876,6 +922,12 @@ class Launcher
         DateTime now = DateTime.UtcNow;
         if (!process.HasExited)
         {
+            if (HangsClosing(player))
+            {
+                Say("Player " + player + "'s window did not close by itself: ending it.");
+                Kill(process, true);
+                return true;
+            }
             // Frozen: closed after 5 minutes, or after 30 seconds if the player holds BACK + START.
             if (!IsFrozen(process)) { m_frozen.Remove(player); return true; }
             if (!m_frozen.ContainsKey(player)) { m_frozen[player] = now; m_held[player] = 0; }
@@ -921,6 +973,7 @@ class Launcher
             }
             m_clients.Remove(player);
             Say("Player " + player + " dropped out too often. START on their pad tries again.");
+            if (m_clients.Count == 0) throw new Problem("The game's window closed unexpectedly several times. CONTINUE goes on at the chapter you had reached. Log: " + PlayerFile(player, "Player" + player + ".log"));
             return true;
         }
         m_clients.Remove(player);
