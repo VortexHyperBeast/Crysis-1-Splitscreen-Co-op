@@ -17,6 +17,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - Badly hurt in the seat of a ground vehicle: the player gets out and goes down beside it, so that a teammate can help, instead of dying at once. In aircraft, boats and destroyed vehicles it stays as it was.
 - A window that has somebody hundreds of metres from their place over a bad connection puts them right within about two seconds (before, up to 40 s).
 - An old message of an online game no longer opens the online page at the next start of Crysis.
+- A teammate whom one window shows in the wrong seat, or beside the vehicle they sit in, is put right after about four seconds.
 - A boat somebody moved is at its new place for players who join later; a wrong seat within the same vehicle is repaired.
 - Online: B held on the host's waiting screen asks once when others are in; short presses of START count; a line about Windows' network question.
 - Online: after a server restart the game waits up to a minute for the players on other PCs. Launcher and level builder have to be the same on all PCs too. "Connection broke" and "game is full" are told apart.

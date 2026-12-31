@@ -1982,10 +1982,12 @@ void CCoopRules::SendPlaceChecks()
         IVehicle* vehicle = actor->GetLinkedVehicle();
         if (actor->GetSpectatorMode() || actor->GetLinkedEntity() && !vehicle) continue;
         IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(actor->GetEntityId()) : nullptr;
-        if (vehicle && (!seat || !seat->IsDriver() || vehicle->GetEntity()->GetParent())) continue;
+        if (vehicle && (!seat || IsPlayerTransferringToVehicle(actor->GetEntityId(), vehicle->GetEntityId()))) continue;
+        // v = drives, s = sits elsewhere in it: where the vehicle is, the driver's line tells.
         const Vec3 pos = (vehicle ? vehicle->GetEntity() : actor->GetEntity())->GetWorldPos();
         string place;
-        place.Format("%.2f,%.2f,%.2f,%c", pos.x, pos.y, pos.z, vehicle ? 'v' : CCoopRevive::Downed(actor->GetEntityId()) ? 'd' : 'f');
+        place.Format("%.2f,%.2f,%.2f,%c", pos.x, pos.y, pos.z, vehicle ? seat->IsDriver() && !vehicle->GetEntity()->GetParent() ? 'v' : 's' : CCoopRevive::Downed(actor->GetEntityId()) ? 'd' : 'f');
+        if (vehicle) place += string().Format(",%d,%s", int(seat->GetSeatId()), vehicle->GetEntity()->GetName());
         SendFlowEvent(eFlow_PlaceCheck, actor->GetEntity()->GetName(), place);
     }
 }
@@ -1999,8 +2001,27 @@ void CCoopRules::CheckPlace(const string& name, const string& place)
     char kind = 0;
     if (!actor || !actor->IsPlayer() || actor->IsClient() || sscanf(place.c_str(), "%f,%f,%f,%c", &there.x, &there.y, &there.z, &kind) != 4) return;
     IVehicle* vehicle = actor->GetLinkedVehicle();
-    // In or out of the seat only on one side: that comes first, by its own way.
-    if ((kind == 'v') != (vehicle != nullptr) || (!vehicle && entity->GetParent())) { m_placeOff.erase(entity->GetId()); return; }
+    // In or out of the seat only on one side, or in another one: that comes first.
+    const char* seated = strchr(strchr(strchr(strchr(place.c_str(), ',') + 1, ',') + 1, ',') + 1, ',');
+    const bool rides = seated != nullptr;
+    IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(entity->GetId()) : nullptr;
+    const char* where = rides ? strchr(seated + 1, ',') : nullptr;
+    const bool agrees = rides ? seat && where && atoi(seated + 1) == int(seat->GetSeatId()) && !strcmp(where + 1, vehicle->GetEntity()->GetName()) : !vehicle;
+    if (!agrees)
+    {
+        m_placeOff.erase(entity->GetId());
+        if (++m_seatOff[entity->GetId()] < 4 || actor->GetHealth() <= 0) return;
+        m_seatOff[entity->GetId()] = -6;
+        CryLogAlways("[SplitScreen] %s sits in %s seat %d here, on the server in %s", name.c_str(), vehicle ? vehicle->GetEntity()->GetName() : "none", seat ? int(seat->GetSeatId()) : 0, rides ? seated + 1 : "none");
+        if (!rides) { if (seat) seat->Exit(false, true); return; }
+        UseEntityParams params;
+        params.entity = entity->GetId();
+        params.index = kMateSeat;
+        GetGameObject()->InvokeRMI(SvUseEntity(), params, eRMI_ToServer);
+        return;
+    }
+    m_seatOff.erase(entity->GetId());
+    if (kind == 's' || (!vehicle && entity->GetParent())) { m_placeOff.erase(entity->GetId()); return; }
     IEntity* moved = vehicle ? vehicle->GetEntity() : entity;
     const float away = moved->GetWorldPos().GetDistance(there);
     if (away < (kind == 'v' ? 50.0f : kind == 'd' ? 5.0f : 15.0f)) { m_placeOff.erase(entity->GetId()); return; }
@@ -2993,6 +3014,27 @@ IMPLEMENT_RMI(CCoopRules, SvUseEntity)
     const int channel = g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel);
     CActor* actor = GetActorByChannelId(channel);
     IEntity* entity = gEnv->pEntitySystem->GetEntity(params.entity);
+    if (params.index == kMateSeat)
+    {
+        // The same for somebody else, seen wrong in this player's window. Not a driver on the way, and seldom: they notice it.
+        CActor* mate = m_coop ? GetActorByEntityId(params.entity) : nullptr;
+        IVehicle* vehicle = mate && mate->IsPlayer() && mate->GetHealth() > 0 ? mate->GetLinkedVehicle() : nullptr;
+        IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(mate->GetEntityId()) : nullptr;
+        const float now = gEnv->pTimer->GetCurrTime();
+        if (!seat || SceneHolding() || m_seatReturns.count(mate->GetEntityId())) return true;
+        if (seat->IsDriver() && vehicle->GetStatus().speed > 1) return true;
+        auto last = m_seatedAgain.find(mate->GetEntityId());
+        if (last != m_seatedAgain.end() && now >= last->second && now - last->second < 30) return true;
+        const SeatReturn again = { vehicle->GetEntityId(), seat->GetSeatId(), now + 0.5f, now + 5 };
+        const bool out = !LetsOutHurt(*vehicle) ? false : seat->Exit(false, true);   // nobody is put out in the air, on the water or in a scripted ride
+        if (out)
+        {
+            m_seatReturns[mate->GetEntityId()] = again;
+            m_seatedAgain[mate->GetEntityId()] = now;
+        }
+        CryLogAlways("[CrysisCoop] VEHICLE another window has %s wrong in %s seat=%d: seated again (out=%d)", mate->GetEntity()->GetName(), vehicle->GetEntity()->GetName(), int(again.seat), out ? 1 : 0);
+        return true;
+    }
     if (params.index == kSeatLost)
     {
         // Out and in again, so that the seat reaches every client once more.
@@ -5753,6 +5795,15 @@ void CCoopRules::KillPlayer(CActor* actor, bool dropItem, bool ragdoll, EntityId
         CryLogAlways("[CrysisCoop] PLAYER death %s shooter=%s(%s) weapon=%s hitType=%d damage=%.1f pos=%.1f,%.1f,%.1f checkpoint=%d",
             actor->GetEntity()->GetName(), shooter ? shooter->GetName() : "none", shooter ? shooter->GetClass()->GetName() : "-",
             weapon ? weapon->GetClass()->GetName() : "none", hitType, damage, pos.x, pos.y, pos.z, m_checkpoint);
+        // Killed by their own vehicle: did it crash, burn out or was it shot down?
+        IVehicle* ride = actor->GetLinkedVehicle();
+        if (!ride && weaponId) ride = g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(weaponId);
+        if (ride)
+        {
+            const Vec3 at = ride->GetEntity()->GetWorldPos();
+            CryLogAlways("[CrysisCoop] PLAYER death in vehicle=%s destroyed=%d damage=%.2f speed=%.1f overterrain=%.1f water=%.1f", ride->GetEntity()->GetName(), ride->IsDestroyed() ? 1 : 0,
+                ride->GetDamageRatio(), ride->GetStatus().speed, at.z - gEnv->p3DEngine->GetTerrainElevation(at.x, at.y), gEnv->p3DEngine->GetWaterLevel(&at));
+        }
     }
     if (m_coop && actor && !actor->IsPlayer())
     {

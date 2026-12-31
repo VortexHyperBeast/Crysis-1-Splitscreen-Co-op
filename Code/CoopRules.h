@@ -160,6 +160,7 @@ public:
         void SerializeWith(TSerialize ser) { ser.Value("start", start); ser.Value("players", players); ser.Value("self", self); ser.Value("done", done); }
     };
     static constexpr int kSeatLost = -8;       // UseEntityParams.index: the server has this player in a vehicle, their own client does not
+    static constexpr int kMateSeat = -9;       // UseEntityParams.index: this client has that other player in another seat than the server, or in none
     static constexpr int kBoardVehicle = -7;   // UseEntityParams.index: any free seat of that vehicle
     struct UseEntityParams
     {
@@ -440,6 +441,8 @@ private:
     void SendPlaceChecks();
     void CheckPlace(const string& name, const string& place);
     std::map<EntityId, int> m_placeOff;          // client: checks in a row with this player far off
+    std::map<EntityId, int> m_seatOff;           // client: checks in a row with this player in another seat than on the server
+    std::map<EntityId, float> m_seatedAgain;     // server: when this player was last seated again for another window
     // Who is in the game, under which name and how good their connection is: for the pause menu of every window.
     void SendPlayers();
 public:
