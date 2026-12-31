@@ -1346,7 +1346,7 @@ public partial class Driver
         var log = new Log(m_player[1].FullName);
         log.Mark();
         WriteWhole(Path.Combine(m_data, "Player1", "mouse.txt"), "feed hold " + (extended ? "x" : "") + scan + " " + milliseconds + "\r\n");
-        if (log.Wait(@"\[SplitTest\] MOUSE feed hold", 5 + milliseconds / 1000.0) == null) throw new NotRun("player 1's window did not take the fed key: is this build older than the test command \"feed\" (after test170)?");
+        if (log.Wait(@"\[SplitTest\] MOUSE feed hold [^:]*: sent", 5 + milliseconds / 1000.0) == null) throw new NotRun("player 1's window did not take the fed key: is this build older than the test command \"feed\" (after test170)?");
     }
     class Place { public double X, Y, Z; public int Health, Seat; public string Vehicle; }
     static double Number(string text) { return double.Parse(text, System.Globalization.CultureInfo.InvariantCulture); }

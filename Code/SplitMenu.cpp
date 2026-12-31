@@ -1957,7 +1957,9 @@ void CSplitMenu::UpdateTestMouse()
         // "feed click more0", "feed key f2", "feed hold 17 5000" (the key's place, x before it for the arrow keys; milliseconds)
         test.fed = !stricmp(verb, "feed");
         if (test.fed) read = fscanf(file, "%15s", verb);
-        if (read == 1) read = 1 + max(0, fscanf(file, "%31s %31s", from, to));
+        // Not inside max(): that is a macro here and reads twice, the second time past the end (test171: every click "not understood").
+        const int more = read == 1 ? fscanf(file, "%31s %31s", from, to) : 0;
+        if (more > 0) read += more;
         fclose(file);
         DeleteFileA(path.c_str());
         test.drag = !stricmp(verb, "drag");
