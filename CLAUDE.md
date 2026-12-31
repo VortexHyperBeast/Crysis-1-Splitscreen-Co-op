@@ -21,6 +21,8 @@ fed by its own pad.
   WM_CLOSE disconnect, commands.txt hook, progress.cfg, cutscene fullscreen (`-split_cinema`).
 - `Code/SplitMenu.cpp/.h`: in-game SPLITSCREEN CO-OP screen (F2 or BACK+START), overlays drawn from `CCoopRules::Update`.
 - `Code/SplitArt.h`: drawing and geometry of the pad icons, main menu button and pads page; no engine types, so it compiles and renders outside the game.
+- `Code/SplitPlayers.h`: names (`PlayerN/name.cfg`), the list of players, the typing page, the place of the pause panel (`Place`); no engine types. Inside the game a player stays `PlayerN` (rejoin, weapons, votes); show names only through `SplitScreen::PlayerName/EntityName`. The server sends the list once a second (`eFlow_Players`).
+- `scripts/syntax-check.sh <files>`: compile errors of our C++ in seconds on Linux (clang + the SDK + Microsoft's headers from NuGet). Run it before every push that builds.
 - `Code/SplitButtons.h`: the one place that turns a pad button into its name or symbol (BUTTON NAMES: XBOX / PLAYSTATION, `PlayerN/buttons.cfg`). Write hints as `SplitButtons::Hint("{A}  SELECT")`, never the letter itself; the game's own hints go through it in PatchObjectives.cmake (HUDTextEvents).
 - `cmake/Patch*.cmake` + `cmake/snippets/SplitPad*.inc`: source patches applied to SDK game code at build
   (PatchSplitScreen = PlayerInput aspect/sticks, HUD bars, pad layout; PatchMenus; PatchObjectives).

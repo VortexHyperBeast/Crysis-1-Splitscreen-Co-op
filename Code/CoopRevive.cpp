@@ -546,7 +546,7 @@ void CCoopRevive::UpdateClient(float frameTime, CCoopRules& rules, CHUD* hud)
                 {
                     nearestMarked = distance;
                     marked = entity;
-                    markLabel = entity->GetName();
+                    markLabel = SplitScreen::EntityName(entity->GetName());
                 }
                 continue;
             }
@@ -554,7 +554,7 @@ void CCoopRevive::UpdateClient(float frameTime, CCoopRules& rules, CHUD* hud)
             if (!m_seenDowned.count(next->GetEntityId())) ++m_testSeen;
             // The battle log line multiplayer gives a death, in its warning colour.
             if (!m_seenDowned.count(next->GetEntityId()) && hud)
-                hud->BattleLogEvent(eBLE_Warning, CoopText::Format("revive_teammate_down", entity->GetName()).c_str());
+                hud->BattleLogEvent(eBLE_Warning, CoopText::Format("revive_teammate_down", SplitScreen::EntityName(entity->GetName())).c_str());
             if (canRevive && distance <= nearest)
             {
                 nearest = distance;
@@ -568,7 +568,7 @@ void CCoopRevive::UpdateClient(float frameTime, CCoopRules& rules, CHUD* hud)
                 storage->GetEntityValue(next->GetEntityId(), DownedKey, left);
                 string value;
                 value.Format("%d", left);
-                markLabel = CoopText::Format("revive_marker", entity->GetName(), value.c_str());
+                markLabel = CoopText::Format("revive_marker", SplitScreen::EntityName(entity->GetName()), value.c_str());
             }
         }
         m_seenDowned.swap(downedNow);
@@ -582,9 +582,9 @@ void CCoopRevive::UpdateClient(float frameTime, CCoopRules& rules, CHUD* hud)
         if (m_useHeld)
         {
             storage->GetEntityValue(target, ReviveKey, percent);
-            bar = CoopText::Format("revive_bar_reviving", entity->GetName());
+            bar = CoopText::Format("revive_bar_reviving", SplitScreen::EntityName(entity->GetName()));
         }
-        else text = CoopText::Format("revive_prompt", entity->GetName());
+        else text = CoopText::Format("revive_prompt", SplitScreen::EntityName(entity->GetName()));
     }
     if (!bar.empty())
     {

@@ -18,6 +18,7 @@ public partial class Driver
     string m_guestData;
     Log m_guest;
     Link m_link = Links[0];
+    int m_linkCount;
     SyncFile m_syncServer;
     SyncFile[] m_syncWindow;
     int m_syncCount;
@@ -27,7 +28,8 @@ public partial class Driver
     {
         m_link = link;
         m_guest.Mark();
-        WriteLink(link.Delay + " " + link.Jitter + " " + link.Loss);
+        // Numbered: the launcher says something only when the text is another one.
+        WriteLink(link.Delay + " " + link.Jitter + " " + link.Loss + " " + ++m_linkCount);
         m_guest.Need("TEST CONNECTION " + link.Delay + " ", 10, "the guest's launcher did not take the test connection");
         Thread.Sleep(1500);
     }

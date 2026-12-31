@@ -203,6 +203,8 @@ struct Gathering
 {
     bool host = false, begun = false, keyboard = false;
     int self = 1;                         // whose window this is
+    const char* names[4] = {};            // of who is known already
+    int pings[4] = {-1, -1, -1, -1};
     unsigned here = 0, away = 0;          // players on this PC and on others, one bit each
     const char* code = "";                // the host's, and its addresses with the network of each
     const char* networks[3] = {};
@@ -233,10 +235,12 @@ inline void GatherPage(Canvas& canvas, const Gathering& g)
         const Color c = here || away ? kPlayers[p] : Color{0.35f, 0.38f, 0.36f};
         canvas.Rect(left + p * step, 376, w, 70, Mix({0, 0, 0}, c, 0.25f), 1);
         canvas.Rect(left + p * step, 376, w, 3, c, 1);
-        char name[16];
-        sprintf(name, "PLAYER %d", p + 1);
+        char name[16], where[32];
+        snprintf(name, sizeof(name), "%s", g.names[p] ? g.names[p] : "");
+        if (!*name) snprintf(name, sizeof(name), "PLAYER %d", p + 1);
         canvas.Label(left + p * step + w * 0.5f, 388, name, Fit(name, 20, w - 8, canvas.square), c, 1, true);
-        const char* where = p + 1 == g.self ? "YOU" : here ? "THIS PC" : away ? "ANOTHER PC" : "FREE";
+        snprintf(where, sizeof(where), "%s", p + 1 == g.self ? "YOU" : here ? "THIS PC" : away ? p ? "ANOTHER PC" : "HOST" : "FREE");
+        if (away && g.pings[p] >= 0) snprintf(where, sizeof(where), "ANOTHER PC, %d MS", g.pings[p]);
         canvas.Label(left + p * step + w * 0.5f, 418, where, Fit(where, 15, w - 8, canvas.square), {0.75f, 0.78f, 0.76f}, 1, true);
     }
     const char* dots[] = {"", ".", "..", "..."};

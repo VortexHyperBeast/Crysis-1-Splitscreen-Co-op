@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
 #include "SplitButtons.h"
+#include "SplitPlayers.h"
 #include "SplitTest.h"
 #include "CoopRules.h"
 #include "CoopEntityUpdate.h"
@@ -665,7 +666,12 @@ void CCoopRules::DrawCutsceneVote()
     const bool press = SplitScreen::InSkipScene();
     // One view for all players, so it names those who still have to press.
     if (m_voteCount > 0 && !m_voteMissing.empty())
-        text.Format("Skip: %d/%d - waiting for player %s (%s)", m_voteCount, m_voteEligible, m_voteMissing.c_str(), SplitButtons::Hint(press ? "{B} / {START} / {BACK}" : "hold {BACK} / F5").text);
+    {
+        string missing;
+        for (const char* c = m_voteMissing.c_str(); *c; ++c)
+            if (*c >= '1' && *c <= '4') { if (!missing.empty()) missing += ", "; missing += SplitScreen::PlayerName(*c - '0'); }
+        text.Format("Skip: %d/%d - waiting for %s (%s)", m_voteCount, m_voteEligible, missing.c_str(), SplitButtons::Hint(press ? "{B} / {START} / {BACK}" : "hold {BACK} / F5").text);
+    }
     else text.Format(SplitButtons::Hint(press ? "Press {B} / {START} / {BACK} (F5) to skip (%d/%d)" : "Hold {BACK} / F5 to vote skip (%d/%d)"), m_voteCount, m_voteEligible);
     menu.DrawLeft(y, text.c_str(), 15);
 }
@@ -1933,6 +1939,99 @@ void CCoopRules::CheckParked(const string& guid, const string& place)
     }
 }
 
+// Once a second: a player on foot who has stood still for 2 s is told to all windows, three times and then every 15 s.
+// On test158 and test159 one window sometimes showed somebody about 6 m from their place for as long as they stood there:
+// a body that rests sends nothing any more, whatever happened to its copy in that window since.
+void CCoopRules::SendStandChecks()
+{
+    static float s_next = 0;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < s_next || !m_coop || SceneHolding()) return;
+    s_next = now + 1;
+    IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+    while (IActor* next = actors->Next())
+    {
+        if (!next->IsPlayer()) continue;
+        CActor* actor = static_cast<CActor*>(next);
+        const EntityId id = actor->GetEntityId();
+        if (actor->GetHealth() <= 0 || CCoopRevive::Downed(id) || actor->GetLinkedVehicle() || actor->GetLinkedEntity() || actor->GetEntity()->GetParent() || actor->GetSpectatorMode()) { m_standing.erase(id); continue; }
+        const Vec3 pos = actor->GetEntity()->GetWorldPos();
+        auto found = m_standing.find(id);
+        if (found == m_standing.end() || pos.GetDistance(found->second.pos) > 0.1f)
+        {
+            Standing& fresh = m_standing[id];
+            fresh = Standing();
+            fresh.pos = pos;
+            fresh.since = now;
+            continue;
+        }
+        Standing& player = found->second;
+        if (now - player.since < 2 || now < player.next) continue;
+        player.next = now + (++player.sent < 3 ? 2.0f : 15.0f);
+        string place;
+        place.Format("%.3f,%.3f,%.3f", pos.x, pos.y, pos.z);
+        SendFlowEvent(eFlow_StandCheck, actor->GetEntity()->GetName(), place);
+    }
+}
+
+// Client: somebody else stands there on the server. Twice in a row somewhere else here: they are put there.
+void CCoopRules::CheckStanding(const string& name, const string& place)
+{
+    IEntity* entity = gEnv->pEntitySystem->FindEntityByName(name.c_str());
+    CActor* actor = entity ? GetActorByEntityId(entity->GetId()) : nullptr;
+    Vec3 there;
+    if (!actor || !actor->IsPlayer() || actor->IsClient() || actor->GetLinkedVehicle() || entity->GetParent() || sscanf(place.c_str(), "%f,%f,%f", &there.x, &there.y, &there.z) != 3) return;
+    ParkedOff& off = m_standingOff[entity->GetId()];
+    const Vec3 here = entity->GetWorldPos();
+    const float away = here.GetDistance(there);
+    if (away < 0.75f || (off.seen && off.pos.GetDistance(there) > 0.5f)) { off.seen = 0; if (away < 0.75f) return; }
+    off.pos = there;
+    if (++off.seen < 2) return;
+    off.seen = 0;
+    CryLogAlways("[SplitScreen] %s stood %.1f m from where the server has them (%.1f,%.1f,%.1f instead of %.1f,%.1f,%.1f): put there", name.c_str(), away, here.x, here.y, here.z, there.x, there.y, there.z);
+    entity->SetPos(there);
+}
+
+// Once a second: names, pings and lost connections. A ping is only measured for players on other PCs; the way
+// through the launchers is part of it.
+void CCoopRules::SendPlayers()
+{
+    static float s_next = 0;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < s_next && s_next - now <= 1) return;
+    s_next = now + 1;
+    IGameFramework* framework = g_pGame->GetIGameFramework();
+    SplitPlayers::List list;
+    IActorIteratorPtr actors = framework->GetIActorSystem()->CreateActorIterator();
+    while (IActor* actor = actors->Next())
+    {
+        const char* name = actor->GetEntity()->GetName();
+        if (!actor->IsPlayer() || strnicmp(name, "Player", 6) || name[6] < '1' || name[6] > '4' || name[7]) continue;
+        const int number = name[6] - '0', channel = actor->GetChannelId();
+        SplitPlayers::Entry& entry = list.players[number - 1];
+        entry.in = true;
+        auto known = m_playerNames.find(channel);
+        entry.known = known != m_playerNames.end();
+        if (entry.known) entry.name = SplitPlayers::Clean(known->second.c_str());
+        INetChannel* net = framework->GetNetChannel(channel);
+        if (!net || !(SplitScreen::CurrentTeam().remote >> (number - 1) & 1)) continue;
+        entry.ping = max(0, int(net->GetPing(true) * 1000 + 0.5f));
+        int& quiet = m_quiet[channel];
+        quiet = net->IsSufferingHighLatency(gEnv->pTimer->GetAsyncTime()) ? quiet + 1 : 0;
+        entry.quiet = quiet >= 2;
+    }
+    SplitPlayers::Distinct(list);
+    char text[160];
+    SplitPlayers::Write(list, text);
+    // With everybody on this PC nothing changes from second to second.
+    static string s_last;
+    static float s_sent = -10;
+    if (!SplitScreen::CurrentTeam().online && s_last == text && now - s_sent < 5) return;
+    s_last = text;
+    s_sent = now;
+    SendFlowEvent(eFlow_Players, text);
+}
+
 // Client: the server says that this player sits there. If this client does not agree three times in a row,
 // it asks to be seated again: otherwise the view stays behind and no press reaches the vehicle.
 void CCoopRules::CheckOwnSeat(const string& name, const string& state)
@@ -2186,6 +2285,15 @@ IMPLEMENT_RMI(CCoopRules, SvAirstrike)
         }
         return true;
     }
+    if (params.kind == eFlow_Players)
+    {
+        const int channel = g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel);
+        const string name = SplitPlayers::Clean(params.text.c_str()).text;
+        m_playerNames[channel] = name;
+        IActor* actor = GetActorByChannelId(channel);
+        CryLogAlways("[SplitScreen] Name of %s: %s", actor ? actor->GetEntity()->GetName() : "somebody", name.empty() ? "(none)" : name.c_str());
+        return true;
+    }
     CoopAirstrikeServer(g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel), params.text);
     return true;
 }
@@ -2202,6 +2310,24 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
     if (params.kind == eFlow_ParkCheck)
     {
         CheckParked(params.text, params.arg);
+        return true;
+    }
+    if (params.kind == eFlow_StandCheck)
+    {
+        CheckStanding(params.text, params.arg);
+        return true;
+    }
+    if (params.kind == eFlow_Players)
+    {
+        SplitScreen::SetPlayers(params.text.c_str());
+        const int own = SplitScreen::Player();
+        if (own >= 1 && own <= 4 && SplitScreen::Players().players[own - 1].in && SplitScreen::NameToSend(SplitScreen::Players().players[own - 1].known))
+        {
+            FlowEventParams answer;
+            answer.kind = eFlow_Players;
+            answer.text = SplitScreen::OwnName();
+            GetGameObject()->InvokeRMI(SvAirstrike(), answer, eRMI_ToServer);
+        }
         return true;
     }
     ++s_receivedFlowEvents;
@@ -5815,6 +5941,8 @@ void CCoopRules::PostUpdate(float frameTime)
             UpdateSeatReturns();
             SendSeatChecks();
             SendParkChecks();
+            SendStandChecks();
+            SendPlayers();
         }
         // Lua equips the multiplayer loadout after RevivePlayer returns. Replace
         // it here, once per revive, with what the source's opening graph gives.
