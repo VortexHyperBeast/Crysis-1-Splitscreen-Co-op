@@ -90,6 +90,7 @@ public partial class Driver
     {
         SyncStart(a, b, guest, "Recovery");
         SetLink(Links[Connection]);
+        Server("split_test safe 1");
         string name = "online " + m_link.Name;
         VehicleTour(name, (at, vehicle) => { VehicleChecks(at, vehicle); DeathChecks(at, vehicle); });
         Match quality = guest.Last("Online: connection ");
@@ -112,8 +113,8 @@ public partial class Driver
             bool good = true;
             for (int round = 0; round < 3; ++round)
             {
-                Server("split_test beside " + pads[0] + " " + vehicle.Id + " 0 0.9"); Thread.Sleep(2500);
-                Server("split_test beside " + pads[1] + " " + vehicle.Id + " " + (round == 1 ? "0 1.6" : "1 0.9")); Thread.Sleep(3500);
+                Server("split_test beside " + pads[0] + " " + vehicle.Id + " 0 0.9 " + open[0]); Thread.Sleep(2500);
+                Server("split_test beside " + pads[1] + " " + vehicle.Id + " " + (round == 1 ? "0 1.6 " : "1 0.9 ") + open[1]); Thread.Sleep(3500);
                 foreach (int p in pads.Take(2)) m_pads.Set(Slot(p), Xbox360Button.X, true);
                 Thread.Sleep(200);
                 foreach (int p in pads.Take(2)) m_pads.Set(Slot(p), Xbox360Button.X, false);

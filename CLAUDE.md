@@ -75,7 +75,7 @@ fed by its own pad.
 - Each pre-release also has `CrysisSplitScreen-public.zip` = the same files without the PDB, for the public release.
 - Everything learned per build up to test135 (logs, test commands, chapter details, limits): `docs/HISTORY.md`. Grep it, don't read it whole.
 - Test driver: `scripts/split-drive.ps1` + `scripts/split-drive/*.cs` (C# 5) runs the check list by itself with 4 ViGEm pads: groups setup, skips, scopes, rifles, pictures, session, buttons, quit, hang, pad, faults, start, normal, steam; needs ViGEm driver and client package. Works beside a real pad.
-- Vehicle groups (`Vehicles.cs`, `VehiclesMore.cs`, commands in `Code/SplitTestVehicles.inc`): vehlist, vehicles, vehdeath, vehback, seats, latejoin, guns, count, vehonline, onlinefaults; options `-Levels`, `-Players`, `-Connection`. Never run yet (2026-12-31): a first FAIL may be the script's own mistake.
+- Vehicle groups (`Vehicles.cs`, `VehiclesMore.cs`, commands in `Code/SplitTestVehicles.inc`): vehlist, vehicles, vehdeath, vehback, seats, latejoin, guns, count, vehonline, onlinefaults; options `-Levels`, `-Players`, `-Connection`. First run on test162: most FAILs were the script's own (vehicles put outside the mission's edge, ForbiddenArea.lua hurts 35 a second there; drives of 100 m and more). Repaired driver + `split_test safe|edge`, `place <id> crew`, `beside ... [seat]` need the next build; not run yet.
 - Test helpers: `-TestHelpers`, commands in `Code/SplitTest.h`. CONTINUE starts a chapter from its beginning. Several monitors are switched off (`kSeveralMonitors`, `SeveralMonitors` in Launcher.cs).
 
 ## Controls page (branch `claude/project-thread-pquytl`, on top of the online branch; 2026-12-31)

@@ -194,6 +194,8 @@ public static class Sync
                         if (kind == 'O') { check(mine.At, kind, key, "has another state", wait, all.All(t => t[0] != m[0]), () => "server " + s[0] + ", here " + m[0]); continue; }
                         if (kind == 'A') check(mine.At, kind, key, "is dead on one side", slower, all.All(t => t[3] != m[3]), () => "alive: server " + s[3] + ", here " + m[3]);
                         if (dead || hidden) continue;
+                        // Below 0 on the server, 0 or -1 in a window: all of it is dead.
+                        if (kind == 'P' && D(s[3]) <= 0) { check(mine.At, kind, key, "is dead on one side", slower, all.All(t => D(t[3]) > 0), () => "server " + s[3] + ", here " + m[3]); continue; }
                         if (kind == 'P')
                         {
                             check(mine.At, kind, key, "has other health", slower, all.All(t => Math.Abs(D(t[3]) - D(m[3])) > 5), () => "server " + s[3] + ", here " + m[3]);
