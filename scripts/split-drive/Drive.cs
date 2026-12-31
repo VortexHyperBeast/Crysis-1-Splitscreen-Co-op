@@ -585,28 +585,44 @@ public class Driver
                     Thread.Sleep(4000);
                     double left0, right0, middle0, left, right, middle;
                     Sides(player, out left0, out right0, out middle0);
-                    m_pads.Trigger(player - 1, false, true);   // held
-                    Thread.Sleep(2500);
-                    Sides(player, out left, out right, out middle);
-                    string picture = Shot(gun + "-held"), how = "LT held";
-                    m_pads.Trigger(player - 1, false, false);
-                    if (left >= 6 || right >= 6)
+                    // Which button aims is the game's own binding: the first one after which the window says "zoomed=1".
+                    string up = @"\[SplitTest\] SIGHT " + gun + " sight=" + scope + " zoomed=1", how = "", tried = "";
+                    var buttons = new Dictionary<string, Action<bool>> {
+                        { "right stick click", down => m_pads.Set(player - 1, Xbox360Button.RightThumb, down) },
+                        { "LT", down => m_pads.Trigger(player - 1, false, down) },
+                        { "RB", down => m_pads.Set(player - 1, Xbox360Button.RightShoulder, down) } };
+                    bool zoomed = false;
+                    left = right = middle = 0;
+                    string picture = "";
+                    foreach (var button in buttons)
                     {
-                        Thread.Sleep(1500);
-                        m_pads.Trigger(player - 1, false, true);   // tapped
-                        Thread.Sleep(150);
-                        m_pads.Trigger(player - 1, false, false);
-                        Thread.Sleep(2500);
-                        double left1, right1, middle1;
-                        Sides(player, out left1, out right1, out middle1);
-                        string second = Shot(gun + "-tapped");
-                        if (left1 < 6 && right1 < 6) { left = left1; right = right1; middle = middle1; picture = second; how = "LT tapped"; }
-                        else picture += " and " + second;
+                        m_player[player].Mark();
+                        button.Value(true);
+                        Thread.Sleep(200);
+                        button.Value(false);   // a tap switches the sight on and off
+                        how = button.Key + " tapped";
+                        zoomed = m_player[player].Wait(up, 2.5) != null;
+                        if (!zoomed)
+                        {
+                            button.Value(true);
+                            how = button.Key + " held";
+                            zoomed = m_player[player].Wait(up, 2.5) != null;
+                        }
+                        if (zoomed)
+                        {
+                            Thread.Sleep(1500);
+                            Sides(player, out left, out right, out middle);
+                            picture = Shot(gun + "-scope");
+                        }
+                        button.Value(false);
+                        if (zoomed) break;
+                        tried += (tried == "" ? "" : ", ") + button.Key;
+                        Thread.Sleep(1000);
                     }
+                    if (!zoomed) throw new Fail("no button brings the scope up; tried by tap and hold: " + tried + ". See " + Shot(gun + "-no-scope"));
                     string light = how + ", sides " + left.ToString("0") + "/" + right.ToString("0") + ", before " + left0.ToString("0") + "/" + right0.ToString("0") + ", middle " + middle.ToString("0") + ", picture " + picture;
                     if (left0 < 10 && right0 < 10) Result(name, "LOOK", "too dark to measure: " + light);
                     else if (left < 6 && right < 6 && middle > 6) Result(name, "PASS", light);
-                    else if (m_player[player].First(@"\[SplitTest\] SIGHT " + gun + " sight=" + scope + " zoomed=1") == null) Result(name, "FAIL", "LT did not bring the scope up (no zoomed=1 in the log). " + light);
                     else Result(name, "FAIL", "the scope is up (zoomed=1 in the log), but the sides are not black. " + light);
                 });
             }

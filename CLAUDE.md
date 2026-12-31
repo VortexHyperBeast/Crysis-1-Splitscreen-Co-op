@@ -46,7 +46,7 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2026-12-31)
-- **test153 = building**: the 10 fixes from the code review (`/mnt/project-files/bug-hunt/test152-code-review.md`; list in CHANGELOG), `split_test attach` asks from the player's window, new `split_test next <level>`. Driver groups `hang`, `pad`, `faults` check the fixes; `session` now ends a chapter so that CONTINUE has weapons to compare. Test switch `-ExtraArgs "-split_testhang 1|2"`.
+- **test153 = release candidate** (ROG-ALLY-1: all groups pass; only the scopes picture is open, the driver pressed LT and aiming seems to be another button): the 10 fixes from the code review (`/mnt/project-files/bug-hunt/test152-code-review.md`; list in CHANGELOG), `split_test attach` asks from the player's window, new `split_test next <level>`. Driver groups `hang`, `pad`, `faults` check the fixes; `session` now ends a chapter so that CONTINUE has weapons to compare. Test switch `-ExtraArgs "-split_testhang 1|2"`.
 - test152 passed on ROG-ALLY-1: quit (BACK + START in the main menu, fix `CSplitMenu::PadOpensScreen`), buttons, leave/come back, LEAVE GAME by player 1, setup, skips. A SOCOM for a moment after coming back is the multiplayer pistol before the own weapon; not a fault.
 - The project's `release-0.1.0-beta` folder still has test151: replace it when test152 has passed. Not published; the owner publishes.
 - Test PC now: ROG-ALLY-1 only (ROG-ALLY-2 is used by another chat). Its built-in pad holds place 1; the driver uses the free places.

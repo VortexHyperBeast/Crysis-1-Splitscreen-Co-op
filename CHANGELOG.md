@@ -2,7 +2,7 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test153 (not built yet)
+## test153
 - **Leaving:** a window that hangs while it closes is ended after a few seconds, so its place is free again and player 1 leaving always ends the game.
 - **Keyboard player on a pad:** when their pad goes off they get the notice too, and START on another pad within two minutes gives them that one instead of adding a player.
 - **No more silent end:** when the server stops for the third time, the last window keeps crashing or the main menu crashes at the start, a message says what happened and where the log is.
