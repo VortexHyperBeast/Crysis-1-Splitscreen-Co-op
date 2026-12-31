@@ -22,7 +22,7 @@ public partial class Driver
     {
         public string Id, Class, Kind, Name;
         public bool Placed, Hidden, Wreck, Attached;
-        public double X, Y;
+        public double X, Y, Z;
         public readonly List<SeatOf> Seats = new List<SeatOf>();
         public bool Empty { get { return Seats.All(s => s.Passenger == "none"); } }
         public SeatOf Wheel { get { return Seats.FirstOrDefault(s => s.Driver); } }
@@ -43,8 +43,8 @@ public partial class Driver
         Match end = log.Wait(@"\[SplitTest\] (vehicles=\d+ mounts=\d+|unknown: )", 15);
         if (end == null || end.Groups[1].Value.StartsWith("unknown")) throw new NotRun("this build has no \"split_test vehicles\"");
         var all = new List<Thing>();
-        foreach (Match m in log.All(@"\[SplitTest\] VEHICLE id=(\d+) class=(\S+) type=(\S+) placed=(\d) hidden=(\d) destroyed=(\d) attached=(\d) seats=\d+ pos=(-?[\d.]+),(-?[\d.]+),\S+ name=([^\r\n]*)"))
-            all.Add(new Thing { X = Number(m.Groups[8].Value), Y = Number(m.Groups[9].Value), Id = m.Groups[1].Value, Class = m.Groups[2].Value, Kind = m.Groups[3].Value, Placed = m.Groups[4].Value == "1", Hidden = m.Groups[5].Value == "1", Wreck = m.Groups[6].Value == "1", Attached = m.Groups[7].Value == "1", Name = m.Groups[10].Value.Trim() });
+        foreach (Match m in log.All(@"\[SplitTest\] VEHICLE id=(\d+) class=(\S+) type=(\S+) placed=(\d) hidden=(\d) destroyed=(\d) attached=(\d) seats=\d+ pos=(-?[\d.]+),(-?[\d.]+),(-?[\d.]+) name=([^\r\n]*)"))
+            all.Add(new Thing { X = Number(m.Groups[8].Value), Y = Number(m.Groups[9].Value), Z = Number(m.Groups[10].Value), Id = m.Groups[1].Value, Class = m.Groups[2].Value, Kind = m.Groups[3].Value, Placed = m.Groups[4].Value == "1", Hidden = m.Groups[5].Value == "1", Wreck = m.Groups[6].Value == "1", Attached = m.Groups[7].Value == "1", Name = m.Groups[11].Value.Trim() });
         foreach (Match m in log.All(@"\[SplitTest\] VSEAT id=(\d+) seat=(\d+) driver=(\d) gunner=(\d) locked=(\d) weapons=(\S+) label=(.*?) passenger=([^\r\n]*)"))
         {
             Thing owner = all.FirstOrDefault(v => v.Id == m.Groups[1].Value);
@@ -144,8 +144,8 @@ public partial class Driver
     // What killed or hurt a player since the mark, from the server's log. "" = no hit.
     static string Why(Log log, int player)
     {
-        Match[] hits = log.All(@"\[SplitTest\] hit player=Player" + player + @" shooter=(\S+) type=(\S+) damage=(\S+) protection=\S+ health=(-?\d+)\S*?->(-?\d+)");
-        return string.Join(", ", hits.GroupBy(h => h.Groups[2].Value + " by " + (h.Groups[1].Value == "Player" + player ? "itself" : h.Groups[1].Value)).Select(g => g.Count() + "x " + g.Key + " (" + g.First().Groups[4].Value + " -> " + g.Last().Groups[5].Value + ")"));
+        Match[] hits = log.All(@"\[SplitTest\] hit player=Player" + player + @" shooter=(\S+) type=(\S*) damage=(\S+) protection=\S+ health=(-?\d+)\S*?->(-?\d+)");
+        return string.Join(", ", hits.GroupBy(h => (h.Groups[2].Value == "" ? "no type" : h.Groups[2].Value) + " by " + (h.Groups[1].Value == "Player" + player ? "itself" : h.Groups[1].Value)).Select(g => g.Count() + "x " + g.Key + " (" + g.First().Groups[4].Value + " -> " + g.Last().Groups[5].Value + ")"));
     }
     // "punish" = ForbiddenArea.lua, the mission's edge. With "split_test edge" its lists go into edge.txt; the answer is the short form.
     string Edge(int player)
@@ -354,12 +354,43 @@ public partial class Driver
     // Measured at the vehicle: a driver who dies comes back somewhere else.
     double Ride(int driver, Thing vehicle, bool forward, double seconds)
     {
+        if (vehicle.Kind == "air") return Fly(driver, vehicle, forward, seconds);
         double way = 0;
         var watch = Stopwatch.StartNew();
         while (watch.Elapsed.TotalSeconds < seconds && way < 50) { Go(driver, forward, 1500); way = Math.Max(way, Moved(vehicle, Again(vehicle))); }
-        if (way >= 20) Go(driver, !forward, vehicle.Kind == "air" ? 300 : 1200);
+        if (way >= 20) Go(driver, !forward, 1200);
         return way;
     }
+    // Up first, then in short pushes with half the stick: a full stick for 9 s flew the Ascension VTOLs into the valley (test162).
+    // On the pad the VTOL climbs by the D-pad (v_moveup); the left stick lifts the helicopter (VehicleClient.cpp, eVAI_XIMoveY).
+    // The keyboard: Space, a guess; the metres climbed are in the result.
+    double Fly(int pilot, Thing vehicle, bool forward, double seconds)
+    {
+        bool lifts = vehicle.Class == "Asian_helicopter";
+        double climbed = 0, way = 0;
+        for (int i = 0; i < 4 && climbed < 15; ++i)
+        {
+            if (OnKeys(pilot)) KeyOne(lifts ? (byte)0x11 : (byte)0x39, 1500, false);
+            else if (lifts) Go(pilot, true, 1500);
+            else { m_pads.Set(Slot(pilot), Xbox360Button.Up, true); Thread.Sleep(1500); m_pads.Set(Slot(pilot), Xbox360Button.Up, false); }
+            climbed = Again(vehicle).Z - vehicle.Z;
+        }
+        Say("player " + pilot + " climbed " + Text(climbed) + " m in " + vehicle.Class);
+        m_climbed = climbed;
+        if (lifts) return Math.Max(Moved(vehicle, Again(vehicle)), climbed);
+        // Without height no flight, or it ends in the next hill.
+        if (climbed < 5) return Moved(vehicle, Again(vehicle));
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed.TotalSeconds < seconds && way < 30)
+        {
+            if (OnKeys(pilot)) KeyOne(forward ? (byte)0x11 : (byte)0x1F, 400, false);
+            else { m_pads.LeftStick(Slot(pilot), 0, forward ? 0.5 : -0.5); Thread.Sleep(800); m_pads.LeftStick(Slot(pilot), 0, 0); }
+            Thread.Sleep(300);
+            way = Math.Max(way, Moved(vehicle, Again(vehicle)));
+        }
+        return Math.Max(way, climbed);
+    }
+    double m_climbed;
     void DriveIt(string name, Thing vehicle, int driver)
     {
         Point(name, () =>
@@ -394,8 +425,8 @@ public partial class Driver
                 string why = Why(log, p);
                 return "player " + p + (after[p].Alive && why == "" ? " fell out" : " died or was hurt: " + (why == "" ? "no hit in the server's log" : why) + (why.Contains("punish") ? ", " + Edge(p) : ""));
             }));
-            text = "player " + driver + " moved it " + Text(way) + " m with " + All.Count(p => before[p].Vehicle == vehicle.Name) + " aboard" + (lost == "" ? "" : "; " + "LOST: " + lost) + "; " + text;
-            // How a pad flies is not known here: what does not move in the air is for a person to look at.
+            text = "player " + driver + " moved it " + Text(way) + " m " + (vehicle.Kind == "air" ? "(climbed " + Text(m_climbed) + " m) " : "") + "with " + All.Count(p => before[p].Vehicle == vehicle.Name) + " aboard" + (lost == "" ? "" : "; " + "LOST: " + lost) + "; " + text;
+            // What does not move in the air is for a person to look at.
             if (way < 10 && vehicle.Kind == "air") Result(name, "LOOK", text + "; picture " + Shot("air"));
             else Check(name, way >= 10 && same && lost == "", text);
         });
