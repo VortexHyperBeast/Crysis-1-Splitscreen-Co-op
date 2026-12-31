@@ -93,6 +93,7 @@ public partial class Driver
     // One drives, one of the other PC rides along.
     string Drive(int driver, int rider)
     {
+        Ready();
         Log log = ServerNow();
         Server("split_test flat " + driver);
         Match car = log.Wait(@"\[SplitTest\] flat: Player\d with (\S+) at (-?[\d.]+),(-?[\d.]+),(-?[\d.]+), 100 m free towards (-?[\d.]+),(-?[\d.]+)", 10);

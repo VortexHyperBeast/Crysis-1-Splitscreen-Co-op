@@ -1315,16 +1315,39 @@ public partial class Driver
         }
         return before;
     }
+    // Everybody well, on foot, and no more hurt by enemies: on test169 enemies had put the helper and the hurt player
+    // down before the test did, which looked like a revive that fails.
+    void Ready()
+    {
+        Server("split_test safe 1");
+        for (int round = 0; round < 12; ++round)
+        {
+            Place[] now = Places();
+            bool good = true;
+            for (int p = 1; p <= 4; ++p)
+            {
+                if (now[p].Health > 20 && now[p].Vehicle == "none") continue;
+                good = false;
+                if (now[p].Health > 0 && now[p].Vehicle != "none") { if (p == 1) KeyOne(0x21, 200, false); else m_pads.Tap(Slot(p), Xbox360Button.X, 200); }
+                else if (now[p].Health > 0) Server("split_test revive " + p);
+                if (round == 0) Say("Before the next point: player " + p + " has health " + now[p].Health + (now[p].Vehicle == "none" ? "" : ", sits in " + now[p].Vehicle));
+            }
+            if (good) return;
+            Thread.Sleep(3000);   // the dead come back by themselves
+        }
+        throw new NotRun("not everybody is alive and on foot after 40 s");
+    }
     void ReviveBy(int helper, int hurt)
     {
         Point("online 2 player " + helper + " revives player " + hurt, () =>
         {
+            Ready();
             Log log = ServerNow();
             Server("split_test front " + helper + " " + hurt);
             log.Need(@"\[SplitTest\] front: Player", 10, "the two players could not be put together");
             Thread.Sleep(3000);
             Server("split_test down " + hurt);
-            log.Need(@"REVIVE down ", 10, "player " + hurt + " did not go down");
+            log.Need("lethal hit on Player" + hurt + @": health=\d+ down=1", 10, "player " + hurt + " did not go down");
             Thread.Sleep(2500);
             Place at = Places()[hurt];
             Server("split_test goto " + helper + " " + Text(at.X) + " " + Text(at.Y - 1.3) + " " + Text(at.Z) + " 0");
@@ -1392,6 +1415,7 @@ public partial class Driver
         InGame(4);
         SkipByAll();
         Settle();
+        Server("split_test safe 1");   // enemies are not what is tested here
         return code;
     }
     void OnlineChecks(string a, string b, string c, Log guest)
