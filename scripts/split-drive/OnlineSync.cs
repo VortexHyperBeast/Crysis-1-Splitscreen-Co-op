@@ -108,11 +108,13 @@ public partial class Driver
         if (way < 5)
         {
             // Does it stand against something, or does it not hear the driver at all?
+            m_player[driver].Mark();
+            Server("split_test speed " + driver);   // the car as the server and the driver's window have it
             Walk(driver, 1, 5000);
             Thread.Sleep(1000);
             Place[] back = Places();
             stuck = "; backwards " + Text(Way(after[driver], back[driver])) + " m; car " + car.Groups[1].Value + " put at " + car.Groups[2].Value + "," + car.Groups[3].Value + ", driver was at " + Text(before[driver].X) + "," + Text(before[driver].Y) +
-                "; the driver's window: " + Line(m_player[driver].Last("VEHICLE "), "nothing about vehicles");
+                "; the driver's window: " + Line(m_player[driver].Last(@"\[SplitTest\] [Ss][Pp][Ee][Ee][Dd][^\r\n]*"), "nothing about its speed") + "; the server: " + Line(log.Last(@"\[SplitTest\] [Ss][Pp][Ee][Ee][Dd][^\r\n]*"), "nothing");
         }
         string text = "player " + driver + " drove " + Text(way) + " m, player " + rider + " is " + Text(Way(after[driver], after[rider])) + " m from them" + stuck;
         bool good = way > 20 && after[rider].Vehicle == after[driver].Vehicle && after[driver].Vehicle != "none";
