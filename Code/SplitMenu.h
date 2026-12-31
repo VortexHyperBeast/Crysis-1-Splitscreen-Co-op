@@ -126,6 +126,8 @@ private:
     string m_hostCode, m_networks[3];     // of the host's game, for the waiting screen and the pause menu
     float m_codesRead = -10;
     unsigned short m_gatherButtons = 0xFFFF;
+    bool m_gathering = false;            // the press watcher runs for this page
+    float m_gatherAsked = 0;             // until when a second hold of B ends the game for everybody
     float m_gatherLeave = -1;            // since when B is held there; 0 = it has left
     void Close();
     void ShowFlashMenu(bool show);

@@ -426,7 +426,7 @@ private:
         float tryAt = 0;
         float giveUpAt = 0;
     };
-    std::map<EntityId, SeatReturn> m_seatReturns;
+    mutable std::map<EntityId, SeatReturn> m_seatReturns;   // mutable: a respawn (GetSpawnLocation) adds to it
     void UpdateSeatReturns();
     void SendSeatChecks();
     // Vehicles that stand somewhere else than the level put them: the network tells their place only while they move.

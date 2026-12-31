@@ -1865,6 +1865,19 @@ static bool PlayerDrives(IVehicle& vehicle)
     return false;
 }
 
+namespace
+{
+// On the water a vehicle never rests: the waves move it, a little differently on every PC.
+bool Afloat(IVehicle& vehicle)
+{
+    IVehicleMovement* movement = vehicle.GetMovement();
+    if (!movement) return false;
+    if (movement->GetMovementType() == IVehicleMovement::eVMT_Sea) return true;
+    const Vec3 pos = vehicle.GetEntity()->GetWorldPos();
+    return movement->GetMovementType() == IVehicleMovement::eVMT_Amphibious && gEnv->p3DEngine->GetWaterLevel(&pos) > pos.z;
+}
+}
+
 // Once a second: a vehicle that was moved and has stood still for 3 s is told to all windows, three times and then
 // every 15 s. A window that lost its last move, or joined after it, showed it at its old place for good.
 void CCoopRules::SendParkChecks()
@@ -1890,7 +1903,8 @@ void CCoopRules::SendParkChecks()
             continue;
         }
         Parked& car = found->second;
-        if (pos.GetDistance(car.pos) > 0.1f || fabsf(turn | car.turn) < 0.9995f)
+        const bool afloat = Afloat(*vehicle);
+        if (pos.GetDistance(car.pos) > (afloat ? 1.5f : 0.1f) || fabsf(turn | car.turn) < (afloat ? 0.97f : 0.9995f))
         {
             car.pos = pos;
             car.turn = turn;
@@ -1920,7 +1934,8 @@ void CCoopRules::CheckParked(const string& guid, const string& place)
     ParkedOff& off = m_parkedOff[entity->GetId()];
     const float away = entity->GetWorldPos().GetDistance(there.t);
     // About 20 degrees; a wreck lies a little differently on every PC.
-    if (away < (vehicle->IsDestroyed() ? 3.0f : 1.0f) && fabsf(entity->GetWorldRotation() | there.q) > 0.985f) { off.seen = 0; return; }
+    const bool afloat = Afloat(*vehicle);
+    if (away < (vehicle->IsDestroyed() || afloat ? 3.0f : 1.0f) && fabsf(entity->GetWorldRotation() | there.q) > (afloat ? 0.94f : 0.985f)) { off.seen = 0; return; }
     if (vehicle->IsDestroyed() && away < 3) return;
     if (off.corrected && off.pos.GetDistance(there.t) > 1) off.corrected = 0;
     if (++off.seen < 2 || off.corrected >= 3) return;   // it does not stay there on this PC: leave it alone
@@ -2040,7 +2055,8 @@ void CCoopRules::CheckOwnSeat(const string& name, const string& state)
     if (!local || gEnv->bServer) return;
     IVehicle* vehicle = local->GetLinkedVehicle();
     IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(local->GetEntityId()) : nullptr;
-    const bool agrees = seat && name == vehicle->GetEntity()->GetName();
+    // The other seat of the same vehicle counts too: a gunner who looks like a passenger cannot fire.
+    const bool agrees = seat && name == vehicle->GetEntity()->GetName() && atoi(state.c_str()) == int(seat->GetSeatId());
     static float s_logged = 0;
     const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
     if (!agrees || (SplitTest::Enabled() && now - s_logged > 5))
@@ -3992,6 +4008,13 @@ EntityId CCoopRules::GetSpawnLocation(EntityId playerId, bool ignoreTeam, bool i
                     home = ground.pt - facing.GetColumn1() * 8.0f + facing.GetColumn0() * (1.5f * float((index + 1) / 2) * (index % 2 ? 1.0f : -1.0f));
                     spawn->SetRotation(facing);
                     CryLogAlways("[SplitScreen] respawn behind vehicle %s", ride->GetEntity()->GetName());
+                }
+                else if (at.GetSquaredDistance(home) >= 50.0f * 50.0f)
+                {
+                    // In the air or on water: from the save into a free seat, as after leaving and joining again.
+                    const float now = gEnv->pTimer->GetCurrTime();
+                    m_seatReturns[playerId] = { ride->GetEntityId(), InvalidVehicleSeatId, now + 1, now + 10 };
+                    CryLogAlways("[SplitScreen] respawn into vehicle %s", ride->GetEntity()->GetName());
                 }
             }
         }

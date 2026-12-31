@@ -63,11 +63,11 @@ void CCoopLobby::UpdateServer(CCoopRules& rules)
         if (std::find(channels.begin(), channels.end(), *it) == channels.end()) it = m_ready.erase(it); else ++it;
     // The opening is played by one to four players.
     // A split-screen window that closed or crashed while loading must not keep the others
-    // waiting for good: after two minutes with everyone else ready the game starts without it.
+    // waiting for good: after two minutes (online: one) with everyone else ready the game starts without it.
     const bool shortTeam = allReady && !channels.empty() && int(channels.size()) < SplitScreen::AutoStartPlayers();
     if (!shortTeam) m_shortSince = -1;
     else if (m_shortSince < 0) m_shortSince = gEnv->pTimer->GetCurrTime();
-    const bool startShort = shortTeam && gEnv->pTimer->GetCurrTime() - m_shortSince >= 120;
+    const bool startShort = shortTeam && gEnv->pTimer->GetCurrTime() - m_shortSince >= (SplitScreen::CurrentTeam().online ? 60 : 120);
     if (startShort && SplitScreen::MayBegin()) CryLogAlways("[CrysisCoop] LOBBY missing players: starting with %u of %d", unsigned(channels.size()), SplitScreen::AutoStartPlayers());
     // Online co-op: not before the host's START, so that the players on other PCs have time to join.
     if (SplitScreen::MayBegin() && (startShort || (allReady && !channels.empty() && int(channels.size()) >= SplitScreen::AutoStartPlayers())))

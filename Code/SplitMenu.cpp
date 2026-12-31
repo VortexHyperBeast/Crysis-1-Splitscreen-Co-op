@@ -488,13 +488,24 @@ void CSplitMenu::DrawGathering()
     unsigned short buttons = 0;
     float x = 0, y = 0;
     if (!SplitScreen::ReadPad(buttons, x, y)) buttons = 0;
+    // Pressed and let go again between two frames.
+    if (!m_gathering) { m_gathering = true; m_gatherAsked = 0; StartTaps(); }
+    unsigned short missed = 0;
+    if (const int own = SplitScreen::Pad(); own >= 0 && own < MaxPlayers) missed = static_cast<unsigned short>(InterlockedExchange(&g_taps[own], 0) & ~buttons & ~m_gatherButtons);
     // Held since before the picture was there is no press.
-    if (view.host && !view.begun && (buttons & Pad_Start) && !(m_gatherButtons & Pad_Start)) SplitScreen::RequestBegin();
+    if (view.host && !view.begun && (((buttons & Pad_Start) && !(m_gatherButtons & Pad_Start)) || (missed & Pad_Start))) SplitScreen::RequestBegin();
     m_gatherButtons = buttons;
     // The pause menu is not there yet: B held for a moment leaves.
     if (!(buttons & Pad_B)) m_gatherLeave = -1;
     else if (m_gatherLeave < 0) m_gatherLeave = Now();
-    else if (Now() - m_gatherLeave > 1.0f && m_gatherLeave > 0) { m_gatherLeave = 0; SplitScreen::LeaveGame(); }
+    else if (Now() - m_gatherLeave > 1.0f && m_gatherLeave > 0)     {
+        m_gatherLeave = 0;
+        // The host ends it for everybody: with others in, a second hold says so.
+        if (view.host && ((view.here | view.away) & ~(1u << (view.self - 1))) && Now() >= m_gatherAsked) m_gatherAsked = Now() + 8;
+        else SplitScreen::LeaveGame();
+        CryLogAlways("[SplitScreen] Waiting screen: B held, %s", m_gatherAsked > Now() ? "asked once" : "leaving");
+    }
+    view.sure = m_gatherAsked > Now();
     SMenuCanvas canvas(*this);
     SplitOnline::GatherPage(canvas, view);
 }
@@ -2572,6 +2583,7 @@ void CSplitMenu::DrawOverlays()
         return;
     }
     m_gatherButtons = 0xFFFF;
+    if (m_gathering) { m_gathering = false; InterlockedIncrement(&g_tapRun); }
     if (SplitScreen::LobbyWaiting())
     {
         const int index = SplitScreen::Player() - 1;
