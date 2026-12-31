@@ -1317,7 +1317,15 @@ public class Driver
     void CloseNotice()
     {
         Tap(Xbox360Button.A);
-        if (Online("join page=code", 5) != null) return;
+        var watch = Stopwatch.StartNew();
+        if (Online("join page=code", 25) != null)
+        {
+            // A menu that stands still for a moment after its start takes the press late; one that loses it never does.
+            double late = watch.Elapsed.TotalSeconds;
+            Say("The message page closed " + Text(late) + " s after the press");
+            if (late > 3) Result("menu 7 OK on the message page", "LOOK", "the press counted only after " + Text(late) + " s; " + MenuLife());
+            return;
+        }
         string life = MenuLife(), picture = Shot("notice-stays");
         m_menu.Mark();
         m_pads.Tap(0, Xbox360Button.A, 400);
