@@ -100,9 +100,8 @@ XInputGetStateFn XInput()
 
 string SettingsPath()
 {
-    char documents[MAX_PATH] = {};
-    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return string();
-    string folder = string(documents) + "\\My Games\\Crysis SplitScreen";
+    const string folder = SplitScreen::DataFolder();
+    if (folder.empty()) return folder;
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
     return folder + "\\splitscreen.cfg";
 }
@@ -1106,10 +1105,10 @@ void CSplitMenu::UpdateTestMouse()
     if (test.step < 0)
     {
         test.next = now + 0.5f;
-        char documents[MAX_PATH] = {};
-        if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return;
-        string path = string(documents) + "\\My Games\\Crysis SplitScreen\\";
-        if (m_inGame) { string folder; folder.Format("Player%d\\", SplitScreen::Player()); path += folder; }
+        string path = SplitScreen::DataFolder();
+        if (path.empty()) return;
+        path += "\\";
+        if (m_inGame) { string folder; folder.Format("Player%d\\", SplitScreen::Profile()); path += folder; }
         path += "mouse.txt";
         FILE* file = fopen(path.c_str(), "r");
         if (!file) return;

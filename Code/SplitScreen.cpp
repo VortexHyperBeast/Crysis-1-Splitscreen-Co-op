@@ -22,6 +22,7 @@
 namespace
 {
 int g_player = 0;          // 1-based; 0 = split-screen off
+int g_profile = 0;         // -split_profile: whose folder it uses; 0 = that of its own number
 int g_pad = -1;            // XInput user index owned by this player
 bool g_kbm = false;        // owns keyboard and mouse
 bool g_mute = false;
@@ -507,10 +508,9 @@ SceneSearch LookForScenes()
 
 string PlayerFile(const char* file)
 {
-    char documents[MAX_PATH] = {};
+    const string folder = SplitScreen::DataFolder();
     string path;
-    if (g_player && SUCCEEDED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents)))
-        path.Format("%s\\My Games\\Crysis SplitScreen\\Player%d\\%s", documents, g_player, file);
+    if (g_player && !folder.empty()) path.Format("%s\\Player%d\\%s", folder.c_str(), SplitScreen::Profile(), file);
     return path;
 }
 
@@ -683,9 +683,8 @@ float g_noticeAt = -100;
 
 string DataFile(const char* file)
 {
-    char documents[MAX_PATH] = {};
-    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return string();
-    return string(documents) + "\\My Games\\Crysis SplitScreen\\" + file;
+    const string folder = SplitScreen::DataFolder();
+    return folder.empty() ? folder : folder + "\\" + file;
 }
 
 void ShowNotice(const string& text)
@@ -716,6 +715,7 @@ bool ReadTeamFile(SplitScreen::Team& team, RECT (&cinema)[4])
         else if (!strcmp(key, "layout")) team.layout = v[0];
         else if (!strcmp(key, "joining")) team.joining = v[0];
         else if (!strcmp(key, "sound")) team.sound = v[0];
+        else if (!strcmp(key, "remote")) team.remote = unsigned(v[0]);
         else if (!strcmp(key, "connected")) team.connected = unsigned(v[0]);
         else if (!strcmp(key, "end")) end = v[0];
         else if (key[0] == 'p' && key[1] >= '1' && key[1] <= '4' && !key[2] && count == 10)
@@ -835,7 +835,7 @@ void UpdateTeam()
     const SplitScreen::Team before = g_team;
     g_team = team;
     int players = 0;
-    for (const SplitScreen::TeamPlayer& player : team.players) players += player.in ? 1 : 0;
+    for (int p = 0; p < 4; ++p) players += team.players[p].in || (team.remote & (1u << p)) ? 1 : 0;
     if (g_autoStart > 0 && players > 0 && players != g_autoStart)
     {
         CryLogAlways("[SplitScreen] Team: %d players now (%d before)", players, g_autoStart);
@@ -873,6 +873,9 @@ void UpdateTeam()
     {
         const SplitScreen::TeamPlayer& is = team.players[p];
         const SplitScreen::TeamPlayer& was = before.players[p];
+        // Somebody on another PC (online co-op).
+        const bool away = (team.remote & (1u << p)) != 0, wasAway = (before.remote & (1u << p)) != 0;
+        if (away != wasAway && !is.in && !was.in) { text.Format(away ? "PLAYER %d JOINED" : "PLAYER %d LEFT", p + 1); continue; }
         if (!is.in && was.in) text.Format("PLAYER %d LEFT", p + 1);
         else if (is.in && !was.in && !before.joining) text.Format("PLAYER %d JOINED", p + 1);
         else if (is.in && was.in && is.pad != was.pad && is.pad >= 0 && (text.empty() || p == g_player - 1))
@@ -902,6 +905,17 @@ bool WriteRequest(const string& text)
 }
 }
 
+int SplitScreen::Profile() { return g_profile > 0 ? g_profile : g_player; }
+// Documents\My Games\Crysis SplitScreen. -split_data B: a second one beside it ("Crysis SplitScreen B"),
+// for tests of online co-op with two launchers on one PC.
+string SplitScreen::DataFolder()
+{
+    char documents[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return string();
+    const string folder = string(documents) + "\\My Games\\Crysis SplitScreen";
+    const char* other = Arg("split_data");
+    return other && *other ? folder + " " + other : folder;
+}
 const SplitScreen::Team& SplitScreen::CurrentTeam() { return g_team; }
 bool SplitScreen::RequestPads(const int (&pads)[4])
 {
@@ -930,6 +944,7 @@ void SplitScreen::Init()
 {
     if (const char* session = Arg("split_session")) g_session = atoi(session);
     if (const char* players = Arg("split_players")) g_autoStart = atoi(players);
+    if (const char* profile = Arg("split_profile")) g_profile = atoi(profile);
     if (g_autoStart > 0) HookUdp();
     if (gEnv->pSystem->IsDedicated()) return;
     const char* player = Arg("split_player");
@@ -991,9 +1006,8 @@ void UpdateProgress()
         if (!stricmp(map[0], name)) chapter = map[1];
     written = name;
     if (!chapter) return;
-    char documents[MAX_PATH] = {};
-    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return;
-    const string folder = string(documents) + "\\My Games\\Crysis SplitScreen";
+    const string folder = SplitScreen::DataFolder();
+    if (folder.empty()) return;
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
     if (FILE* file = fopen((folder + "\\progress.cfg").c_str(), "w"))
     {
@@ -1012,9 +1026,9 @@ void UpdateServerCommands()
     const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
     if (now < next) return;
     next = now + 1;
-    char documents[MAX_PATH] = {};
-    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return;
-    const string path = string(documents) + "\\My Games\\Crysis SplitScreen\\Server\\commands.txt";
+    const string folder = SplitScreen::DataFolder();
+    if (folder.empty()) return;
+    const string path = folder + "\\Server\\commands.txt";
     FILE* file = fopen(path.c_str(), "r");
     if (!file) return;
     char line[2048];
@@ -1301,9 +1315,8 @@ void SplitScreen::Update()
 
 static string TeamFile()
 {
-    char documents[MAX_PATH] = {};
-    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_PERSONAL, nullptr, SHGFP_TYPE_CURRENT, documents))) return "";
-    const string folder = string(documents) + "\\My Games\\Crysis SplitScreen";
+    const string folder = SplitScreen::DataFolder();
+    if (folder.empty()) return "";
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
     return folder + "\\team.cfg";
 }

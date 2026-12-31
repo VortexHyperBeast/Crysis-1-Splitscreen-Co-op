@@ -95,6 +95,9 @@ static class Pads
     {
         switch (s_version) { case 0: return Get14(user, state); case 1: return Get13(user, state); default: return Get91(user, state); }
     }
+    // For tests with two launchers on one PC: only these pads count here ("2,3"; "" = all, "x" = none).
+    static readonly bool[] s_hidden = new bool[4];
+    public static void Only(string pads) { for (int i = 0; i < 4; ++i) s_hidden[i] = pads.Length > 0 && pads.IndexOf((char)('0' + i)) < 0; }
     public static void Start()
     {
         if (Watching) return;
@@ -118,7 +121,7 @@ static class Pads
             {
                 // Asking for a pad that is not there takes long: a few times a second is enough.
                 if (!s_on[i] && wait[i]-- > 0) continue;
-                if (Read(i, state) != 0)
+                if (s_hidden[i] || Read(i, state) != 0)
                 {
                     s_on[i] = false;
                     // START that is already down when a pad comes on is a press: somebody turned it on to join.

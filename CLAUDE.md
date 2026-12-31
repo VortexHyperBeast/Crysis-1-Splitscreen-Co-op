@@ -72,6 +72,12 @@ fed by its own pad.
 - Test driver: `scripts/split-drive.ps1` + `scripts/split-drive/*.cs` (C# 5) runs the check list by itself with 4 ViGEm pads: groups setup, skips, scopes, rifles, pictures, session, buttons, quit, start, normal, steam; needs ViGEm driver and client package. Works beside a real pad.
 - Test helpers: `-TestHelpers`, commands in `Code/SplitTest.h`. CONTINUE starts a chapter from its beginning. Several monitors are switched off (`kSeveralMonitors`, `SeveralMonitors` in Launcher.cs).
 
+## Online co-op (branch `claude/project-thread-ki7h9z` only; owner said go 2026-12-31: home network + VPN, join code)
+- `Code/Launcher/Online.cs`: only the launchers talk between PCs (one UDP port on the host, 64087 first; the server then takes the next port). Server and windows stay on 127.0.0.1; the launchers pass their packets on. No UPnP, no Steam; both could replace the sockets there.
+- `-Host`: codes in `Launcher.log` and `online.txt` (one per address). `-Join CODE`: the host gives out numbers 2-4 (PlayerN stays unique); `m_profileOf` / `-split_profile` keeps this PC's own settings folders. `remote` in session.cfg = players on other PCs (enemy strength, JOINED/LEFT lines).
+- Two launchers on one PC: `-TestData B` (folder "Crysis SplitScreen B", `-split_data B`), `-TestPads 2,3`, `-TestRects` (counted from this launcher's player 1). Tested in the build: `scripts/online-test.cs` and two launchers in `build-start.ps1`.
+- Rules: host = player 1; host quits = all quit; skip votes over all PCs; CONTINUE only on the host. To do: 2 menu ONLINE CO-OP (SPLITSCREEN YES/NO, HOST, JOIN), 3 rejoin and messages, 4 full test. Release after the first split-screen beta.
+
 ## Known bugs (unfixed)
 - Server thinks a bare-handed player holds a pistol; spare ammo can differ server vs client.
 - "Hold [Mouse 3]" tip is original text; X reloads before use (original binding).

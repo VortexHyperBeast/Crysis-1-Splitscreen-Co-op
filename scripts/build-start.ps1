@@ -141,5 +141,28 @@ int main(int count, char** args) {
         if ((Get-Content "$data\Player1\aware.txt") -ne 'yes') { throw 'The game windows would be scaled by Windows.' }
         if (Get-Process CrysisHeadlessServer, CrysisSplitScreen -ErrorAction SilentlyContinue) { throw 'A program was left running.' }
         Write-Host 'OK  x64  four players: crash, return, leave'
+
+        # Online co-op: the connection by itself, then two launchers in one game, two stand-in windows each.
+        & csc /nologo /langversion:5 /out:online-test.exe /r:System.Core.dll "$PSScriptRoot\online-test.cs" "$code\Online.cs"; Run 'csc online-test'
+        & .\online-test.exe; Run 'online-test'
+        $env:SPLIT_NOPAUSE = '1'
+        $games = Split-Path $data
+        $first = Start-Process $launcher -PassThru -ArgumentList '-Host -Players 2 -Chapter 2 -TestData A -TestPads 0,1'
+        $null = $first.Handle
+        for ($i = 0; $i -lt 60 -and -not (Test-Path "$games\Crysis SplitScreen A\online.txt"); ++$i) { Start-Sleep -Milliseconds 500 }
+        $joinCode = (Get-Content "$games\Crysis SplitScreen A\online.txt" -TotalCount 1).Split(' ')[0]
+        $second = Start-Process $launcher -PassThru -ArgumentList "-Join $joinCode -Players 2 -KeyboardPlayer 2 -TestData B -TestPads x"
+        $null = $second.Handle
+        $done = $first.WaitForExit(150000) -and $second.WaitForExit(20000)
+        Get-Content "$games\Crysis SplitScreen A\Launcher.log", "$games\Crysis SplitScreen A\session.cfg", "$games\Crysis SplitScreen B\Launcher.log", "$games\Crysis SplitScreen B\session.cfg"
+        if (-not $done) { $first, $second | Where-Object { -not $_.HasExited } | Stop-Process; throw 'The online game with two launchers did not come to an end.' }
+        if ($first.ExitCode -ne 0) { throw "The host's launcher: exit code $($first.ExitCode)." }
+        foreach ($pair in @('A', 'player 3 joins from'), @('A', 'player 4 joins from'), @('A', 'Player 1, the host, left'), @('B', 'In the game as player 3, 4'), @('B', 'Player 4: pad 1 \+ keyboard/mouse'), @('B', 'The host has ended the game')) {
+            if (-not (Select-String -Path "$games\Crysis SplitScreen $($pair[0])\Launcher.log" -Pattern $pair[1] -Quiet)) { throw "Launcher.log $($pair[0]) does not say '$($pair[1])'." }
+        }
+        if (-not (Select-String -Path "$games\Crysis SplitScreen A\session.cfg" -Pattern '^remote 12' -Quiet)) { throw 'The host does not tell its windows about players 3 and 4.' }
+        if (Get-Process CrysisHeadlessServer, CrysisSplitScreen -ErrorAction SilentlyContinue) { throw 'A program was left running after the online game.' }
+        Remove-Item Env:SPLIT_NOPAUSE
+        Write-Host 'OK  x64  online: two launchers, two players each'
     }
 } finally { Pop-Location }

@@ -27,6 +27,11 @@ bool Enabled();
 bool TeammateTags();
 void SetTeammateTags(bool on);
 int Player();
+// The number of the folder with this player's settings: their number, or another one in online co-op,
+// where the host gives out the numbers and every PC has its own folders.
+int Profile();
+// The folder with the settings and the files shared with the launcher, or "".
+string DataFolder();
 // The pad this window reads, or -1 for keyboard and mouse only.
 int Pad();
 // Server: players the lobby waits for before it starts by itself, or 0. Follows the team once
@@ -44,6 +49,7 @@ struct Team
     int joining = 0;           // a player whose window is being opened, 1-based
     int sound = 0;             // the only player with sound, 1-based; 0 = all of them
     unsigned connected = 0;    // pads that are on, one bit each
+    unsigned remote = 0;       // players on other PCs (online co-op), one bit each
     TeamPlayer players[4];
 };
 const Team& CurrentTeam();
