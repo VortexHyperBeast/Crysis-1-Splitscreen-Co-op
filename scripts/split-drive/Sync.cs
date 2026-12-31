@@ -107,7 +107,7 @@ public static class Sync
 {
     public static long Now { get { return Stopwatch.GetTimestamp() / Stopwatch.Frequency * 1000 + Stopwatch.GetTimestamp() % Stopwatch.Frequency * 1000 / Stopwatch.Frequency; } }
 
-    class Open { public long Since; public string Example; public double Worst; }
+    class Open { public long Since; public string Example; }
     static double D(string text) { double value; double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value); return value; }
 
     // Between two places the server's one moves straight: how near did it come to where the window has it?
