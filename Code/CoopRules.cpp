@@ -5801,6 +5801,22 @@ bool CCoopRules::OnCollision(const SGameCollision& event)
     if (m_coop && event.pSrcEntity && event.pTrgEntity &&
         (CoopCombat::DamageScale(event.pSrcEntity->GetId(), event.pTrgEntity->GetId()) == 0 ||
          CoopCombat::DamageScale(event.pTrgEntity->GetId(), event.pSrcEntity->GetId()) == 0)) return false;
+    // A nearly standing car hurts nobody. When a player is put right beside one (respawn, getting out), the physics
+    // push the two bodies apart, and that counted as a lethal hit (test171: Player4, car at 0.1 m/s).
+    if (m_coop && event.pCollision && event.pSrcEntity && event.pTrgEntity)
+    {
+        CActor* source = GetActorByEntityId(event.pSrcEntity->GetId());
+        CActor* target = GetActorByEntityId(event.pTrgEntity->GetId());
+        CActor* player = source ? source : target;
+        IVehicle* vehicle = !source != !target && player->IsPlayer() ?
+            g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle((source ? event.pTrgEntity : event.pSrcEntity)->GetId()) : nullptr;
+        pe_status_dynamics car, body;
+        // vloc = at the moment of contact: a car that has just been stopped by the hit still counts.
+        const Vec3* contact = event.pCollision->vloc;
+        if (vehicle && contact[0].GetLengthSquared() < 6.0f * 6.0f && contact[1].GetLengthSquared() < 6.0f * 6.0f && vehicle->GetEntity()->GetPhysics() && vehicle->GetEntity()->GetPhysics()->GetStatus(&car) && car.v.GetLengthSquared() < 1.5f * 1.5f &&
+            car.w.GetLengthSquared() < 1 && player->GetEntity()->GetPhysics() && player->GetEntity()->GetPhysics()->GetStatus(&body) && body.v.GetLengthSquared() < 6.0f * 6.0f)
+            return false;
+    }
     return CGameRules::OnCollision(event);
 }
 
