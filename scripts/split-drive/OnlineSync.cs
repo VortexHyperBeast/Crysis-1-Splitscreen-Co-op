@@ -102,7 +102,17 @@ public partial class Driver
         Thread.Sleep(1500);
         Place[] after = Places();
         double way = Way(before[driver], after[driver]);
-        string text = "player " + driver + " drove " + Text(way) + " m, player " + rider + " is " + Text(Way(after[driver], after[rider])) + " m from them";
+        string stuck = "";
+        if (way < 5)
+        {
+            // Does it stand against something, or does it not hear the driver at all?
+            Walk(driver, 1, 5000);
+            Thread.Sleep(1000);
+            Place[] back = Places();
+            stuck = "; backwards " + Text(Way(after[driver], back[driver])) + " m; car " + car.Groups[1].Value + " put at " + car.Groups[2].Value + "," + car.Groups[3].Value + ", driver was at " + Text(before[driver].X) + "," + Text(before[driver].Y) +
+                "; the driver's window: " + Line(m_player[driver].Last("VEHICLE "), "nothing about vehicles");
+        }
+        string text = "player " + driver + " drove " + Text(way) + " m, player " + rider + " is " + Text(Way(after[driver], after[rider])) + " m from them" + stuck;
         bool good = way > 20 && after[rider].Vehicle == after[driver].Vehicle && after[driver].Vehicle != "none";
         foreach (int p in new[] { rider, driver }) { if (p == 1) KeyOne(0x21, 200, false); else m_pads.Tap(Slot(p), Xbox360Button.X, 200); Thread.Sleep(1500); }
         if (!good) throw new Fail(text);
@@ -179,7 +189,12 @@ public partial class Driver
             m_guest.Mark(); m_launcher.Mark();
             WriteLink("break " + seconds);
             m_guest.Need("TEST CONNECTION break", 10, "the guest's launcher did not take the break");
+            m_syncServer.Mark(); m_syncWindow[2].Mark();
             Bustle(seconds);
+            // Player 1 walks all the time: in the other PC's window they have to stand still meanwhile.
+            double still = Still(m_syncWindow[2].Read(), "Player1"), stillServer = Still(m_syncServer.Read(), "Player1");
+            string cut = "player 1 stood still for " + Text(still) + " s in window 3 (server: " + Text(stillServer) + " s)";
+            if (still < seconds * 0.6) throw new NotRun("the connection was not cut: " + cut);
             WriteLink(m_link.Delay + " " + m_link.Jitter + " " + m_link.Loss);
             Thread.Sleep(8000);
             var watch = Stopwatch.StartNew();
@@ -197,9 +212,94 @@ public partial class Driver
             m_syncServer.Mark(); foreach (SyncFile file in m_syncWindow) file.Mark();
             long from = Sync.Now;
             Bustle(12);
-            Judge(name, from, Sync.Now, m_guest.All("dropped out").Length + " windows had to come back, everybody in after " + (8 + (int)watch.Elapsed.TotalSeconds) + " s");
+            Judge(name, from, Sync.Now, cut + "; " + m_guest.All("dropped out").Length + " windows had to come back, everybody in after " + (8 + (int)watch.Elapsed.TotalSeconds) + " s");
         });
     }
+    static double Still(List<SyncFrame> frames, string player)
+    {
+        double most = 0;
+        long since = 0;
+        string last = "";
+        foreach (SyncFrame frame in frames)
+        {
+            string[] p = frame.Find('P', player + "#0");
+            string at = p == null ? "" : p[0] + "," + p[1];
+            if (at != last) { last = at; since = frame.At; }
+            most = Math.Max(most, (frame.At - since) / 1000.0);
+        }
+        return most;
+    }
+    void WriteTimeline(string name, string also)
+    {
+        string file = Path.Combine(m_out, name + "-timeline.txt");
+        string a = m_data, b = m_guestData;
+        int lines = Timeline.Write(file, new[] { "server", "w1", "w2", "w3", "w4" }, new[] { Path.Combine(a, "Server", "sync.txt"), Path.Combine(a, "Player1", "sync.txt"), Path.Combine(a, "Player2", "sync.txt"), Path.Combine(b, "Player1", "sync.txt"), Path.Combine(b, "Player2", "sync.txt") }, also);
+        Say(lines + " lines in " + Path.GetFileName(file));
+    }
+
+    // How long until every window has all players where the server has them (within 1.5 m), somebody in a car included.
+    string Settled(int seconds)
+    {
+        var watch = Stopwatch.StartNew();
+        var when = new double[4];
+        var worst = new string[4];
+        while (watch.Elapsed.TotalSeconds < seconds && when.Any(w => w == 0))
+        {
+            Thread.Sleep(300);
+            SyncFrame server = m_syncServer.Newest();
+            for (int i = 0; i < 4 && server != null; ++i)
+            {
+                SyncFrame window = m_syncWindow[i].Newest();
+                if (when[i] != 0 || window == null) continue;
+                string off = "";
+                for (int p = 1; p <= 4; ++p)
+                {
+                    string[] s = server.Find('P', "Player" + p + "#0"), m = window.Find('P', "Player" + p + "#0");
+                    if (s == null || m == null) { off += " P" + p + " missing"; continue; }
+                    double way = Math.Sqrt(Enumerable.Range(0, 3).Sum(k => (Number(s[k]) - Number(m[k])) * (Number(s[k]) - Number(m[k]))));
+                    if (way > 1.5) off += " P" + p + " " + Text(way) + " m";
+                }
+                if (off == "") when[i] = watch.Elapsed.TotalSeconds; else worst[i] = off;
+            }
+        }
+        return string.Join(", ", Enumerable.Range(0, 4).Select(i => "w" + (i + 1) + " " + (when[i] == 0 ? "NOT in " + seconds + " s:" + worst[i] : Text(when[i]) + " s")));
+    }
+    // Whoever was moved or left a car far away: how long do the other windows show them at the old place, and does more bandwidth help?
+    void FarGroup() { TwoPcs("far start", (a, b, c, guest) =>
+    {
+        SyncStart(a, b, guest, "Recovery");
+        SetLink(Links[0]);
+        // As the server starts with them, then plenty.
+        foreach (string setting in new[] { "as it is", "sv_bandwidth 1000000", "sv_packetRate 60" })
+        {
+            Log log = ServerNow();
+            if (setting != "as it is") Server(setting);
+            foreach (string value in new[] { "sv_bandwidth", "sv_packetRate", "cl_bandwidth", "cl_packetRate" }) Server(value);
+            Thread.Sleep(2500);
+            Say("far " + setting + ": " + string.Join(" / ", log.All(@"(?:sv|cl)_(?:bandwidth|packetRate)[^\r\n]*").Select(m => m.Value)));
+            Point("far, " + setting + ": moved on foot", () =>
+            {
+                string text = "";
+                foreach (var pair in new[] { new[] { 1, 3 }, new[] { 4, 1 }, new[] { 2, 4 } })
+                {
+                    Log moved = ServerNow();
+                    Server("split_test front " + pair[0] + " " + pair[1]);
+                    moved.Need(@"\[SplitTest\] front: Player", 10, "the two players could not be put together");
+                    text += "front " + pair[0] + " " + pair[1] + ": " + Settled(40) + "; ";
+                }
+                Result("far, " + setting + ": moved on foot", text.Contains("NOT") ? "FAIL" : "PASS", text);
+            });
+            Point("far, " + setting + ": out of a car", () =>
+            {
+                string way = Drive(3, 2), text = Settled(40);
+                Result("far, " + setting + ": out of a car", text.Contains("NOT") ? "FAIL" : "PASS", way + "; after getting out: " + text);
+            });
+            Point("far, " + setting + ": the same car again", () => Say(Drive(1, 4)));
+        }
+        WriteTimeline("far", "");
+        var lines = guest.All("Online: connection ");
+        Result("far traffic", "LOOK", string.Join(" / ", lines.Select(l => l.Value)));
+    }); }
     void SyncGroup() { TwoPcs("sync start", (a, b, c, guest) =>
     {
         SyncStart(a, b, guest, "Recovery");
@@ -220,6 +320,7 @@ public partial class Driver
         Break(5);
         Break(20);
         Match quality = m_guest.Last("Online: connection ");
+        WriteTimeline("sync", "Townhall_Leader|School_Inside_2");
         Result("sync connection", quality == null ? "FAIL" : "PASS", Line(quality, "no line about the connection in the guest's Launcher.log"));
     }); }
 
@@ -285,6 +386,7 @@ public partial class Driver
             Thread.Sleep(60000);
         }
         int dropped = guest.All("dropped out").Length + m_launcher.All("dropped out").Length;
+        WriteTimeline("long", "");
         Check("long 30 minutes", dropped == 0 && Process.GetProcessesByName("CrysisSplitScreen").Length == 4, dropped + " drop-outs; memory at the beginning: " + begin + "; at the end: " + memory());
         for (int p = 0; p <= 4; ++p)
         {

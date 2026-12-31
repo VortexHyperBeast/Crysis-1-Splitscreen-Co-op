@@ -183,6 +183,8 @@ public static class Sync
                         bool dead = kind == 'A' && s[3] == "0";
                         int hiddenAt = kind == 'A' ? 4 : kind == 'V' ? 5 : kind == 'D' ? 7 : kind == 'I' ? 4 : -1;
                         bool hidden = hiddenAt >= 0 && s[hiddenAt] == "1";
+                        // The server knows the names of all objectives from the start; one that was never set is 0 and nobody is told of it.
+                        if (kind == 'O' && m == null && s[0] == "0") continue;
                         // Hidden or dead ones may be gone here; one that has only just come may still be on its way.
                         check(mine.At, kind, key, "is missing", wait, m == null && !dead && !hidden && theirs.All(t => t.Find(kind, key) != null), () => "server: " + string.Join(" ", s));
                         if (m == null) continue;

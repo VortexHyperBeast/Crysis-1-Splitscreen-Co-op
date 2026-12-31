@@ -14,6 +14,8 @@ S1. **sync** (about 30 minutes): start from two launchers; then over a home netw
     Each point compares the server with all four windows (positions, health, weapon, suit mode, seats, enemies, cars, doors, items, objectives, scene, time of day).
 S2. **tour** (about 45 minutes): the same comparison in every chapter after Recovery, over the VPN connection.
 S3. **long** (about 40 minutes): 30 minutes of play over the VPN connection: drop-outs, memory, frame rate, traffic.
+S5. **far** (about 12 minutes): somebody is moved or drives far away: how long do the other windows show them at the old place, and does more bandwidth help?
+    `sync`, `far` and `long` write a `...-timeline.txt`: every second in which a window had somebody elsewhere (`scripts/sync-timeline.ps1` does it for old files).
 S4. **online, setup, skips**: as before (joining and splitscreen unchanged).
 
 Report: RESULTS.txt as it is; for every FAIL the first 15 lines of its `sync-NN.txt`. One window behind in one value for a moment is no fault;
