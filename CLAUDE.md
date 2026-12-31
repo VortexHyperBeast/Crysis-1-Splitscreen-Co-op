@@ -21,6 +21,8 @@ fed by its own pad.
   WM_CLOSE disconnect, commands.txt hook, progress.cfg, cutscene fullscreen (`-split_cinema`).
 - `Code/SplitMenu.cpp/.h`: in-game SPLITSCREEN CO-OP screen (F2 or BACK+START), overlays drawn from `CCoopRules::Update`.
 - `Code/SplitArt.h`: drawing and geometry of the pad icons, main menu button and pads page; no engine types, so it compiles and renders outside the game.
+- `Code/SplitPlayers.h`: names (`PlayerN/name.cfg`), the list of players, the typing page, the place of the pause panel (`Place`); no engine types. Inside the game a player stays `PlayerN` (rejoin, weapons, votes); show names only through `SplitScreen::PlayerName/EntityName`. The server sends the list once a second (`eFlow_Players`).
+- `scripts/syntax-check.sh <files>`: compile errors of our C++ in seconds on Linux (clang + the SDK + Microsoft's headers from NuGet). Run it before every push that builds.
 - `Code/SplitButtons.h`: the one place that turns a pad button into its name or symbol (BUTTON NAMES: XBOX / PLAYSTATION, `PlayerN/buttons.cfg`). Write hints as `SplitButtons::Hint("{A}  SELECT")`, never the letter itself; the game's own hints go through it in PatchObjectives.cmake (HUDTextEvents).
 - `cmake/Patch*.cmake` + `cmake/snippets/SplitPad*.inc`: source patches applied to SDK game code at build
   (PatchSplitScreen = PlayerInput aspect/sticks, HUD bars, pad layout; PatchMenus; PatchObjectives).
@@ -71,6 +73,7 @@ fed by its own pad.
 - Each pre-release also has `CrysisSplitScreen-public.zip` = the same files without the PDB, for the public release.
 - Everything learned per build up to test135 (logs, test commands, chapter details, limits): `docs/HISTORY.md`. Grep it, don't read it whole.
 - Test driver: `scripts/split-drive.ps1` + `scripts/split-drive/*.cs` (C# 5) runs the check list by itself with 4 ViGEm pads: groups setup, skips, scopes, rifles, pictures, session, buttons, quit, hang, pad, faults, start, normal, steam; needs ViGEm driver and client package. Works beside a real pad.
+- Vehicle groups (`Vehicles.cs`, `VehiclesMore.cs`, commands in `Code/SplitTestVehicles.inc`): vehlist, vehicles, vehdeath, vehback, seats, latejoin, guns, count, vehonline, onlinefaults; options `-Levels`, `-Players`, `-Connection`. Never run yet (2026-12-31): a first FAIL may be the script's own mistake.
 - Test helpers: `-TestHelpers`, commands in `Code/SplitTest.h`. CONTINUE starts a chapter from its beginning. Several monitors are switched off (`kSeveralMonitors`, `SeveralMonitors` in Launcher.cs).
 
 ## Online co-op (branch `claude/project-thread-ki7h9z` only; owner said go 2026-12-31: home network + VPN, join code)
@@ -79,6 +82,7 @@ fed by its own pad.
 - Two launchers on one PC: `-TestData B` (folder "Crysis SplitScreen B", `-split_data B`), `-TestPads 2,3`, `-TestRects` (counted from this launcher's player 1). Tested in the build: `scripts/online-test.cs` and two launchers in `build-start.ps1`.
 - Rules: host = player 1; host quits = all quit; skip votes over all PCs; CONTINUE only on the host. Step 2 written: `Code/SplitOnline.h` (pages, no engine types: draws outside the game), `SetOnline`/`Choose`/`DrawGathering` in SplitMenu.cpp; own files `online.cfg`, `online-progress.cfg`, `online-team.cfg`; the lobby waits for the host's START (`MayBegin`, session.cfg `begin`; launcher `-Begin` skips it). Step 3 written: errors of online games go to `online-notice.txt`, and the menu shows them (`Page_Notice`) with the code still there. Check list: `docs/online-check.md`; driver groups `online`, `onlinemenu`. test154/156 ran on ROG-ALLY-1 (two launchers on one PC). Never run: two real PCs, a VPN, a firewall question.
 - Synchronization is tested on one PC first (owner, 2026-12-31: before any real two-PC test): `link.txt` = made-up delay/loss (`TestLink` in Online.cs), `split_test sync|aim`, driver groups `sync`, `tour`, `long` (`scripts/split-drive/OnlineSync.cs`, comparison in `Sync.cs`). test158 found: with the default `sv_bandwidth` people moved far away stay at the old place in other windows (own commit 83dffe6, wanted for the split-screen release too), and moved cars at rest are never sent (3a5d66f, `SendParkChecks`). test159 = both; check with groups `far`, `farsplit`. Compile the driver with Roslyn, C# 5, warnings as errors, before a push (PowerShell 5.1 refuses warnings). Then `docs/two-pc-test.md`. Release after the first split-screen beta.
+- After test159 (compiled, nothing run yet): button names, names + list, `SendStandChecks` (somebody at rest about 6 m off in one window, cause not proven, also seen on test158), bug hunt findings B1-B3, B6-B12 (`/mnt/project-files/bug-hunt/coverage-and-gaps.md`); not done: B4 (dying in a seat is final), B5 (lone driver and mounted gun). Driver group `names`. Next: lobby, merge of `claude/project-thread-pquytl` (controls page), LOOK (nanosuits).
 
 ## Known bugs (unfixed)
 - Server thinks a bare-handed player holds a pistol; spare ammo can differ server vs client.

@@ -783,6 +783,96 @@ public partial class Driver
         });
         CloseGame();
     }
+    // Down through the pause menu to the row that begins so.
+    void PauseRow(int player, string item)
+    {
+        for (int i = 0; i < 10; ++i)
+        {
+            Match at = m_player[player].Last(@"\[SplitTest\] PAUSE open=1 [^\r\n]*item=([^\r\n]*?) buttons=");
+            if (at != null && at.Groups[1].Value.StartsWith(item)) return;
+            m_pads.Tap(Slot(player), Xbox360Button.Down);
+            Thread.Sleep(250);
+        }
+        throw new Fail("the pause menu has no row " + item);
+    }
+    // Names on the setup screen and in the pause menu, the list of players, button names. docs/online-check.md, "names"
+    void NameGroup()
+    {
+        var files = new List<string>();
+        for (int p = 1; p <= 4; ++p) foreach (string file in new[] { "name.cfg", "buttons.cfg" }) files.Add(Path.Combine(m_data, "Player" + p, file));
+        Dictionary<string, string> kept = files.Where(File.Exists).ToDictionary(f => f, f => File.ReadAllText(f));
+        try
+        {
+            foreach (string file in kept.Keys) File.Delete(file);
+            m_pads.Connect(2);
+            Settings(2, 0, 0, 1);
+            Point("names 1 setup screen", () =>
+            {
+                Launch(LauncherExe, "-TestHelpers");
+                MenuUp();
+                OpenSetup();
+                m_menu.Mark();
+                m_pads.Tap(1, Xbox360Button.Y);
+                m_menu.Need(@"\[SplitTest\] NAME open=1 player=2", 4, "Y did not open the name page of player 2");
+                m_pads.Tap(1, Xbox360Button.A); m_pads.Tap(1, Xbox360Button.Right); m_pads.Tap(1, Xbox360Button.A);
+                Match text = m_menu.Wait(@"NAME open=1 player=2 text=AB ", 4);
+                string picture = Shot("names-setup-typing");
+                m_pads.Tap(1, Xbox360Button.Start);
+                bool closed = m_menu.Wait(@"NAME open=0 kept=1", 4) != null;
+                Thread.Sleep(700);
+                Check("names 1 typed on the setup screen", text != null && closed, "AB typed: " + (text != null) + ", kept: " + closed + "; pictures " + picture + ", " + Shot("names-setup"));
+                m_pads.Tap(0, Xbox360Button.A);
+                InGame(2);
+                SkipByAll();
+                Settle();
+            });
+            Point("names 2 pause menu", () =>
+            {
+                Match list = m_player[1].Need(@"Players: 1=([^,\r\n]*), 2=([^,\r\n]*)", 20, "player 1's window has no list of the players");
+                m_player[1].Mark();
+                m_pads.Tap(0, Xbox360Button.Back);
+                m_player[1].Need("Pause menu opened", 5, "BACK did not open the pause menu of player 1");
+                Thread.Sleep(1000);
+                string picture = Shot("names-pause");
+                PauseRow(1, "NAME");
+                m_pads.Tap(0, Xbox360Button.A);
+                m_player[1].Need(@"NAME open=1 player=1", 4, "A on NAME did not open the name page");
+                m_pads.Tap(0, Xbox360Button.Down); m_pads.Tap(0, Xbox360Button.A);
+                Match text = m_player[1].Wait(@"NAME open=1 player=1 text=K ", 4);
+                string typing = Shot("names-pause-typing");
+                m_pads.Tap(0, Xbox360Button.Start);
+                bool other = m_player[2].Wait(@"Players: 1=K, 2=AB", 8) != null;
+                Check("names 2 list and own name", list.Groups[2].Value == "AB" && text != null && other, "first list: " + list.Value + "; typed: " + (text != null) + "; player 2's window knows it: " + other + "; pictures " + picture + ", " + typing);
+                PauseRow(1, "BUTTON NAMES");
+                m_pads.Tap(0, Xbox360Button.Right);
+                bool symbols = m_player[1].Wait(@"PAUSE open=1 [^\r\n]*buttons=PLAYSTATION", 4) != null;
+                Thread.Sleep(500);
+                picture = Shot("names-playstation");
+                m_pads.Tap(0, Xbox360Button.Right);
+                bool back = m_player[1].Wait(@"BUTTON NAMES[^\r\n]*XBOX[^\r\n]*buttons=XBOX", 4) != null;
+                m_pads.Tap(0, Xbox360Button.B);
+                Check("names 3 button names", symbols && back, "PLAYSTATION: " + symbols + ", back to XBOX: " + back + "; picture " + picture + " (player 1 with symbols, player 2 with letters)");
+            });
+            Point("names 4 leave and come back", () =>
+            {
+                Leave(2);
+                m_launcher.Need("Player 2 left", 30, "the launcher did not see player 2 leave");
+                string picture = Shot("names-left");
+                Thread.Sleep(3000);
+                m_player[1].Mark();
+                m_pads.Tap(1, Xbox360Button.Start, 200);
+                m_launcher.Need("player 2 joins", 15, "START did not bring player 2 back");
+                Match list = m_player[1].Wait(@"Players: 1=K, 2=AB", 150);
+                Check("names 4 the name comes back", list != null, "list of player 1: " + Line(m_player[1].Last(@"Players: [^\r\n]*"), "none") + "; pictures " + picture + ", " + Shot("names-joined"));
+            });
+        }
+        finally
+        {
+            CloseGame();
+            foreach (string file in files) if (File.Exists(file)) File.Delete(file);
+            foreach (var old in kept) File.WriteAllText(old.Key, old.Value);
+        }
+    }
     static bool Ended() { return Process.GetProcessesByName("CrysisSplitScreen").Length == 0; }
     // How the menu ended: chosen in the menu, or a crash. Its last lines go into drive.log, whole.
     string LastWords()
@@ -1425,7 +1515,10 @@ public partial class Driver
     void LeaveWaiting()
     {
         m_menu.Fresh(DateTime.UtcNow);
+        m_player[1].Mark();
         m_pads.Tap(0, Xbox360Button.B, 1600);
+        // With somebody else in, it asks once.
+        if (m_player[1].Wait("Waiting screen: B held, asked once", 3) != null) { Thread.Sleep(500); m_pads.Tap(0, Xbox360Button.B, 1600); }
         m_launcher.Need("Player 1, the host, left", 40, "B held on the waiting screen did not end the game");
         m_launcher.Need("Back to the menu", 60, "the menu did not come back");
     }
@@ -1841,7 +1934,7 @@ public partial class Driver
         {
             m_pads = new Pads();
             Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "names", NameGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);

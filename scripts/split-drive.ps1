@@ -6,7 +6,7 @@
 # online (two launchers as two PCs, 3 free controller places: controls, revive, car, scene, leaving, wrong code, LEAVE GAME by the host),
 # sync (four players from two launchers over a slow and lossy connection: server and windows compared; about 25 minutes), tour (the same
 # through all chapters, about 45 minutes), far (how long the other windows show somebody at an old place; about 15 minutes), farsplit (the same in splitscreen, four players), long (30 minutes of play: drop-outs, memory, frame rate, traffic),
-# vehlist (every vehicle, seat and fixed gun of every chapter, written to vehicles.txt), vehicles (every kind: X, all seats, guns, drive, get out,
+# names (own names, list of players, button names; 6 minutes), vehlist (every vehicle, seat and fixed gun of every chapter, written to vehicles.txt), vehicles (every kind: X, all seats, guns, drive, get out,
 # windows compared), vehdeath (driver, gunner, passenger die; destroyed with the crew in it), vehback (leave the game in a seat and come
 # back, window killed), seats (two press X together, 20 changes, the seat keys), latejoin (vehicles moved while somebody was away), guns (every
 # kind of fixed gun). These take -Levels and -Players. count (vehicles and vehdeath with 1, 2 and 3 players), vehonline (the same with two
@@ -19,7 +19,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,
-    [ValidateSet('setup', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'tour', 'long', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'count', 'onlinefaults', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
+    [ValidateSet('setup', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'names', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'tour', 'long', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'count', 'onlinefaults', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
     [string]$Out,
     [ValidateSet('village', 'rescue', 'harbor', 'tank', 'mine', 'core', 'ice', 'sphere', 'ascension', 'fleet')][string[]]$Levels = @(),
     [ValidateRange(1, 4)][int]$Players = 4,

@@ -49,7 +49,8 @@ foreach(unit HUD/HUD HUD/HUDRadar HUD/HUDMissionObjectiveSystem HUD/HUDTextEvent
             "//.. and mission objectives\n\tif(!gEnv->bMultiplayer || CoopObjectives::Active())")
         # A co-op client has no AI: the server's states stand in for the
         # radar's AI queries (Code/CoopRadar.cpp), with the campaign's rules.
-        coop_objective_replace(source "#include \"CoopObjectives.h\"" "#include \"CoopObjectives.h\"\n#include \"CoopRadar.h\"")
+        coop_objective_replace(source "#include \"CoopObjectives.h\"" "#include \"CoopObjectives.h\"\n#include \"CoopRadar.h\"\nnamespace SplitScreen { const char* EntityName(const char* name); }")
+        coop_objective_replace(source "textOnMap[id] = pTempActor->GetEntity()->GetName();" "textOnMap[id] = SplitScreen::EntityName(pTempActor->GetEntity()->GetName());")
         coop_objective_replace(source
             "\t\t\t\t\tunknownEnemyObject = true;\n\t\t\t\t}\n\t\t\t\telse if(tempActor && gEnv->bMultiplayer)"
             "\t\t\t\t\tunknownEnemyObject = true;\n\t\t\t\t}\n\t\t\t\telse if(CoopRadar::UnknownEnemy(id))\n\t\t\t\t{\n\t\t\t\t\tisOnRadar = true;\n\t\t\t\t\tunknownEnemyObject = true;\n\t\t\t\t}\n\t\t\t\telse if(tempActor && gEnv->bMultiplayer)")

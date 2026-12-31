@@ -654,8 +654,8 @@ class OnlineGuest
     }
     void Knock() { Send(Wire.Make(Wire.Hello, m_id)); }
 
-    // A place for one more player here, that one if it is free: its number, or 0 if the game is full.
-    public int Take(int place) { lock (m_asking) { m_unfreed.Remove(place); return Math.Max(0, Ask(Wire.Take, place)); } }
+    // A place for one more player here, that one if it is free: its number, 0 if the game is full, -1 without an answer.
+    public int Take(int place) { lock (m_asking) { m_unfreed.Remove(place); return Ask(Wire.Take, place); } }
     readonly HashSet<int> m_unfreed = new HashSet<int>();   // left while the connection was gone: the host is told later
     public void Free(int place)
     {
@@ -668,7 +668,8 @@ class OnlineGuest
         {
             int number;
             lock (m_lock) number = m_askNumber = (m_askNumber + 1) & 0xFFFF;
-            for (int i = 0; i < 15 && !m_closed && !m_ended; ++i)
+            // While the connection is broken only briefly: the players on this PC need their launcher.
+            for (int i = 0, tries = Silent > 2 ? 2 : 15; i < tries && !m_closed && !m_ended; ++i)
             {
                 byte[] token;
                 lock (m_lock) token = m_token;
