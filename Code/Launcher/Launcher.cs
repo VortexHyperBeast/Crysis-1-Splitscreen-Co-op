@@ -778,7 +778,7 @@ class Launcher
         return m_guest == null ? 0 : m_guest.Taken & ~m_clients.Keys.Concat(m_starting).Aggregate(0, (bits, p) => bits | 1 << (p - 1));
     }
 
-    // A free place for one more player on this PC, the first in this order that nobody has: 0 = the game is full.
+    // A free place for one more player on this PC, the first in this order that nobody has: 0 = the game is full, -1 = the host does not answer.
     int TakePlace(int[] order)
     {
         if (order.Length == 0) return 0;
@@ -810,10 +810,18 @@ class Launcher
     // The same files on both PCs, or their worlds would not fit together.
     byte[] Build()
     {
-        string dll = Path.Combine(m_mod, "Bin64", "CrysisCoop.dll");
+        // The launcher speaks to the other one, and the level builder makes the levels.
+        var all = new List<byte>();
         using (var hash = System.Security.Cryptography.SHA256.Create())
-        using (var file = File.Exists(dll) ? File.Open(dll, FileMode.Open, FileAccess.Read, FileShare.ReadWrite) : Stream.Null)
-            return hash.ComputeHash(file).Take(8).ToArray();
+        {
+            foreach (string name in new[] { "CrysisCoop.dll", "CrysisCoopLevels.exe", "CrysisCoopLauncher.exe" })
+            {
+                string path = Path.Combine(m_mod, "Bin64", name);
+                using (var file = File.Exists(path) ? File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite) : Stream.Null)
+                    all.AddRange(hash.ComputeHash(file));
+            }
+            return hash.ComputeHash(all.ToArray()).Take(8).ToArray();
+        }
     }
 
     string m_code;   // the home network's
@@ -849,7 +857,8 @@ class Launcher
         for (int i = 1; i <= m_players; ++i)
         {
             int number = m_guest.Take(0);
-            if (number == 0) break;
+            if (number < 0 && numbers.Count == 0) throw new Problem("The host was found, but the connection broke while joining. Try JOIN again.");
+            if (number <= 0) break;
             numbers.Add(number);
         }
         if (numbers.Count == 0) throw new Problem("The game is full: at most 4 players over all PCs.");
@@ -903,6 +912,7 @@ class Launcher
         int[] free = Enumerable.Range(1, 4).Where(p => !m_clients.ContainsKey(p))
             .OrderBy(p => m_padOf[p - 1] != pad).ThenBy(p => p == m_keyboard).ThenBy(p => m_returns.ContainsKey(p)).ThenBy(p => p).ToArray();
         int place = TakePlace(free);
+        if (place < 0) { Say("Pad " + (pad + 1) + " pressed START, but the host does not answer right now."); return; }
         if (place == 0) { if (free.Length > 0) Say("Pad " + (pad + 1) + " pressed START, but all four places are taken."); return; }
         FreePad(pad);
         m_padOf[place - 1] = pad;
@@ -914,6 +924,7 @@ class Launcher
     void JoinKeyboard()
     {
         int place = TakePlace(new[] { m_keyboard }.Concat(Enumerable.Range(1, 4).Where(p => p != m_keyboard && !m_clients.ContainsKey(p))).ToArray());
+        if (place < 0) { Say("F2, but the host does not answer right now."); return; }
         if (place == 0) { Say("F2, but all four places are taken."); return; }
         if (place != m_keyboard)
         {
@@ -1102,7 +1113,9 @@ class Launcher
         }
         catch (IOException) { }
         // The lobby waits for the players who are still in, not for one who left.
-        m_players = playing.Length;
+        // Players on other PCs come back by themselves; the server waits up to a minute for them.
+        int away = m_host == null ? 0 : m_host.GuestPlaces;
+        m_players = playing.Length + Enumerable.Range(0, 4).Count(bit => (away >> bit & 1) != 0);
         m_joining.Clear();
         WriteSession(Views(playing), 0);
         ChoosePort();

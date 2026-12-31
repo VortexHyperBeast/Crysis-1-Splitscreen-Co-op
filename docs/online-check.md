@@ -45,6 +45,13 @@ powershell -ExecutionPolicy Bypass -File scripts\split-drive.ps1 -Crysis <folder
    caught a press between two frames), wrong code, LEAVE GAME by the host.
 3. **setup, session, skips**: splitscreen as before.
 
+4. **names** (about 6 minutes; new after test159): names typed on the setup screen and in the pause menu, the list of players on the right,
+   BUTTON NAMES to PLAYSTATION and back, the name after leaving and coming back. Pictures "names-...": list see-through and beside the menu,
+   nothing cut off or on top of each other; AB and K on list, message and tags; symbols (cross, circle, square, triangle) only in player 1's view.
+   In all groups: a line "stood ... m from where the server has them" is the repair of the 6 m fault: count them, no fail.
+5. **vehicles**, then **vehdeath** last (every kind of vehicle: seats, guns, driving, getting out; deaths in seats and wrecks). Dying in a seat is final:
+   by design for now, no fail.
+
 By hand or by a look at the pictures that the script made:
 
 4. Pictures "waiting-...": code as 123 456 in large digits, addresses of this PC below it, players in the right colours, nothing cut off.

@@ -5,6 +5,10 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 ## Menu, names and buttons (own branch, not in the game yet)
 - A list of the players on the right of the pause menu and on the waiting screens: name, on which PC, ping (online), and what is up with them (down, joining, connection lost). See-through; in tall narrow views it stands below the menu.
 - Everybody can give themselves a name (up to 12 letters): NAME in the pause menu, or Y / N / a click on the name on the setup screen. Typed with controller, keyboard or mouse, saved per player, shown on teammate tags, in join and revive messages, the skip vote and the list. Two players with the same name: the later one gets a number.
+- When everybody else rides in a boat or an aircraft, a respawned player gets a free seat there instead of the last save alone.
+- A boat somebody moved is at its new place for players who join later; a wrong seat within the same vehicle is repaired.
+- Online: B held on the host's waiting screen asks once when others are in; short presses of START count; a line about Windows' network question.
+- Online: after a server restart the game waits up to a minute for the players on other PCs. Launcher and level builder have to be the same on all PCs too. "Connection broke" and "game is full" are told apart.
 - Online: a line says when the host's PC has not answered for some seconds.
 - Setting BUTTON NAMES: XBOX or PLAYSTATION, on the setup screen (for all players of this PC) and in every player's pause menu (their own, saved). It changes the names in our menus and hints and in the game's own hints, and draws cross, circle, square and triangle. The buttons do what they did.
 

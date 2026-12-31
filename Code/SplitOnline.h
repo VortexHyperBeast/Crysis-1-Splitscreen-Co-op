@@ -202,6 +202,7 @@ inline void NoticePage(Canvas& canvas, const char* text)
 struct Gathering
 {
     bool host = false, begun = false, keyboard = false;
+    bool sure = false;                    // the host held B: ask once more
     int self = 1;                         // whose window this is
     const char* names[4] = {};            // of who is known already
     int pings[4] = {-1, -1, -1, -1};
@@ -252,7 +253,16 @@ inline void GatherPage(Canvas& canvas, const Gathering& g)
     if (g.host && !g.begun)
     {
         const char* late = "WHO COMES LATER CAN STILL JOIN WHILE YOU PLAY: THE CODE IS IN THE PAUSE MENU";
-        canvas.Label(400, 514, late, Fit(late, 16, 780, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
+        canvas.Label(400, 510, late, Fit(late, 16, 780, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
+        // Windows' question can lie behind this picture.
+        const char* wall = "NOBODY CAN JOIN?  WINDOWS MAY ASK ABOUT THE NETWORK BEHIND THIS PICTURE: ALLOW ACCESS";
+        canvas.Label(400, 530, wall, Fit(wall, 14, 780, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
+    }
+    if (g.sure)
+    {
+        const SplitButtons::Hint ask("THIS ENDS THE GAME FOR EVERYBODY.  HOLD {B} AGAIN TO END IT");
+        canvas.Label(400, 550, ask, Fit(ask, 19, 780, canvas.square), {1, 0.55f, 0.4f}, 1, true);
+        return;
     }
     const SplitButtons::Hint leave(g.keyboard ? "LEAVE: ALT + F4, OR HOLD {B}" : "HOLD {B} TO LEAVE");
     canvas.Label(400, 553, leave, Fit(leave, 15, 780, canvas.square), {0.5f, 0.55f, 0.52f}, 1, true);

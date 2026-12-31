@@ -24,6 +24,7 @@ public class Log
     public DateTime Since = DateTime.MinValue;
     public Log(string path) { m_path = path; }
     public string Name { get { return Path.GetFileName(m_path); } }
+    public string FullName { get { return m_path; } }
 
     string Read()
     {
