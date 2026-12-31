@@ -4,7 +4,8 @@
 # buttons (A and D-pad in the menu, many times), quit (BACK and START in the main menu do not end the game), normal (the normal game with and without our files), steam (waits until PLAY is pressed in Steam).
 # Results: Crysis\_splittest\drive-<time>\RESULTS.txt, one line per point: PASS, FAIL, LOOK (a picture to look at) or NOT RUN.
 # Takes over mouse, keyboard and screen. It stops only game processes that began after it, and puts the co-op's
-# settings and progress back at the end. The virtual pads need places 1 to 4: switch real controllers off.
+# settings and progress back at the end. The virtual pads take the free controller places; real controllers are left alone,
+# but what needs more places than are free is NOT RUN.
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,

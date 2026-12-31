@@ -46,6 +46,7 @@ public class Driver
     {
         try { test(); return true; }
         catch (Fail error) { Result(point, "FAIL", error.Message); }
+        catch (NotRun error) { Result(point, "NOT RUN", error.Message); }
         catch (Exception error) { Result(point, "NOT RUN", "the driver itself failed: " + error.GetType().Name + " " + error.Message); }
         return false;
     }
@@ -110,7 +111,7 @@ public class Driver
     void Settings(int players, int layout, int keyboard, int chapter)
     {
         File.WriteAllText(Path.Combine(m_data, "splitscreen.cfg"), "players " + players + "\nlayout " + layout + "\nkeyboard " + keyboard + "\n" +
-            string.Join("", Enumerable.Range(0, 4).Select(p => "pad" + (p + 1) + " " + (p < players ? p : -1) + "\n")));
+            string.Join("", Enumerable.Range(0, 4).Select(p => "pad" + (p + 1) + " " + (p < players ? m_pads.Place(p) : -1) + "\n")));
         File.WriteAllText(Path.Combine(m_data, "progress.cfg"), chapter == 0 ? "chapter 0\nlevel CoopIntro\n" : "chapter 1\nlevel CoopVillage\n");
         File.Delete(Path.Combine(m_data, "team.cfg"));
     }
@@ -241,8 +242,12 @@ public class Driver
     void SetupGroup()
     {
         double square = Setup.Square(Win.Width, Win.Height);
-        m_pads.Connect(4);
+        m_pads.ConnectAll();
+        if (m_pads.Most < 3) throw new NotRun("needs 3 free controller places");
         foreach (string file in Kept) File.Delete(Path.Combine(m_data, file));
+        Settings(2, 0, 0, 0);
+        // The numbers under which the menu knows this driver's pads.
+        int one = m_pads.Place(0), two = m_pads.Place(1), three = m_pads.Place(2);
         Launch(LauncherExe, "-TestHelpers");
         MenuUp();
         OpenSetup();
@@ -259,7 +264,7 @@ public class Driver
         {
             m_menu.Mark();
             Drag(0, Setup.Player(2, 0, false), Setup.Player(2, 1, false), false);
-            Match state = State("pads=1,0,", 3);
+            Match state = State("pads=" + two + "," + one + ",", 3);
             Check("5 pad 1 dragged to player 2", state != null, Line(state, "the pads did not swap: " + Now()));
         });
         Point("5 cancel", () =>
@@ -287,7 +292,7 @@ public class Driver
             string picture = Shot("two-pointers");
             first.Hold(false); second.Hold(false);
             Thread.Sleep(800);
-            bool a = m_menu.First("Menu: pad 1 dragged to player 1") != null, b = m_menu.First("Menu: pad 2 dragged to player 2") != null;
+            bool a = m_menu.First("Menu: pad " + (one + 1) + " dragged to player 1") != null, b = m_menu.First("Menu: pad " + (two + 1) + " dragged to player 2") != null;
             Check("5 two pointers at once", a && b, "pad 1 to player 1: " + (a ? "yes" : "no") + ", pad 2 to player 2: " + (b ? "yes" : "no") + ", picture " + picture);
         });
         Point("5 unjoined pad", () =>
@@ -296,16 +301,16 @@ public class Driver
             m_menu.Mark();
             Mouse("click " + At(Setup.Arrow(0, "2", true, square)));
             if (State("players=3", 5) == null) throw new Fail("could not set 3 players");
-            Drag(2, Setup.Tray(2), Setup.Player(3, 2, false), false);
-            Match line = m_menu.Wait("Menu: pad 3 dragged to player 3", 2), state = State(@"pads=-?\d,-?\d,2,", 3);
+            Drag(2, Setup.Tray(three), Setup.Player(3, 2, false), false);
+            Match line = m_menu.Wait("Menu: pad " + (three + 1) + " dragged to player 3", 2), state = State(@"pads=-?\d,-?\d," + three + ",", 3);
             Check("5 a pad that hasn't joined, onto a free place", line != null && state != null, Line(state, "pad 3 is not with player 3: " + Now()));
             Shot("setup-screen");
         });
         Point("4 RT", () =>
         {
             Thread.Sleep(5600);
-            int own = PadsNow().Split(',').ToList().IndexOf("0");
-            Pointer pointer = new Pointer(m_pads, m_menu, 0, square, own < 0 ? Setup.Tray(0) : Setup.Player(3, own, false));
+            int own = PadsNow().Split(',').ToList().IndexOf(one.ToString());
+            Pointer pointer = new Pointer(m_pads, m_menu, 0, square, own < 0 ? Setup.Tray(one) : Setup.Player(3, own, false));
             string why = Press(pointer, Setup.Arrow(0, "3", false, square), "players=2") + Press(pointer, Setup.Arrow(0, "2", true, square), "players=3") + Press(pointer, Setup.Arrow(0, "3", false, square), "players=2");
             why += Press(pointer, Setup.Arrow(1, "TOP / BOTTOM", true, square), "screen=Vertical") + Press(pointer, Setup.Arrow(1, "SIDE BY SIDE", false, square), "screen=Horizontal");
             why += Press(pointer, Setup.Arrow(4, "NORMAL", false, square), "difficulty=EASY") + Press(pointer, Setup.Arrow(4, "EASY", true, square), "difficulty=NORMAL");
@@ -314,8 +319,8 @@ public class Driver
         Point("6", () =>
         {
             Thread.Sleep(5600);
-            int own = PadsNow().Split(',').ToList().IndexOf("0"), players = int.Parse(Regex.Match(Now(), @"players=(\d)").Groups[1].Value);
-            Pointer pointer = new Pointer(m_pads, m_menu, 0, square, own < 0 ? Setup.Tray(0) : Setup.Player(players, own, false));
+            int own = PadsNow().Split(',').ToList().IndexOf(one.ToString()), players = int.Parse(Regex.Match(Now(), @"players=(\d)").Groups[1].Value);
+            Pointer pointer = new Pointer(m_pads, m_menu, 0, square, own < 0 ? Setup.Tray(one) : Setup.Player(players, own, false));
             pointer.Go(new PointF(300, 520));
             Match line;
             pointer.Press(80, out line);
@@ -330,6 +335,7 @@ public class Driver
         {
             m_pads.Connect(1);
             foreach (string file in Kept) File.Delete(Path.Combine(m_data, file));
+            Settings(2, 0, 0, 0);   // player 2's pad is one that is off now
             Launch(LauncherExe, "-TestHelpers");
             MenuUp();
             OpenSetup();
@@ -341,7 +347,7 @@ public class Driver
                 (started == null ? "no 1-player game in Launcher.log" : started.Value) + "; the line PAD 2 IS OFF: see " + picture);
         });
         CloseGame();
-        m_pads.Connect(4);
+        m_pads.ConnectAll();
     }
     static string Line(Match match, string missing) { return match == null ? missing : match.Value; }
     string m_lastState = "";
@@ -375,7 +381,7 @@ public class Driver
     {
         Pointer pointer = new Pointer(m_pads, m_menu, pad, Setup.Square(Win.Width, Win.Height), from);
         pointer.Hold(true);
-        Match grabbed = m_menu.Wait("Menu: pad " + (pad + 1) + @"'s pointer pressed at [^\r\n]*pad " + (pad + 1) + @"\)", 3);
+        Match grabbed = m_menu.Wait("Menu: pad " + (m_pads.Place(pad) + 1) + @"'s pointer pressed at [^\r\n]*pad " + (m_pads.Place(pad) + 1) + @"\)", 3);
         if (grabbed == null) { pointer.Hold(false); throw new Fail("RT did not grab pad " + (pad + 1) + ": " + Line(m_menu.Last(@"'s pointer pressed"), "press not seen")); }
         pointer.Move(to.X, to.Y);
         if (cancel) m_pads.Tap(pad, Xbox360Button.B);
@@ -388,13 +394,14 @@ public class Driver
     void SkipGroup()
     {
         m_scenes.Clear();
-        m_pads.Connect(4);
+        m_pads.ConnectAll();
+        if (m_pads.Most < 3) throw new NotRun("needs 3 free controller places");
         var views = new List<string>();
         int skipped = 0;
         Action look = () => { string bad = Hidden(); ++skipped; if (bad != "") views.Add("scene " + m_scene + ":" + bad + " picture " + Shot("covered")); };
         Point("7 to 11, start", () =>
         {
-            Play(3, "Horizontal", 0, "0,1,2");
+            Play(3, "Horizontal", 0, m_pads.List(3));
             var names = new Dictionary<string, Xbox360Button> { { "B", Xbox360Button.B }, { "START", Xbox360Button.Start }, { "BACK", Xbox360Button.Back } };
             bool first = true;
             foreach (var button in names)
@@ -445,7 +452,7 @@ public class Driver
             Point("10 back", () =>
             {
                 m_server.Mark();
-                m_pads.Connect(4);
+                m_pads.ConnectAll();
                 Match back = m_server.Wait("SKIP channel=\\d+ can vote", 10);
                 Check("10 pad plugged in again", back != null, Line(back, "no 'can vote' in the server's log"));
             });
@@ -457,7 +464,7 @@ public class Driver
                 if (early != null) { SceneOver(); throw new Fail("skipped with 2 of 3 votes although pad 3 was there: " + early.Value); }
                 m_pads.Unplug(2);
                 Match done = Accepted(5);
-                m_pads.Connect(4);
+                m_pads.ConnectAll();
                 if (done == null) { Thread.Sleep(2000); SkipByAll(); throw new Fail("unplugging pad 3 during the vote did not skip the scene"); }
                 SceneOver();
                 Check("10 pad unplugged during the vote", done.Groups[2].Value == "2", done.Value);
@@ -490,7 +497,7 @@ public class Driver
         Point("7 F5", () =>
         {
             m_scenes.Clear();
-            Play(2, "Horizontal", 1, "x,1");
+            Play(2, "Horizontal", 1, "x," + m_pads.Place(1));
             m_player[1].Mark();
             if (!Win.Key(0x3F, 120)) { Say("In front: " + Win.Front()); SkipByAllOf(2); throw new Fail("F5 was not sent: the game was not in front but " + Win.Front()); }
             Match vote = m_server.Wait("SKIP vote id=" + m_scene + " ", 4);
@@ -525,7 +532,6 @@ public class Driver
 
     void ScopeGroup()
     {
-        m_pads.Connect(4);
         Scopes(2, "Horizontal", "top/bottom", true);
         Scopes(2, "Vertical", "side by side", false);
         Scopes(4, "Horizontal", "4 players", false);
@@ -536,7 +542,6 @@ public class Driver
     // Only the two pictures to judge by eye.
     void PictureGroup()
     {
-        m_pads.Connect(4);
         Scopes(4, "Horizontal", "4 players", false);
         Scopes(1, "Horizontal", "1 player", false);
     }
@@ -553,7 +558,7 @@ public class Driver
                 team += "player Player" + (p + 1) + "\ncurrent " + guns[p] + "\n" + string.Join("", new[] { "OffHand", "Fists", "Binoculars", "NightVision", guns[p], scopes[p] }.Select(i => "item " + i + "\n")) +
                     "ammo bullet 120\nammo sniperbullet 30\n";
             File.WriteAllText(Path.Combine(m_data, "team.cfg"), team);
-            Play(2, "Horizontal", 0, "0,1");
+            Play(2, "Horizontal", 0, m_pads.List(2));
             SkipByAll();
             Settle();
             Say("Weapons given: " + Weapons("given"));
@@ -635,7 +640,8 @@ public class Driver
         Point("12 " + name, () =>
         {
             m_scenes.Clear();
-            Play(players, layout, 0, string.Join(",", Enumerable.Range(0, players)));
+            m_pads.Connect(players);
+            Play(players, layout, 0, m_pads.List(players));
             SkipByAll();
             Settle();
             double left, right, middle, left0, right0, middle0;
@@ -784,7 +790,7 @@ public class Driver
         m_menu.Mark();
         m_pads.Set(0, Xbox360Button.A, true);
         Thread.Sleep(300);
-        text += ". A held, Windows sees buttons " + Win.Buttons(0).ToString("x4");
+        text += ". A held, Windows sees buttons " + Win.Buttons(m_pads.Place(0)).ToString("x4");
         m_pads.Set(0, Xbox360Button.A, false);
         Match line = m_menu.Wait(@"\[SplitScreen\] Menu", 1.5);
         text += ", menu: " + Line(line, "nothing");
@@ -1027,6 +1033,7 @@ public class Driver
         try
         {
             m_pads = new Pads();
+            Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
             var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {

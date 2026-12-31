@@ -14,6 +14,7 @@ using System.Threading;
 namespace SplitDrive
 {
 public class Fail : Exception { public Fail(string text) : base(text) { } }
+public class NotRun : Exception { public NotRun(string text) : base(text) { } }
 
 // One log file. Reads from a mark on; a file that is older than "Since" counts as not there yet (left from an earlier game).
 public class Log

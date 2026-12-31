@@ -18,23 +18,32 @@ public class Pads : IDisposable
     readonly ViGEmClient m_client = new ViGEmClient();
     readonly IXbox360Controller[] m_pads = new IXbox360Controller[4];
 
+    // Slots 0 to 3 are this driver's own pads in order; each has one of XInput's four places. A place that a real
+    // controller holds stays with it: the driver only ever writes to the pads it made itself.
+    readonly int[] m_places = { -1, -1, -1, -1 };
+    public int Place(int slot) { if (m_places[slot] < 0) throw new NotRun("virtual pad " + (slot + 1) + " was never connected"); return m_places[slot]; }
+    public string List(int count) { return string.Join(",", Enumerable.Range(0, count).Select(i => Place(i).ToString())); }
+    // How many this driver can have: its own and the free places.
+    public int Most { get { return m_pads.Count(p => p != null) + Enumerable.Range(0, 4).Count(i => !Win.PadOn(i)); } }
+    public void ConnectAll() { Connect(Most); }
     public void Connect(int count)
     {
-        for (int i = 0; i < 4; ++i)
-        {
-            if (i >= count) { Unplug(i); continue; }
-            if (m_pads[i] == null) Plug(i);
-        }
+        for (int i = count; i < 4; ++i) Unplug(i);
+        if (Most < count) throw new NotRun("needs " + count + " controllers, but only " + Most + " places are free: another controller is on");
+        for (int i = 0; i < count; ++i) if (m_pads[i] == null) Plug(i);
     }
     public void Plug(int slot)
     {
-        if (Win.PadOn(slot)) throw new Fail("controller place " + (slot + 1) + " is taken by another controller: switch it off");
+        bool[] taken = Enumerable.Range(0, 4).Select(i => Win.PadOn(i)).ToArray();
+        if (taken.All(t => t)) throw new NotRun("no free place for virtual pad " + (slot + 1) + ": another controller is on");
         m_pads[slot] = m_client.CreateXbox360Controller();
         m_pads[slot].Connect();
         var watch = Stopwatch.StartNew();
-        while (!Win.PadOn(slot))
+        while (true)
         {
-            if (watch.Elapsed.TotalSeconds > 8) throw new Fail("virtual pad " + (slot + 1) + " did not get place " + (slot + 1));
+            int place = Array.FindIndex(taken, t => !t);
+            for (; place >= 0 && place < 4; ++place) if (!taken[place] && Win.PadOn(place)) { m_places[slot] = place; return; }
+            if (watch.Elapsed.TotalSeconds > 8) throw new NotRun("virtual pad " + (slot + 1) + " got no place");
             Thread.Sleep(50);
         }
     }
@@ -43,7 +52,7 @@ public class Pads : IDisposable
         if (m_pads[slot] == null) return;
         try { m_pads[slot].Disconnect(); } catch (Exception) { }
         m_pads[slot] = null;
-        for (int i = 0; i < 60 && Win.PadOn(slot); ++i) Thread.Sleep(50);
+        for (int i = 0; i < 60 && Win.PadOn(m_places[slot]); ++i) Thread.Sleep(50);
     }
     public void Set(int slot, Xbox360Button button, bool down) { if (m_pads[slot] != null) m_pads[slot].SetButtonState(button, down); }
     public void Trigger(int slot, bool right, bool down) { if (m_pads[slot] != null) m_pads[slot].SetSliderValue(right ? Xbox360Slider.RightTrigger : Xbox360Slider.LeftTrigger, (byte)(down ? 255 : 0)); }
@@ -115,7 +124,7 @@ public class Pointer
     {
         m_menu.Mark();
         Hold(true);
-        line = m_menu.Wait("Menu: pad " + (Slot + 1) + @"'s pointer pressed at (-?\d+),(-?\d+) \(row (-?\d+), pad (\d+)\)", 2);
+        line = m_menu.Wait("Menu: pad " + (m_pads.Place(Slot) + 1) + @"'s pointer pressed at (-?\d+),(-?\d+) \(row (-?\d+), pad (\d+)\)", 2);
         if (milliseconds > 0) { Thread.Sleep(milliseconds); Hold(false); Thread.Sleep(150); }
         if (line == null) return false;
         X = double.Parse(line.Groups[1].Value, CultureInfo.InvariantCulture);
