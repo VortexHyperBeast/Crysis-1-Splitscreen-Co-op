@@ -7,6 +7,8 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - Everybody can give themselves a name (up to 12 letters): NAME in the pause menu, or Y / N / a click on the name on the setup screen. Typed with controller, keyboard or mouse, saved per player, shown on teammate tags, in join and revive messages, the skip vote and the list. Two players with the same name: the later one gets a number.
 - When everybody else rides in a boat or an aircraft, a respawned player gets a free seat there instead of the last save alone.
 - Badly hurt in the seat of a ground vehicle: the player gets out and goes down beside it, so that a teammate can help, instead of dying at once. In aircraft, boats and destroyed vehicles it stays as it was.
+- A window that has somebody hundreds of metres from their place over a bad connection puts them right within about two seconds (before, up to 40 s).
+- An old message of an online game no longer opens the online page at the next start of Crysis.
 - A boat somebody moved is at its new place for players who join later; a wrong seat within the same vehicle is repaired.
 - Online: B held on the host's waiting screen asks once when others are in; short presses of START count; a line about Windows' network question.
 - Online: after a server restart the game waits up to a minute for the players on other PCs. Launcher and level builder have to be the same on all PCs too. "Connection broke" and "game is full" are told apart.

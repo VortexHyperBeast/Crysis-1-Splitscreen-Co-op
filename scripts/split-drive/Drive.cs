@@ -113,6 +113,7 @@ public partial class Driver
 
     void Settings(int players, int layout, int keyboard, int chapter)
     {
+        File.Delete(Path.Combine(m_data, "online-notice.txt"));   // else the menu opens the online page by itself
         File.WriteAllText(Path.Combine(m_data, "splitscreen.cfg"), "players " + players + "\nlayout " + layout + "\nkeyboard " + keyboard + "\n" +
             string.Join("", Enumerable.Range(0, 4).Select(p => "pad" + (p + 1) + " " + (p < players ? m_pads.Place(p) : -1) + "\n")));
         File.WriteAllText(Path.Combine(m_data, "progress.cfg"), chapter == 0 ? "chapter 0\nlevel CoopIntro\n" : "chapter 1\nlevel CoopVillage\n");
@@ -1287,7 +1288,7 @@ public partial class Driver
             Thread.Sleep(2500);
             Place at = Places()[hurt];
             Server("split_test goto " + helper + " " + Text(at.X) + " " + Text(at.Y - 1.3) + " " + Text(at.Z) + " 0");
-            Thread.Sleep(2500);
+            Thread.Sleep(4000);
             if (helper == 1) KeyOne(0x21, 5000, false);
             else { m_pads.Set(Slot(helper), Xbox360Button.X, true); Thread.Sleep(5000); m_pads.Set(Slot(helper), Xbox360Button.X, false); }
             Match hold = log.Last(@"REVIVE hold "), up = log.Wait(@"REVIVE up ", 3), late = log.First(@"REVIVE bleedout");

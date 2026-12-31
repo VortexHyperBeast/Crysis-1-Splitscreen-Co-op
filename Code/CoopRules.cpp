@@ -1914,6 +1914,8 @@ void CCoopRules::SendParkChecks()
         const bool afloat = Afloat(*vehicle);
         if (pos.GetDistance(car.pos) > (afloat ? 1.5f : 0.1f) || fabsf(turn | car.turn) < (afloat ? 0.97f : 0.9995f))
         {
+            // Put somewhere else at once, not driven: the windows are told before a driver's window sends it back.
+            if (pos.GetDistance(car.pos) > 60) car.jumped = now + 4;
             car.pos = pos;
             car.turn = turn;
             car.since = now;
@@ -1921,8 +1923,9 @@ void CCoopRules::SendParkChecks()
             car.next = 0;
         }
         if (pos.GetDistance(car.first) > 1) car.moved = true;
-        if (!car.moved || now - car.since < 3 || now < car.next || PlayerDrives(*vehicle)) continue;
-        car.next = now + (++car.sent < 3 ? 4.0f : 15.0f);
+        const bool jumped = now < car.jumped;
+        if (!car.moved || (!jumped && (now - car.since < 3 || now < car.next)) || PlayerDrives(*vehicle)) continue;
+        if (!jumped) car.next = now + (++car.sent < 3 ? 4.0f : 15.0f);
         string guid, place;
         guid.Format("%llx", entity->GetGuid());
         place.Format("%.3f,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f", pos.x, pos.y, pos.z, turn.w, turn.v.x, turn.v.y, turn.v.z);
@@ -1960,6 +1963,51 @@ void CCoopRules::CheckParked(const string& guid, const string& place)
         pe_action_awake wake;
         physics->Action(&wake);
     }
+}
+
+// Once a second, moving or not: over a bad connection a window can have somebody who was moved (respawn, late join) or
+// drove far away hundreds of metres from their place for 15 to 40 s (test159). The usual way is small and may lose
+// what it sends; this one arrives.
+void CCoopRules::SendPlaceChecks()
+{
+    static float s_next = 0;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < s_next || !m_coop || SceneHolding()) return;
+    s_next = now + 1;
+    IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+    while (IActor* next = actors->Next())
+    {
+        if (!next->IsPlayer() || next->GetHealth() <= 0) continue;
+        CActor* actor = static_cast<CActor*>(next);
+        IVehicle* vehicle = actor->GetLinkedVehicle();
+        if (actor->GetSpectatorMode() || actor->GetLinkedEntity() && !vehicle) continue;
+        IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(actor->GetEntityId()) : nullptr;
+        if (vehicle && (!seat || !seat->IsDriver() || vehicle->GetEntity()->GetParent())) continue;
+        const Vec3 pos = (vehicle ? vehicle->GetEntity() : actor->GetEntity())->GetWorldPos();
+        string place;
+        place.Format("%.2f,%.2f,%.2f,%c", pos.x, pos.y, pos.z, vehicle ? 'v' : CCoopRevive::Downed(actor->GetEntityId()) ? 'd' : 'f');
+        SendFlowEvent(eFlow_PlaceCheck, actor->GetEntity()->GetName(), place);
+    }
+}
+
+// Client: twice in a row further off than somebody gets in the time that the message took.
+void CCoopRules::CheckPlace(const string& name, const string& place)
+{
+    IEntity* entity = gEnv->pEntitySystem->FindEntityByName(name.c_str());
+    CActor* actor = entity ? GetActorByEntityId(entity->GetId()) : nullptr;
+    Vec3 there;
+    char kind = 0;
+    if (!actor || !actor->IsPlayer() || actor->IsClient() || sscanf(place.c_str(), "%f,%f,%f,%c", &there.x, &there.y, &there.z, &kind) != 4) return;
+    IVehicle* vehicle = actor->GetLinkedVehicle();
+    // In or out of the seat only on one side: that comes first, by its own way.
+    if ((kind == 'v') != (vehicle != nullptr) || (!vehicle && entity->GetParent())) { m_placeOff.erase(entity->GetId()); return; }
+    IEntity* moved = vehicle ? vehicle->GetEntity() : entity;
+    const float away = moved->GetWorldPos().GetDistance(there);
+    if (away < (kind == 'v' ? 50.0f : kind == 'd' ? 5.0f : 15.0f)) { m_placeOff.erase(entity->GetId()); return; }
+    if (++m_placeOff[entity->GetId()] < 2) return;
+    m_placeOff.erase(entity->GetId());
+    CryLogAlways("[SplitScreen] %s was %.0f m from where the server has them (%s): put there", name.c_str(), away, kind == 'v' ? "in a vehicle" : kind == 'd' ? "down" : "on foot");
+    moved->SetPos(there);
 }
 
 // Once a second: a player on foot who has stood still for 2 s is told to all windows, three times and then every 15 s.
@@ -2337,6 +2385,11 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
     if (params.kind == eFlow_ParkCheck)
     {
         CheckParked(params.text, params.arg);
+        return true;
+    }
+    if (params.kind == eFlow_PlaceCheck)
+    {
+        CheckPlace(params.text, params.arg);
         return true;
     }
     if (params.kind == eFlow_StandCheck)
@@ -5977,6 +6030,7 @@ void CCoopRules::PostUpdate(float frameTime)
             SendSeatChecks();
             SendParkChecks();
             SendStandChecks();
+            SendPlaceChecks();
             SendPlayers();
         }
         // Lua equips the multiplayer loadout after RevivePlayer returns. Replace

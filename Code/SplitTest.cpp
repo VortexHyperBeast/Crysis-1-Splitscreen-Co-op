@@ -1056,6 +1056,7 @@ void Flat(CActor* player)
     CryLogAlways("[SplitTest] flat: %s with %s at %.1f,%.1f,%.1f, 100 m free towards %.2f,%.2f", player->GetEntity()->GetName(), entity->GetName(),
         start.x, start.y, start.z, along.x, along.y);
     SeatIn(player, best);
+    g_rideAt += 3;   // the driver's window has to have the car there first, or it sends the car back (test159, 120 ms)
 }
 
 // Two players on flat open ground, the second 6 m in front of the first, <degrees> to the right of where they look.

@@ -354,11 +354,12 @@ public partial class Driver
             ShootEnemy(name + "player 3 shoots an enemy", 3);
             SkipFour(name + "scene skipped by all");
         }
+        Match quality = m_guest.Last("Online: connection ");   // before the next mark
         ComeBack("sync far away: player 4 leaves and comes back");
         SetLink(Links[1]);
         Break(5);
         Break(20);
-        Match quality = m_guest.Last("Online: connection ");
+        quality = quality ?? m_guest.Last("Online: connection ");
         WriteTimeline("sync", "Townhall_Leader|School_Inside_2");
         Result("sync connection", quality == null ? "FAIL" : "PASS", Line(quality, "no line about the connection in the guest's Launcher.log"));
     }); }

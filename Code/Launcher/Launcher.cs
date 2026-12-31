@@ -188,6 +188,8 @@ class Launcher
                 throw new Problem("The co-op cannot write to its folder " + m_data + ". " + error.Message + " If Windows Security has \"Controlled folder access\" on, allow CrysisCoopLauncher.exe there; if Documents is in OneDrive, make sure OneDrive is running.");
             }
             Read(args);
+            // A message of an earlier evening that no menu has shown: not at this start.
+            if (m_waitForPid == 0) File.Delete(DataFile("online-notice.txt"));
             do
             {
                 if (m_lobby && !Gather()) { m_toMenu = false; return 0; }
