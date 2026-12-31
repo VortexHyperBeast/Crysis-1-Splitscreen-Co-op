@@ -1854,13 +1854,14 @@ void CCoopRules::SendSeatChecks()
     }
 }
 
-static bool PlayerDrives(IVehicle& vehicle)
+static bool PlayerDrives(IVehicle& vehicle, bool* here = nullptr)
 {
     for (TVehicleSeatId id = 1; id <= TVehicleSeatId(vehicle.GetSeatCount()); ++id)
         if (IVehicleSeat* seat = vehicle.GetSeatById(id))
             if (seat->IsDriver() && seat->GetPassenger())
             {
                 IActor* actor = g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(seat->GetPassenger());
+                if (here) *here = actor && actor->IsClient();
                 if (actor && actor->IsPlayer()) return true;
             }
     return false;
@@ -1924,7 +1925,16 @@ void CCoopRules::SendParkChecks()
         }
         if (pos.GetDistance(car.first) > 1) car.moved = true;
         const bool jumped = now < car.jumped;
-        if (!car.moved || (!jumped && (now - car.since < 3 || now < car.next)) || PlayerDrives(*vehicle)) continue;
+        // The engine is gone (water, a crash, shots): the vehicle looks whole but doesn't drive any more, as in the original game.
+        IVehicleMovement* movement = vehicle->GetMovement();
+        const bool broken = movement && movement->GetDamageRatio() >= 1;
+        if (broken && !car.broken)
+            CryLogAlways("[CrysisCoop] VEHICLE engine of %s is broken: destroyed=%d damage=%.2f speed=%.1f driver=%d underwater=%.1f pos=%.1f,%.1f,%.1f", entity->GetName(),
+                vehicle->IsDestroyed() ? 1 : 0, vehicle->GetDamageRatio(), vehicle->GetStatus().speed, PlayerDrives(*vehicle) ? 1 : 0,
+                gEnv->p3DEngine->GetWaterLevel(&pos) - pos.z, pos.x, pos.y, pos.z);
+        car.broken = broken;
+        // With a player at the wheel their window has the say, but the others lose the last metres of a stop as well.
+        if (!car.moved || (!jumped && (now - car.since < 3 || now < car.next)) || (jumped && PlayerDrives(*vehicle))) continue;
         if (!jumped) car.next = now + (++car.sent < 3 ? 4.0f : 15.0f);
         string guid, place;
         guid.Format("%llx", entity->GetGuid());
@@ -1939,7 +1949,9 @@ void CCoopRules::CheckParked(const string& guid, const string& place)
     IEntity* entity = EntityByGuid(guid);
     IVehicle* vehicle = entity ? g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(entity->GetId()) : nullptr;
     QuatT there;
-    if (!vehicle || entity->IsHidden() || entity->GetParent() || PlayerDrives(*vehicle) ||
+    bool own = false;
+    if (vehicle) PlayerDrives(*vehicle, &own);
+    if (!vehicle || entity->IsHidden() || entity->GetParent() || own ||
         sscanf(place.c_str(), "%f,%f,%f,%f,%f,%f,%f", &there.t.x, &there.t.y, &there.t.z, &there.q.w, &there.q.v.x, &there.q.v.y, &there.q.v.z) != 7) return;
     there.q.Normalize();
     ParkedOff& off = m_parkedOff[entity->GetId()];
@@ -2167,8 +2179,9 @@ void CCoopRules::CheckOwnSeat(const string& name, const string& state)
     if (!off) s_engineOff = 0;
     else if (++s_engineOff >= 2)
     {
-        s_engineOff = 0;
-        CryLogAlways("[CrysisCoop] VEHICLE engine of %s is off with this player at the wheel: started again (%d)", name.c_str(), movement->StartEngine(local->GetEntityId()) ? 1 : 0);
+        const bool started = movement->StartEngine(local->GetEntityId());
+        s_engineOff = started ? 0 : -30;   // a broken engine stays broken: no new try every few seconds
+        CryLogAlways("[CrysisCoop] VEHICLE engine of %s is off with this player at the wheel: %s (engine damage %.2f)", name.c_str(), started ? "started again" : "does not start", movement->GetDamageRatio());
     }
     if (agrees || local->GetHealth() <= 0) { m_seatMismatches = 0; return; }
     if (++m_seatMismatches < 3) return;
@@ -2342,12 +2355,19 @@ void CCoopRules::UpdateVehicleUse()
             IScriptTable* script = local->GetEntity()->GetScriptTable();
             IEntity* target = script && script->GetValue("OnUseEntityId", offered) ? gEnv->pEntitySystem->GetEntity(EntityId(offered.n)) : nullptr;
             const EntityId lookAt = local->GetGameObject()->GetWorldQuery() ? local->GetGameObject()->GetWorldQuery()->GetLookAtEntityId() : 0;
+            bool locked = false;
+            if (IScriptTable* car = nearest->GetEntity()->GetScriptTable()) car->GetValue("CoopLocked", locked);
+            // How far the view is turned away from the vehicle, seen from above.
+            Vec3 view = gEnv->pSystem->GetViewCamera().GetViewdir(), way = nearest->GetEntity()->GetWorldPos() - pos;
+            view.z = way.z = 0;
+            view.NormalizeSafe();
+            way.NormalizeSafe();
             int free = 0;
             for (TVehicleSeatId id = 1; id <= TVehicleSeatId(nearest->GetSeatCount()); ++id)
                 if (IVehicleSeat* seat = nearest->GetSeatById(id)) free += seat->GetPassenger() ? 0 : 1;
-            CryLogAlways("[CrysisCoop] VEHICLE use on foot vehicle=%s distance=%.1f offered=%s lookat=%d seats=%d free=%d team=%d ask=%d", nearest->GetEntity()->GetName(), distance,
+            CryLogAlways("[CrysisCoop] VEHICLE use on foot vehicle=%s distance=%.1f offered=%s lookat=%d seats=%d free=%d team=%d ask=%d locked=%d turned=%.0f", nearest->GetEntity()->GetName(), distance,
                 target ? target->GetName() : "nothing", lookAt == nearest->GetEntityId() ? 1 : 0, int(nearest->GetSeatCount()), free,
-                TakesTeammates(*nearest) ? 1 : 0, BoardableVehicle(*local) == nearest ? 1 : 0);
+                TakesTeammates(*nearest) ? 1 : 0, BoardableVehicle(*local) == nearest ? 1 : 0, locked ? 1 : 0, RAD2DEG(acos_tpl(clamp_tpl(view | way, -1.0f, 1.0f))));
         }
         IVehicle* board = BoardableVehicle(*local);
         m_boardVehicle = board ? board->GetEntityId() : 0;
@@ -5822,8 +5842,8 @@ void CCoopRules::KillPlayer(CActor* actor, bool dropItem, bool ragdoll, EntityId
         if (ride)
         {
             const Vec3 at = ride->GetEntity()->GetWorldPos();
-            CryLogAlways("[CrysisCoop] PLAYER death in vehicle=%s destroyed=%d damage=%.2f speed=%.1f overterrain=%.1f water=%.1f", ride->GetEntity()->GetName(), ride->IsDestroyed() ? 1 : 0,
-                ride->GetDamageRatio(), ride->GetStatus().speed, at.z - gEnv->p3DEngine->GetTerrainElevation(at.x, at.y), gEnv->p3DEngine->GetWaterLevel(&at));
+            CryLogAlways("[CrysisCoop] PLAYER death in vehicle=%s destroyed=%d damage=%.2f speed=%.1f overterrain=%.1f underwater=%.1f inside=%d", ride->GetEntity()->GetName(), ride->IsDestroyed() ? 1 : 0,
+                ride->GetDamageRatio(), ride->GetStatus().speed, at.z - gEnv->p3DEngine->GetTerrainElevation(at.x, at.y), gEnv->p3DEngine->GetWaterLevel(&at) - at.z, actor->GetLinkedVehicle() ? 1 : 0);
         }
     }
     if (m_coop && actor && !actor->IsPlayer())

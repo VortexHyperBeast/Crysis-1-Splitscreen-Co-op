@@ -1377,9 +1377,9 @@ public partial class Driver
     Place[] Beside(Match car, int rider)
     {
         double x = Number(car.Groups[2].Value), y = Number(car.Groups[3].Value), z = Number(car.Groups[4].Value), ax = Number(car.Groups[5].Value), ay = Number(car.Groups[6].Value);
-        // Beside the car, looking at it: to its right first, then nearer, then to its left.
+        // Beside the car, looking at it: to its right first, then a little further off (never nearer: it may push them), then to its left.
         Place[] before = null;
-        foreach (double side in new[] { 2.8, 2.2, -2.8, -2.2 })
+        foreach (double side in new[] { 2.8, 3.4, -2.8, -3.4 })
         {
             Server("split_test goto " + rider + " " + Text(x + ay * side) + " " + Text(y - ax * side) + " " + Text(z) + " " + Text(Math.Atan2(side > 0 ? ay : -ay, side > 0 ? ax : -ax) * 180 / Math.PI));
             Thread.Sleep(3000);
@@ -1515,7 +1515,7 @@ public partial class Driver
                     own = Way(before[p], after[p]);
                 }
                 double others = Enumerable.Range(1, 4).Where(o => o != p).Max(o => Way(before[o], after[o]));
-                good = good && own >= 1 && others < 0.5;
+                good = good && own >= 1 && others < Math.Min(1, own / 2);   // standing people are pushed a little when somebody walks into them
                 text += "player " + p + " walks " + Text(own) + " m, the others at most " + Text(others) + " m; ";
             }
             Check("online 2 own controls", good, text);
@@ -1563,7 +1563,8 @@ public partial class Driver
             log.Need("ride seated=1", 10, "player 1 did not get the driver's seat");
             Place[] before = Beside(car, 4);
             if (before[4].Vehicle == "none") throw new Fail("player 4 did not get in: " + Line(m_player[4].Last("VEHICLE use on foot"), "their X did not arrive"));
-            KeyOne(0x11, 8000, false);
+            KeyOne(0x11, 5000, false);   // the ground is known to be free for 100 m; 8 s went further
+            KeyOne(0x1F, 1000, false);
             Place[] after = Places();
             double way = Way(before[1], after[1]), apart = Way(after[1], after[4]);
             Check("online 3 vehicle", way > 30 && apart < 8 && after[4].Vehicle == after[1].Vehicle && after[1].Vehicle != "none",

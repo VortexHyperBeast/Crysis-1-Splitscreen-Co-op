@@ -1052,6 +1052,18 @@ void Flat(CActor* player)
     IEntity* entity = best->GetEntity();
     const Quat turn = Quat::CreateRotationVDir(along);
     start.z += 0.7f;
+    // An earlier drive may have ended in the water or against a tree, and a broken engine never starts again.
+    if (best->GetDamageRatio() > 0 || (best->GetMovement() && best->GetMovement()->GetDamageRatio() > 0))
+    {
+        CryLogAlways("[SplitTest] flat: %s was damaged (%.2f, engine %.2f) and is made new", entity->GetName(), best->GetDamageRatio(), best->GetMovement() ? best->GetMovement()->GetDamageRatio() : 0.0f);
+        Rules()->SendFlowEvent(CCoopRules::eFlow_VTOLReset, entity->GetName(), "empty");
+        best->Reset(true);
+        if (best->GetMovement())
+        {
+            best->GetMovement()->EnableMovementProcessing(true);
+            best->GetMovement()->DisableEngine(false);
+        }
+    }
     PlaceCoopVTOL(*Rules(), *best, start, turn);   // on every peer, any vehicle
     pe_action_awake wake;
     if (entity->GetPhysics()) entity->GetPhysics()->Action(&wake);

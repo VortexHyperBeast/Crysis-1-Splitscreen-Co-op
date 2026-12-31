@@ -435,7 +435,7 @@ private:
     void UpdateSeatReturns();
     void SendSeatChecks();
     // Vehicles that stand somewhere else than the level put them: the network tells their place only while they move.
-    struct Parked { Vec3 first, pos; Quat turn; float since = 0, next = 0, jumped = 0; int sent = 0; bool moved = false; };
+    struct Parked { Vec3 first, pos; Quat turn; float since = 0, next = 0, jumped = 0; int sent = 0; bool moved = false, broken = false; };
     std::map<EntityId, Parked> m_parked;
     struct ParkedOff { int seen = 0, corrected = 0; Vec3 pos; };
     std::map<EntityId, ParkedOff> m_parkedOff;   // client
