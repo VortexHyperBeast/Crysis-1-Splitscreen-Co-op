@@ -28,6 +28,9 @@
 - The split-screen builds include two unchanged files of its official v8 release **with the author's permission**: the 64-bit `Crysis.exe` (renamed to `Bin64\CrysisSplitScreen.exe`) and `Bin64\CrysisHeadlessServer.exe`.
 - It has no open licence. All rights stay with its author, and the permission covers this mod only: ask the author before you redistribute it elsewhere.
 
+### Controller pictures
+- `Mods/CrysisCoop/Game/Textures/SplitScreen/controller-xbox.dds` and `controller-playstation.dds` show controllers by Microsoft and Sony, supplied by the owner of this project. Rights in the pictures, the product designs and the trademarks stay with their owners; they are not covered by this project's licence.
+
 ### External Runtime & Build Tools (Installed Separately)
 - **[JPEXS Free Flash Decompiler (FFDec)](https://github.com/jindrapetrik/jpexs-decompiler)** — optional build tool used by `scripts/build-ui.ps1` to rebuild the co-op menu screen from the player's `MultiPlayer.swf` (not bundled).
 

@@ -2,6 +2,7 @@
 #include "SplitScreen.h"
 #include "SplitLook.h"
 #include "SplitButtons.h"
+#include "SplitControls.h"
 #include "SplitPlayers.h"
 
 #include <ICmdLine.h>
@@ -232,7 +233,8 @@ DWORD g_skipTakeUntil = 0, g_skipCountsFrom = 0;
 bool SkipTakes() { return g_skipTakeUntil && int(g_skipTakeUntil - GetTickCount()) > 0; }
 bool TestBackDown() { return g_testBackFor && int(GetTickCount() - g_testBackAt) >= 0 && GetTickCount() - g_testBackAt < g_testBackFor; }
 
-DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
+// The player's own pad as the rest of this file makes it: at rest in the pause menu, without the buttons of a vote.
+DWORD ReadOwnPad(DWORD user, void* state)
 {
     if (user != 0 || !g_getState) return ERROR_DEVICE_NOT_CONNECTED;
     if (g_pad < 0)
@@ -336,9 +338,37 @@ DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
     return ERROR_SUCCESS;
 }
 
+// What the game gets: the last step puts the player's own buttons in the place of the game's (SplitControls.cpp).
+DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
+{
+    if (g_padSwitched || g_padPaused || g_pad < 0) SplitControls::RestPad();
+    const DWORD result = ReadOwnPad(user, state);
+    if (result != ERROR_SUCCESS) { SplitControls::RestPad(); return result; }
+    if (g_padPaused || g_pad < 0) return result;
+    PadState& read = *static_cast<PadState*>(state);
+    SplitPads::Raw pad;
+    pad.buttons = read.buttons; pad.lt = read.lt; pad.rt = read.rt;
+    pad.lx = read.lx; pad.ly = read.ly; pad.rx = read.rx; pad.ry = read.ry;
+    SplitControls::MapPad(pad);
+    if (pad.buttons != read.buttons || pad.lt != read.lt || pad.rt != read.rt || pad.lx != read.lx || pad.ly != read.ly || pad.rx != read.rx || pad.ry != read.ry)
+    {
+        read.buttons = pad.buttons; read.lt = pad.lt; read.rt = pad.rt;
+        read.lx = pad.lx; read.ly = pad.ly; read.rx = pad.rx; read.ry = pad.ry;
+    }
+    // A tap ends by itself, without a change of the pad: the game may go by the packet's number.
+    if (!SplitControls::Own().Plain()) read.packet = GetTickCount();
+    return result;
+}
+
 DWORD WINAPI SplitXInputSetState(DWORD user, void* vibration)
 {
     if (user != 0 || g_pad < 0 || !g_setState) return ERROR_DEVICE_NOT_CONNECTED;
+    if (const unsigned percent = SplitControls::Vibration(); percent < 100 && vibration)
+    {
+        const WORD* motors = static_cast<const WORD*>(vibration);
+        WORD softer[2] = {WORD(motors[0] * percent / 100), WORD(motors[1] * percent / 100)};
+        return g_setState(DWORD(g_pad), softer);
+    }
     return g_setState(DWORD(g_pad), vibration);
 }
 
@@ -983,6 +1013,7 @@ void SplitScreen::Init()
     if (const char* tags = Arg("split_tags")) g_tags = g_tagsSetup = atoi(tags) != 0;
     LoadSettings();
     SplitButtons::Current() = ReadButtons(Profile());
+    SplitControls::Init();
     if (g_player) { g_ownName = ReadName(Profile()); SplitLook::Load(); }
     if (const char* cinema = Arg("split_cinema"))
     {
@@ -1271,6 +1302,7 @@ void SplitScreen::Update()
     ApplyDevices();
     const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
     UpdateSettings(now);
+    SplitControls::Update();
     UpdateCover(now);
     RestBehind();
     if (now >= g_nextWindowCheck)
@@ -1512,6 +1544,14 @@ bool SplitScreen::ReadPad(unsigned short& buttons, float& lx, float& ly)
     ly = state.ly / 32767.0f;
     return there;
 }
+bool SplitScreen::ReadPad(SplitPads::Raw& pad)
+{
+    PadState state = {};
+    const bool there = g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS;
+    pad.buttons = state.buttons; pad.lt = state.lt; pad.rt = state.rt;
+    pad.lx = state.lx; pad.ly = state.ly; pad.rx = state.rx; pad.ry = state.ry;
+    return there;
+}
 void SplitScreen::LeaveGame()
 {
     // Asked from the game rules' own update, and disconnecting deletes them: UpdateLeave does it.
@@ -1596,11 +1636,8 @@ bool SplitScreen::PadLost()
     s_lost = lost;
     return lost && (!g_kbm || now - s_since < 20);
 }
-bool SplitScreen::PadRightTrigger()
-{
-    struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
-    return !g_padPaused && g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && state.rt > 128;
-}
+// The button that this player fires with.
+bool SplitScreen::PadFire() { return !g_padPaused && g_pad >= 0 && SplitControls::FireDown(); }
 // The keyboard player's left mouse button, only while their window has the focus.
 static bool SameGameProcess(DWORD pid)
 {

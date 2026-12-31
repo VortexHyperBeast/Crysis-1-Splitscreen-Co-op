@@ -14,6 +14,7 @@
 // The server takes -split_players <n>: the lobby starts by itself once that
 // many players have joined, so nobody has to press READY.
 struct SInputEvent;
+namespace SplitPads { struct Raw; }
 namespace SplitPlayers { struct List; }
 
 namespace SplitScreen
@@ -77,8 +78,8 @@ bool InSkipScene();
 bool BackReserved();
 // The player's own pad has these buttons down right now (XINPUT_GAMEPAD_* mask).
 bool PadButtonDown(unsigned short mask);
-// The player's own pad's right trigger is pulled past half way.
-bool PadRightTrigger();
+// The player's own pad: the button they fire with is down (RT, unless they changed it).
+bool PadFire();
 // The player's pad was there and is gone (never for the keyboard player).
 bool PadLost();
 bool NoInput();   // this player has no pad that is on, and not the keyboard either
@@ -137,6 +138,7 @@ void SetPadPaused(bool paused);
 bool PadPaused();
 // The pad as it really is.
 bool ReadPad(unsigned short& buttons, float& lx, float& ly);
+bool ReadPad(SplitPads::Raw& pad);
 // This player leaves the running game by choice.
 void LeaveGame();
 // Pause menu commands that would load a save, a mod or another game over the running co-op

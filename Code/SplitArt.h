@@ -26,6 +26,8 @@ struct Canvas
     virtual ~Canvas() {}
     virtual void Rect(float x, float y, float w, float h, const Color& c, float a) = 0;
     virtual void Label(float x, float y, const char* text, float size, const Color& c, float a, bool center) = 0;
+    // The picture of a controller (SplitButtons::Style) in a square frame; false = there is none.
+    virtual bool Picture(int, float, float, float, float) { return false; }
 };
 
 // About how wide a text is; the game's font gives every letter the same width.

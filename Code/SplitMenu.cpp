@@ -140,6 +140,23 @@ struct SMenuCanvas : SplitArt::Canvas
     {
         menu.DrawLabelWide(x, y, text, size, square, c.r, c.g, c.b, a, center);
     }
+    // The controllers: Game/Textures/SplitScreen in the mod's folder. Not there: false, and a drawing of ours is taken.
+    bool Picture(int which, float x, float y, float w, float h) override
+    {
+        static int s_textures[2] = {-1, -1};
+        int& texture = s_textures[which ? 1 : 0];
+        if (texture < 0)
+        {
+            const char* name = which ? "Textures/SplitScreen/controller-playstation.dds" : "Textures/SplitScreen/controller-xbox.dds";
+            ITexture* loaded = gEnv->pRenderer->EF_LoadTexture(name, FT_DONT_RESIZE | FT_DONT_STREAM | FT_DONT_RELEASE | FT_STATE_CLAMP, eTT_2D);
+            texture = loaded && loaded->GetWidth() > 16 && loaded->GetTextureID() > 0 ? loaded->GetTextureID() : 0;
+            CryLogAlways("[SplitScreen] Controller picture %s: %s (%dx%d)", name, texture ? "loaded" : "NOT loaded", loaded ? loaded->GetWidth() : 0, loaded ? loaded->GetHeight() : 0);
+        }
+        if (!texture) return false;
+        gEnv->pRenderer->SetState(GS_BLSRC_SRCALPHA | GS_BLDST_ONEMINUSSRCALPHA | GS_NODEPTHTEST);
+        gEnv->pRenderer->Draw2dImage(x, y, w, h, texture, 0, 1, 1, 0, 0, 1, 1, 1, 1);   // pictures stand upside down for it
+        return true;
+    }
 };
 
 void CSplitMenu::Init(IGameFramework* framework)
@@ -780,6 +797,7 @@ void CSplitMenu::ShowFlashMenu(bool show)
 void CSplitMenu::Close()
 {
     if (!m_open) return;
+    if (m_controls.IsOpen()) { m_controls.Close(); EndControls(); }
     m_open = false;
     m_name.on = false;
     if (m_page == Page_Lobby && m_startedAt < 0 && !m_leaving) { AskLobby(false, true); LeaveLobby(); }
@@ -806,6 +824,13 @@ void CSplitMenu::PollPads()
         pad.buttons = pad.connected ? state.buttons : 0;
         if (pad.connected && state.rightTrigger > (pad.previous & Pad_Grab ? 60 : 110)) pad.buttons |= Pad_Grab;
         const LONG taps = InterlockedExchange(&g_taps[i], 0);
+        pad.raw = SplitPads::Raw();
+        if (pad.connected)
+        {
+            pad.raw.buttons = state.buttons; pad.raw.lt = state.leftTrigger; pad.raw.rt = state.rightTrigger;
+            pad.raw.lx = state.lx; pad.raw.ly = state.ly; pad.raw.rx = state.rx; pad.raw.ry = state.ry;
+        }
+        pad.taps = static_cast<unsigned short>(taps & ~state.buttons & ~pad.previous);
         if (m_open && pad.connected) pad.buttons = static_cast<unsigned short>(pad.buttons | (taps & (Pad_Start | Pad_A | Pad_B | Pad_X | Pad_Y)));   // pressed and let go since the last frame
         pad.lx = pad.connected ? state.lx / 32767.0f : 0;
         pad.ly = pad.connected ? state.ly / 32767.0f : 0;
@@ -912,8 +937,19 @@ void CSplitMenu::Update()
     if (m_page == Page_Lobby) { UpdateLobby(); if (m_startedAt >= 0) return; }
     const float time = clamp_tpl(Now() - m_pointersAt, 0.0f, 0.1f);
     m_pointersAt = Now();
+    if (m_controls.IsOpen())
+    {
+        // The page belongs to the pad that opened it; with the keyboard, the pad of the player who is shown is seen too.
+        int from = m_controlsPad;
+        if (from < 0 || !m_pads[from].connected) from = m_padOf[m_controls.Player() - 1];
+        const bool on = from >= 0 && m_pads[from].connected;
+        m_controlsHost.pad = on ? from : -1;
+        UpdateControls(on ? m_pads[from].raw : SplitPads::Raw(), on, on ? m_pads[from].taps : static_cast<unsigned short>(0));
+        return;
+    }
     for (int i = 0; i < MaxPlayers && m_open && m_startedAt < 0; ++i)
     {
+        m_activePad = i;
         const SPad& pad = m_pads[i];
         if (!pad.connected)
         {
@@ -960,7 +996,9 @@ void CSplitMenu::Update()
             CryLogAlways("[SplitScreen] Menu: pad %d moves %d,%d A=%d %.2f s after opening (stick %.2f,%.2f buttons %04x)", i + 1, side, up, pad.Pressed(Pad_A) ? 1 : 0,
                 Now() - m_openedAt, pad.lx, pad.ly, int(pad.buttons));
         Navigate(up, side, pad.Pressed(Pad_A), pad.Pressed(Pad_B));
+        if (m_controls.IsOpen()) break;   // this press is none on the page
     }
+    m_activePad = -1;
 }
 
 // The pointer of one pad. True: its buttons belong to the pointer this time.
@@ -1083,7 +1121,7 @@ void CSplitMenu::ClickRow(float x, float y, bool back)
 
 void CSplitMenu::LogState(bool mainMenu)
 {
-    static const char* const rows[] = {"PLAYERS", "SCREEN", "KEYBOARD", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND", "BUTTONS", "TAGS", "START", "CANCEL"};
+    static const char* const rows[] = {"PLAYERS", "SCREEN", "KEYBOARD", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND", "BUTTONS", "TAGS", "START", "CONTROLS", "CANCEL"};
     string state;
     if (!m_open) state.Format("open=0 mainmenu=%d", mainMenu ? 1 : 0);
     else
@@ -1123,7 +1161,7 @@ void CSplitMenu::Navigate(int up, int side, bool accept, bool back)
 {
     if (up) m_row = (m_row + up + Row_Count) % Row_Count;
     if (side && m_row < Row_Start) Change(m_row, side);
-    if (side && m_row >= Row_Start) m_row = m_row == Row_Start ? Row_Cancel : Row_Start;
+    if (side && m_row >= Row_Start) m_row = Row_Start + (m_row - Row_Start + side + 3) % 3;
     if (accept) Activate(m_row);
     else if (back) Back();
 }
@@ -1156,6 +1194,13 @@ void CSplitMenu::Change(int row, int direction)
 void CSplitMenu::Activate(int row)
 {
     if (row == Row_Start) Start();
+    else if (row == Row_Controls)
+    {
+        // Whoever presses it sees their own.
+        int player = m_keyboardPlayer > 0 ? m_keyboardPlayer : 1;
+        for (int p = 0; p < m_players && m_activePad >= 0; ++p) if (m_padOf[p] == m_activePad) player = p + 1;
+        OpenControls(player, m_activePad);
+    }
     else if (row == Row_Cancel) Back();
     else Change(row, 1);
 }
@@ -1418,6 +1463,7 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
         return true;
     }
     if (event.state != eIS_Pressed) return true;
+    if (m_controls.IsOpen()) { ControlsKey(event); return true; }
     if (m_name.on) { NameKey(event); return true; }
     if (m_navLogs++ < 40) CryLogAlways("[SplitScreen] Menu: key %d (%s) %.2f s after opening", int(event.keyId), event.keyName.c_str(), Now() - m_openedAt);
     if (m_page != Page_Setup)
@@ -1505,9 +1551,9 @@ void CSplitMenu::RowRect(int row, float& x, float& y, float& w, float& h) const
 {
     if (row >= Row_Start)
     {
-        // START and CANCEL side by side at the bottom.
+        // START, CONTROLS and CANCEL side by side at the bottom.
         y = 500; h = 40; w = 180;
-        x = row == Row_Start ? 400 - 190 : 400 + 10;
+        x = 120 + (row - Row_Start) * 190.0f;
         return;
     }
     x = kRowX; y = kRowY + row * kRowStep; w = kRowW; h = kRowH;
@@ -1778,10 +1824,10 @@ bool CSplitMenu::TestPoint(const char* name, float& x, float& y) const
             }
         return false;
     }
-    if (m_open && (!stricmp(name, "start") || !stricmp(name, "cancel")))
+    if (m_open && (!stricmp(name, "start") || !stricmp(name, "controls") || !stricmp(name, "cancel")))
     {
         float w, h;
-        RowRect(!stricmp(name, "start") ? Row_Start : Row_Cancel, x, y, w, h);
+        RowRect(!stricmp(name, "start") ? Row_Start : !stricmp(name, "controls") ? Row_Controls : Row_Cancel, x, y, w, h);
         x += w * 0.5f;
         y += h * 0.5f;
         return true;
@@ -2115,6 +2161,7 @@ void CSplitMenu::OpenPause()
 void CSplitMenu::ClosePause()
 {
     if (!m_paused) return;
+    if (m_controls.IsOpen()) { m_controls.Close(); EndControls(); }
     m_paused = false;
     m_name.on = false;
     InterlockedIncrement(&g_tapRun);   // nobody notes presses any more
@@ -2213,12 +2260,14 @@ void CSplitMenu::UpdatePause()
     SPad& pad = m_pausePad;
     pad.previous = pad.buttons;
     pad.connected = SplitScreen::ReadPad(pad.buttons, pad.lx, pad.ly);
+    unsigned short taps = 0;
     // Pressed and let go again between two frames: with four windows on one PC a frame can take longer than a short press.
     if (const int own = SplitScreen::Pad(); own >= 0 && own < MaxPlayers)
     {
         const unsigned short missed = static_cast<unsigned short>(InterlockedExchange(&g_taps[own], 0) & ~pad.buttons & ~pad.previous);
         if (missed && SplitTest::Enabled()) CryLogAlways("[SplitTest] PAUSE short press %d taken", int(missed));
         pad.buttons |= missed;
+        taps = missed;
     }
     const unsigned short keys = m_pauseKeys;
     m_pauseKeys = 0;
@@ -2234,6 +2283,20 @@ void CSplitMenu::UpdatePause()
         m_pauseStick = 0;
         m_pauseStickRest = -1;
         m_leaveAsked = false;
+        if (m_controls.IsOpen()) { m_controls.Show(&SplitControls::Own(), SplitScreen::Player()); m_controls.SetName(SplitScreen::PlayerName(SplitScreen::Player())); }
+        taps = 0;
+    }
+    if (m_controls.IsOpen())
+    {
+        SplitPads::Raw raw;
+        m_controlsHost.pad = SplitScreen::Pad();
+        UpdateControls(SplitScreen::ReadPad(raw) ? raw : SplitPads::Raw(), pad.connected, taps);
+        // Back on the pause menu: what is still held is no press there.
+        m_pauseStickHeld = true;
+        m_pauseStick = 0;
+        m_pauseStickRest = -1;
+        pad.heldDirection = pad.buttons & (Pad_Up | Pad_Down | Pad_Left | Pad_Right);
+        return;
     }
     // One push of the stick is one direction until it has been back in the middle for a moment.
     // A stick held since before the menu opened counts only after that.
@@ -2274,6 +2337,7 @@ void CSplitMenu::UpdatePause()
     else if (accept && m_pauseRow == Pause_Resume) ClosePause();
     else if (accept && m_pauseRow == Pause_Team) OpenTeam((keys & Pad_A) != 0);
     else if (accept && m_pauseRow == Pause_Name) OpenName(SplitScreen::Player(), SplitScreen::OwnName(), -1);
+    else if (accept && m_pauseRow == Pause_Controls) OpenControls(SplitScreen::Player(), SplitScreen::Pad());
     else if (accept && m_pauseRow == Pause_Leave) m_leaveAsked = true;
     else if (side || accept) ChangePause(side ? side : 1, !side);
     if (!SplitTest::Enabled()) return;
@@ -2283,6 +2347,113 @@ void CSplitMenu::UpdatePause()
     state.Format("open=%d row=%d leaveAsked=%d item=%s buttons=%s", m_paused ? 1 : 0, m_pauseRow, m_leaveAsked ? 1 : 0, PauseText(m_pauseRow).c_str(), SplitButtons::StyleName(SplitButtons::Current()));
     if (state != s_logged) CryLogAlways("[SplitTest] PAUSE %s", state.c_str());
     s_logged = state;
+}
+
+// ---- Controls
+
+void CSplitMenu::OpenControls(int player, int pad)
+{
+    m_controlsHost = SplitControls::Host();
+    m_controlsHost.game = m_paused;
+    m_controlsHost.pad = pad;
+    m_controlsPad = pad;
+    m_controlsInput = SplitControlsPage::Input();
+    m_dragPad = -1;
+    for (SPointer& pointer : m_pointers) pointer = SPointer();
+    if (m_paused) m_controlsHost.controls = &SplitControls::Own();
+    else
+    {
+        m_controlsHost.controls = &m_controlsEdit;
+        m_controlsHost.profile = player;
+        SplitControls::Load(m_controlsEdit, player);
+        SplitButtons::Current() = SplitScreen::ReadButtons(player);
+    }
+    m_controls.Open(m_controlsHost.controls, &m_controlsHost, player, m_paused ? KeyboardWindow() : pad < 0, Now());
+    m_controls.SetName(m_paused ? SplitScreen::PlayerName(player) : SetupName(player - 1).c_str());
+    m_controls.SetCanSwitch(!m_paused && m_players > 1);
+    CryLogAlways("[SplitScreen] Controls page opened for player %d", player);
+}
+
+void CSplitMenu::ShowControls(int player)
+{
+    m_controlsHost.profile = player;
+    SplitControls::Load(m_controlsEdit, player);
+    SplitButtons::Current() = SplitScreen::ReadButtons(player);
+    m_controls.Show(&m_controlsEdit, player);
+    m_controls.SetName(SetupName(player - 1).c_str());
+}
+
+void CSplitMenu::UpdateControls(const SplitPads::Raw& raw, bool connected, unsigned short taps)
+{
+    SplitControlsPage::Input input = m_controlsInput;
+    m_controlsInput = SplitControlsPage::Input();
+    input.key = m_controlsKey.empty() ? nullptr : m_controlsKey.c_str();
+    input.connected = connected;
+    input.raw = raw;
+    for (int b = 0; b < SplitButtons::Button_Count && connected; ++b) if (taps & SplitPads::Mask(b)) input.taps |= 1u << b;
+    m_controls.Update(input, Now());
+    m_controlsKey.clear();
+    if (const int by = m_controls.TakeSwitch()) ShowControls((m_controls.Player() - 1 + by + m_players) % m_players + 1);
+    if (SplitTest::Enabled())
+    {
+        static string s_logged;
+        char state[256];
+        m_controls.Describe(state, sizeof(state));
+        if (s_logged != state) CryLogAlways("[SplitTest] CONTROLS %s", state);
+        s_logged = state;
+    }
+    if (!m_controls.IsOpen()) EndControls();
+}
+
+// Closed: by the player, or with the menu it belongs to.
+void CSplitMenu::EndControls()
+{
+    if (m_controlsHost.touched && m_paused) m_pauseChanged = true;
+    m_controlsKey.clear();
+    if (m_open)
+    {
+        ReadButtons();
+        // B closed it, and is still down.
+        for (SPad& pad : m_pads) { pad.previous = pad.buttons; pad.waitRest = true; pad.restFrom = Now(); }
+    }
+    CryLogAlways("[SplitScreen] Controls page closed");
+}
+
+void CSplitMenu::ControlsKey(const SInputEvent& event)
+{
+    if (event.state != eIS_Pressed) return;
+    SplitControlsPage::Input& input = m_controlsInput;
+    if (m_controls.WantsKey())
+    {
+        if (event.keyId == eKI_Escape) input.back = true;
+        // These have their own work here: the co-op menu, the skip vote, the console.
+        else if (event.keyId == eKI_F2 || event.keyId == eKI_F5 || event.keyId == eKI_Tilde || event.keyId == eKI_Print) return;
+        else if (event.deviceId == eDI_Keyboard || event.deviceId == eDI_Mouse) m_controlsKey = event.keyName.c_str();
+        return;
+    }
+    switch (event.keyId)
+    {
+    case eKI_Up: input.up = -1; break;
+    case eKI_Down: input.up = 1; break;
+    case eKI_Left: input.side = -1; break;
+    case eKI_Right: input.side = 1; break;
+    case eKI_Enter: case eKI_NP_Enter: case eKI_Space: input.accept = true; break;
+    case eKI_Escape: case eKI_Backspace: case eKI_F2: input.back = true; break;
+    case eKI_Delete: input.clear = true; break;
+    case eKI_Tab: input.tab = 1; break;
+    case eKI_N: if (m_open && m_players > 1) ShowControls(m_controls.Player() % m_players + 1); break;
+    case eKI_MouseWheelUp: input.wheel = -1; break;
+    case eKI_MouseWheelDown: input.wheel = 1; break;
+    case eKI_Mouse1: input.click = MousePosition(input.x, input.y); break;
+    default: break;
+    }
+}
+
+void CSplitMenu::DrawControls()
+{
+    SMenuCanvas canvas(*this);
+    const int index = m_controls.Player() - 1;
+    m_controls.Draw(canvas, SplitArt::kPlayers[index >= 0 && index < MaxPlayers ? index : 0]);
 }
 
 // ---- Names
@@ -2457,6 +2628,7 @@ int CSplitMenu::NameAt(float x, float y) const
 void CSplitMenu::PauseKey(const SInputEvent& event)
 {
     if (event.state != eIS_Pressed) return;
+    if (m_controls.IsOpen()) { ControlsKey(event); return; }
     if (m_name.on) { NameKey(event); return; }
     switch (event.keyId)
     {
@@ -2505,6 +2677,7 @@ string CSplitMenu::PauseText(int row) const
     case Pause_Team: text = "SPLITSCREEN CO-OP"; break;
     case Pause_Name: text.Format("NAME   %s", SplitScreen::OwnName().empty() ? "(NONE)" : SplitScreen::OwnName().c_str()); break;
     case Pause_Suit: text.Format("SUIT   <  %s  >", SplitLook::Name(SplitLook::Own())); break;
+    case Pause_Controls: text = "CONTROLS"; break;
     case Pause_LookSpeed: text.Format("LOOK SPEED   <  %d  >", int(g_pGameCVars->cl_controllersensitivity + 0.5f)); break;
     case Pause_Invert: text.Format("INVERT LOOK   <  %s  >", invert && invert->GetIVal() ? "ON" : "OFF"); break;
     case Pause_Buttons: text.Format("BUTTON NAMES   <  %s  >", SplitButtons::StyleName(SplitButtons::Current())); break;
@@ -2566,6 +2739,7 @@ void CSplitMenu::DrawInGame()
             SMenuCanvas canvas(*this);
             SplitArt::TeamPage(canvas, m_view);
         }
+        else if (m_controls.IsOpen()) DrawControls();
         else DrawPause();
     }
     // Who joined, left or changed pads: shown to everyone, over the pause menu too.
@@ -2575,7 +2749,7 @@ void CSplitMenu::DrawInGame()
     {
         SMenuCanvas canvas(*this);
         // Above the pause panel, and between the lines of its page.
-        const bool page = m_paused && m_team;
+        const bool page = m_paused && (m_team || m_controls.IsOpen());
         const float size = SplitArt::Fit(text.c_str(), page ? 18.0f : 21.0f, 740, canvas.square);
         const float w = SplitArt::TextWidth(text.c_str(), size, canvas.square) + 36 * canvas.square;
         const float y = page ? 533.0f : m_paused ? SplitPlayers::Place(canvas.square, Pause_Count).y - 36 : 118.0f;
@@ -2916,7 +3090,8 @@ void CSplitMenu::DrawOverlays()
     if (m_deadSince <= 0) m_deadSince = now;
     if (now - m_deadSince < 3) return;
     // The server brings them back by itself after 15 s (CCoopRules::UpdateAutoRespawn).
-    string prompt = SplitButtons::Hint(SplitScreen::Pad() >= 0 ? "PRESS {RT} TO RESPAWN" : "PRESS FIRE TO RESPAWN").text;
+    string prompt = "PRESS FIRE TO RESPAWN";
+    if (SplitScreen::Pad() >= 0) prompt.Format("PRESS %s TO RESPAWN", SplitControls::FireWord());
     const int left = int(15.0f - (now - m_deadSince) + 0.999f);
     if (left > 0) { char value[16]; sprintf_s(value, "  (%d)", left); prompt += value; }
     box(396, 40, prompt.c_str(), 22, kAccent);
@@ -2949,6 +3124,7 @@ void CSplitMenu::Draw()
         DrawLabel(400, 318, "STARTING...", 13, 0.86f, 0.86f, 0.86f, 1, true);
         return;
     }
+    if (m_controls.IsOpen()) { DrawControls(); return; }
     if (m_page != Page_Setup)
     {
         SMenuCanvas canvas(*this);
@@ -3044,7 +3220,7 @@ void CSplitMenu::Draw()
         DrawLabel(x + kChipW * 0.5f, kTrayY + 15, state.c_str(), 13, dim * 0.8f, dim * 0.8f, dim * 0.8f, 1, true);
     }
 
-    // START / CANCEL.
+    // START / CONTROLS / CANCEL.
     for (int row = Row_Start; row < Row_Count; ++row)
     {
         float x, y, w, h;
@@ -3052,7 +3228,7 @@ void CSplitMenu::Draw()
         const bool selected = row == m_row;
         DrawRect(x, y, w, h, selected ? kAccent[0] * 0.5f : 0.1f, selected ? kAccent[1] * 0.5f : 0.12f, selected ? kAccent[2] * 0.5f : 0.12f, 0.95f);
         DrawRect(x, y + h - 3, w, 3, kAccent[0], kAccent[1], kAccent[2], selected ? 1.0f : 0.4f);
-        DrawLabel(x + w * 0.5f, y + 10, row != Row_Start ? m_online ? "BACK" : "CANCEL" : !m_online ? "START GAME" : m_joinGame ? "NEXT" : "OPEN LOBBY", 18, 1, 1, 1, 1, true);
+        DrawLabel(x + w * 0.5f, y + 10, row == Row_Controls ? "CONTROLS" : row != Row_Start ? m_online ? "BACK" : "CANCEL" : !m_online ? "START GAME" : m_joinGame ? "NEXT" : "OPEN LOBBY", 18, 1, 1, 1, 1, true);
     }
 
     if (!m_message.empty() && Now() < m_messageUntil)
@@ -3070,6 +3246,7 @@ void CSplitMenu::Draw()
     case Row_Subtitles: help = "FOR ALL VIEWS"; break;
     case Row_Sound: help = "WHOSE GAME IS HEARD: ALL VIEWS TOGETHER, OR ONLY PLAYER 1'S"; break;
     case Row_Start: if (Joined() > 0 && Joined() < m_players) help = "STARTS WITH THE PLAYERS WHO JOINED. MORE CAN JOIN WHILE YOU PLAY"; break;
+    case Row_Controls: help = "BUTTONS, STICKS AND LAYOUTS, FOR EACH PLAYER. ALSO IN EVERY PLAYER'S PAUSE MENU"; break;
     case Row_Buttons: help = "FOR ALL PLAYERS ON THIS PC. EVERY PLAYER CAN CHANGE THEIR OWN WHILE PLAYING"; break;
     case Row_Tags: help = "NAMES OVER TEAMMATES. EVERY PLAYER CAN CHANGE THIS WHILE PLAYING"; break;
     }

@@ -114,7 +114,7 @@ target_sources(CrysisCoop PRIVATE Code/CoopSceneSounds.cpp Code/EffectsProbe.cpp
 target_sources(CrysisCoop PRIVATE Code/CoopObjectives.cpp Code/CoopRadar.cpp Code/CoopRevive.cpp)
 target_sources(CrysisCoop PRIVATE Code/CoopNavigation.cpp Code/CoopSpawnTemplates.cpp)
 target_sources(CrysisCoop PRIVATE Code/NavigationProbe.cpp Code/CoopVTOL.cpp)
-target_sources(CrysisCoop PRIVATE Code/SplitScreen.cpp Code/SplitMenu.cpp Code/SplitLook.cpp Code/SplitTest.cpp)
+target_sources(CrysisCoop PRIVATE Code/SplitScreen.cpp Code/SplitControls.cpp Code/SplitMenu.cpp Code/SplitLook.cpp Code/SplitTest.cpp)
 # Menu text is Turkish UTF-8, which is what Flash expects.
 set_source_files_properties(Code/CoopMenu.cpp Code/CoopText.cpp Code/CoopLobby.cpp PROPERTIES COMPILE_OPTIONS /utf-8)
 target_link_libraries(CrysisCoop PRIVATE ws2_32 winhttp bcrypt shell32)
@@ -131,6 +131,10 @@ set_target_properties(CrysisCoop PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${mod_package}/Bin64"
 )
 configure_file(Mod/info.xml.in "${mod_package}/info.xml" @ONLY)
+# The two controllers on the CONTROLS page: plain files, so that anybody can put other pictures there.
+foreach(picture controller-xbox controller-playstation)
+    configure_file(Mod/Game/Textures/SplitScreen/${picture}.dds "${mod_package}/Game/Textures/SplitScreen/${picture}.dds" COPYONLY)
+endforeach()
 configure_file(Mod/Game/Scripts/Entities/Triggers/AreaTrigger.lua "${mod_package}/Game/Scripts/Entities/Triggers/AreaTrigger.lua" COPYONLY)
 configure_file(Mod/Game/Scripts/AI/Behaviors/Personalities/FollowerNPC/FollowerNPCIdle.lua "${mod_package}/Game/Scripts/AI/Behaviors/Personalities/FollowerNPC/FollowerNPCIdle.lua" COPYONLY)
 configure_file("${crysis_sdk_SOURCE_DIR}/LICENSE.txt" "${mod_package}/LICENSE-CryENGINE2-SDK.txt" COPYONLY)

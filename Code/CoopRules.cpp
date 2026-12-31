@@ -838,9 +838,9 @@ void CCoopRules::UpdateHudBreak()
         if (local->GetHealth() <= 0)
         {
             m_localWasDead = true;
-            // The objectives map takes the fire button; RT on a dead player's pad closes it,
+            // The objectives map takes the fire button; fire on a dead player's pad closes it,
             // so the next pull respawns as the screen says.
-            if (SplitScreen::Enabled() && m_hud && m_hud->IsPDAActive() && (SplitScreen::PadRightTrigger() || SplitScreen::KbmFire()))
+            if (SplitScreen::Enabled() && m_hud && m_hud->IsPDAActive() && (SplitScreen::PadFire() || SplitScreen::KbmFire()))
             {
                 m_hud->ShowPDA(false);
                 CryLogAlways("[SplitScreen] map closed by fire while dead");
