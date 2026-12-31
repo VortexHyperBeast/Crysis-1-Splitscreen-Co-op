@@ -2,7 +2,11 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test151 (not in the game yet)
+## test152 (not in the game yet)
+- **Main menu:** BACK + START could quit the game instead of opening the co-op screen: the original menu heard both buttons too, BACK as "quit the game?" and START as "yes" (seen on the ROG Ally with test151). It no longer hears them. B goes back as before, and the B that closes the co-op screen does nothing else.
+- **Test helpers** for weapon scopes, only with the developer switch.
+
+## test151 (tested on the second ROG Ally)
 - **Main menu:** it makes sure once that it has the keyboard after a start from Steam. On the second ROG Ally, keys did nothing in the menu after Steam's second entry, while a pad worked; the cause is not proven.
 
 ## test150 (built, not in the game)
