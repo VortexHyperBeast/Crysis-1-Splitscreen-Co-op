@@ -264,12 +264,42 @@ void Wreck(IVehicle* vehicle)
     CryLogAlways("[SplitTest] wreck: id=%u destroyed=%d", unsigned(vehicle->GetEntityId()), vehicle->IsDestroyed() ? 1 : 0);
 }
 
+// What a player on foot fires in the next seconds, a fixed gun as well: shots that the server saw, and what they hold at the end.
+int CountShots(IWeapon* weapon);
+EntityId g_fired_by = 0;
+float g_fired_until = 0;
+int g_fired_from = -1;
+
+void UpdateFired(float now)
+{
+    if (!g_fired_by) return;
+    CActor* actor = ActorOf(g_fired_by);
+    IItem* item = actor ? actor->GetCurrentItem() : nullptr;
+    IWeapon* weapon = item ? item->GetIWeapon() : nullptr;
+    const int shots = CountShots(weapon);
+    if (g_fired_from < 0) g_fired_from = shots;
+    if (actor && now < g_fired_until) return;
+    CryLogAlways("[SplitTest] FIRED %s weapon=%s mounted=%d shots=%d health=%d", actor ? actor->GetEntity()->GetName() : "nobody", item ? item->GetEntity()->GetClass()->GetName() : "nothing",
+        item && static_cast<CItem*>(item)->IsMounted() ? 1 : 0, shots - g_fired_from, actor ? actor->GetHealth() : 0);
+    g_fired_by = 0;
+}
+
 // False = not one of these commands.
 bool VehicleCommand(const char* verb, const char* a, const char* b, const char* c, const char* d)
 {
     if (!stricmp(verb, "vehicles")) { ListVehicles(); return true; }
     if (!stricmp(verb, "place") && *a) { if (IVehicle* vehicle = VehicleArg(a)) PlaceVehicle(vehicle); return true; }
     if (!stricmp(verb, "wreck") && *a) { if (IVehicle* vehicle = VehicleArg(a)) Wreck(vehicle); return true; }
+    if (!stricmp(verb, "fired") && *a)
+    {
+        if (CActor* actor = PlayerArg(a))
+        {
+            g_fired_by = actor->GetEntityId();
+            g_fired_until = gEnv->pTimer->GetCurrTime() + (atof(b) > 0 ? float(atof(b)) : 5.0f);
+            g_fired_from = -1;
+        }
+        return true;
+    }
     const bool beside = !stricmp(verb, "beside"), seat = !stricmp(verb, "seat"), stands = !stricmp(verb, "stands");
     if ((!beside && !seat && !stands) || !*a || !*b) return false;
     CActor* player = PlayerArg(a);

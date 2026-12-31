@@ -1600,6 +1600,7 @@ void SplitTest::Update(CCoopRules& rules)
         g_shooter = g_rider = g_protect = g_enter = g_watch = g_lookPlayer = g_aimPlayer = 0;
         g_fired.clear();
         g_seating.clear();
+        g_fired_by = 0;
     }
     if (now >= s_next)
     {
@@ -1621,6 +1622,7 @@ void SplitTest::Update(CCoopRules& rules)
     UpdateAim(now);
     UpdateRide(now);
     UpdateSeating(now);
+    UpdateFired(now);
     UpdateWatch(now);
     UpdateProtect(now);
 }
