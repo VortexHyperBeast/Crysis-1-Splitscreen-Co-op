@@ -92,7 +92,7 @@ public:
         m_last = ~0u;   // what is held now is no press
     }
     // Another player's controls (setup screen).
-    void Show(Controls* controls, int player) { m_controls = controls; m_player = player; m_mode = Browse; m_message[0] = 0; m_last = ~0u; }
+    void Show(Controls* controls, int player) { m_controls = controls; m_player = player; m_name[0] = 0; m_mode = Browse; m_message[0] = 0; m_last = ~0u; }
     void Close() { m_open = false; }
     bool IsOpen() const { return m_open; }
     bool WantsKey() const { return m_open && m_mode == KeyWait; }
@@ -100,6 +100,7 @@ public:
     int GetMode() const { return m_mode; }
     int GetTab() const { return m_tab; }
     int Player() const { return m_player; }
+    void SetName(const char* name) { snprintf(m_name, sizeof(m_name), "%s", name); }   // "" = PLAYER N
     void SetCanSwitch(bool on) { m_canSwitch = on; }
     // Setup screen: the next or previous player is asked for (-1, 0, 1).
     int TakeSwitch() { const int by = m_switch; m_switch = 0; return by; }
@@ -183,6 +184,7 @@ private:
     unsigned m_ignored = 0;
     int m_other = F_None;
     char m_key[32] = {};
+    char m_name[32] = {};
     char m_message[128] = {};
     float m_messageUntil = 0;
 
@@ -634,8 +636,8 @@ inline void Page::Draw(Canvas& canvas, const Color& color) const
     canvas.Rect(0, 0, 800, 600, {0.02f, 0.03f, 0.03f}, 0.94f);
     canvas.Rect(0, 0, 800, 3, color, 1);
     char title[48];
-    snprintf(title, sizeof(title), "PLAYER %d", m_player);
-    canvas.Label(14 + 4 * canvas.square, 8, title, 28, color, 1, false);
+    if (m_name[0]) snprintf(title, sizeof(title), "%s", m_name); else snprintf(title, sizeof(title), "PLAYER %d", m_player);
+    canvas.Label(14 + 4 * canvas.square, 8, title, Fit(title, 28, 290, canvas.square), color, 1, false);
     canvas.Label(400, 8, "CONTROLS", 28, accent, 1, true);
     if (m_canSwitch)
     {

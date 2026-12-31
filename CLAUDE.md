@@ -24,6 +24,7 @@ fed by its own pad.
 - `Code/SplitPlayers.h`: names (`PlayerN/name.cfg`), the list of players, the typing page, the place of the pause panel (`Place`); no engine types. Inside the game a player stays `PlayerN` (rejoin, weapons, votes); show names only through `SplitScreen::PlayerName/EntityName`. The server sends the list once a second (`eFlow_Players`).
 - `scripts/syntax-check.sh <files>`: compile errors of our C++ in seconds on Linux (clang + the SDK + Microsoft's headers from NuGet). Run it before every push that builds.
 - `Code/SplitButtons.h`: the one place that turns a pad button into its name or symbol (BUTTON NAMES: XBOX / PLAYSTATION, `PlayerN/buttons.cfg`). Write hints as `SplitButtons::Hint("{A}  SELECT")`, never the letter itself; the game's own hints go through it in PatchObjectives.cmake (HUDTextEvents).
+- `Code/SplitPads.h` (each player's buttons, no engine types), `Code/SplitControlsPage.h` (page CONTROLS, no engine types), `Code/SplitControls.cpp/.h` (between pad and game: the player's buttons become the game's pad at the end of `SplitXInputGetState`; actions without a pad button are raised directly). Kept in `PlayerN/controls.cfg` (player's place, not the pad). In snippets ask `SplitControls::GamePadDown`, not `PadButtonDown`. Test: `scripts/controls-test.cpp`; driver group `controls`; `docs/controls-check.md`. Pictures: `Mod/Game/Textures/SplitScreen/*.dds`.
 - `cmake/Patch*.cmake` + `cmake/snippets/SplitPad*.inc`: source patches applied to SDK game code at build
   (PatchSplitScreen = PlayerInput aspect/sticks, HUD bars, pad layout; PatchMenus; PatchObjectives).
 - `Code/Launcher/` (C#, .NET Framework 4) = `Mods\CrysisCoop\Bin64\CrysisCoopLauncher.exe`, the launcher; same options as the old Play-SplitScreen.ps1 (removed after test137, see git). `Code/Start/`: the start from the game's own exe. Both built and tested by `scripts/build-start.ps1`. `Mod/SplitScreen/README-SplitScreen.txt`.
@@ -74,6 +75,9 @@ fed by its own pad.
 - Everything learned per build up to test135 (logs, test commands, chapter details, limits): `docs/HISTORY.md`. Grep it, don't read it whole.
 - Test driver: `scripts/split-drive.ps1` + `scripts/split-drive/*.cs` (C# 5) runs the check list by itself with 4 ViGEm pads: groups setup, skips, scopes, rifles, pictures, session, buttons, quit, hang, pad, faults, start, normal, steam; needs ViGEm driver and client package. Works beside a real pad.
 - Test helpers: `-TestHelpers`, commands in `Code/SplitTest.h`. CONTINUE starts a chapter from its beginning. Several monitors are switched off (`kSeveralMonitors`, `SeveralMonitors` in Launcher.cs).
+
+## Controls page (branch `claude/project-thread-pquytl`, on top of the online branch; 2026-12-31)
+- Written, compiles, tested outside the game; not run in the game yet. Next: driver group `controls` on ROG-ALLY-1. Unproven: loading the .dds files, the directly raised actions, keyboard keys per player.
 
 ## Online co-op (branch `claude/project-thread-ki7h9z` only; owner said go 2026-12-31: home network + VPN, join code)
 - `Code/Launcher/Online.cs`: only the launchers talk between PCs (one UDP port on the host, 64087 first; the server then takes the next port). Server and windows stay on 127.0.0.1; the launchers pass their packets on. No UPnP, no Steam; both could replace the sockets there.

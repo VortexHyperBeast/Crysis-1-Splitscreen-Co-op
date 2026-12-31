@@ -52,7 +52,15 @@ QUICK START WITHOUT THE MENU
   -Pads 0,1                  pad per player (default player N = pad N-1)
   -SoundPlayer1Only          only player 1's window plays sound
 
-PLAYING WITH A PAD
+YOUR OWN CONTROLS
+  Pause menu > CONTROLS, or CONTROLS on the setup screen (Y = next player).
+  Pick an action, press A, then the new button; keep it held to use its HOLD.
+  Also ready-made layouts, look speed, dead zones, vibration and, for the
+  keyboard player, the keys. BACK and START can't be changed. Everything is
+  saved per player. The controller pictures are two .dds files in
+  Mods\CrysisCoop\Game\Textures\SplitScreen: put others there if you like.
+
+PLAYING WITH A PAD  (standard layout)
   Tap BACK                   pause menu, only in your part of the screen:
                              SPLITSCREEN CO-OP (who plays which view), look
                              speed, invert look, teammate tags, leave game.

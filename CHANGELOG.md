@@ -2,6 +2,14 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## Controls for each player (own branch, not in the game yet)
+- **CONTROLS page:** on the setup screen and in every player's pause menu, while the others play on. On the left all actions on foot and in vehicles, on the right the controller (Xbox or PlayStation): the chosen action's button lights up, and so do the buttons that are pressed.
+- Choose an action and press the new button. Keep it held to use the button's HOLD: one button can do two things. A button that is in use is named, with SWAP, REPLACE or BOTH.
+- Actions that the pad did not have before: night vision, suit modes, previous weapon, pistol, rifle, explosives, drop weapon, lean, reload only, driver's seat.
+- Look speed left/right, up/down and while aiming, dead zones, swapped sticks, sprint and aim by HOLD or PRESS ONCE, vibration, six ready-made layouts, reset. STANDARD is the layout as it was.
+- The keyboard player gets the game's own keys on the same page.
+- Saved per player. BACK and START can not be changed, so the menu always opens. The game's hints show the player's own buttons.
+
 ## Menu, names and buttons (own branch, not in the game yet)
 - A list of the players on the right of the pause menu and on the waiting screens: name, on which PC, ping (online), and what is up with them (down, joining, connection lost). See-through; in tall narrow views it stands below the menu.
 - Everybody can give themselves a name (up to 12 letters): NAME in the pause menu, or Y / N / a click on the name on the setup screen. Typed with controller, keyboard or mouse, saved per player, shown on teammate tags, in join and revive messages, the skip vote and the list. Two players with the same name: the later one gets a number.

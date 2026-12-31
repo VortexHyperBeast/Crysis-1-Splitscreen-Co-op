@@ -49,6 +49,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
           & $cmake --build build/x64-Release --parallel 4
           if ($LASTEXITCODE -ne 0) { throw 'CMake build failed.' }
+          # The players' own buttons and their page, without the game.
+          cl /nologo /std:c++17 /EHsc /W3 /WX /D_CRT_SECURE_NO_WARNINGS /ICode scripts/controls-test.cpp /Fo:build\ /Fe:build\controls-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'controls-test does not compile.' }
+          & build\controls-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'controls-test failed.' }
 
       # avifil32.dll beside the game: PLAY in Steam opens the co-op (Code/Start). Built and tried for both.
       - name: Build and test the start from the game's own exe

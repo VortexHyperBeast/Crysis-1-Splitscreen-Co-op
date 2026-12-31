@@ -36,7 +36,7 @@ int g_gameAimHold = -1;                  // hud_ctrlZoomMode as the game had it
 DWORD g_rumbleUntil = 0;
 int g_rumblePad = -1;
 
-string Folder(int profile)
+string PlayerFolder(int profile)
 {
     string path;
     const string data = SplitScreen::DataFolder();
@@ -104,6 +104,35 @@ void UpdateActions()
     }
     g_fresh = 0;
 }
+
+// -split_test: what the buttons brought about, for the driver's group "controls".
+void LogState(CPlayer* player)
+{
+    if (!player) return;
+    CItem* item = static_cast<CItem*>(player->GetCurrentItem());
+    IWeapon* weapon = item ? item->GetIWeapon() : nullptr;
+    const uint32 actions = player->GetPlayerInput() ? player->GetPlayerInput()->GetActions() : 0;
+    string state;
+    state.Format("lying=%d crouched=%d sprint=%d zoom=%d vehicle=%d menu=%d", (actions & ACTION_PRONE) ? 1 : 0, (actions & ACTION_CROUCH) ? 1 : 0, (actions & ACTION_SPRINT) ? 1 : 0,
+        weapon && weapon->IsZoomed() ? 1 : 0, g_context == Vehicle ? 1 : 0, g_menu ? 1 : 0);
+    static string s_logged;
+    if (state != s_logged) CryLogAlways("[SplitTest] CONTROLS state %s", state.c_str());
+    s_logged = state;
+    // How fast the look stick turns the view.
+    static float s_from = -1, s_last = 0, s_turned = 0;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds(), yaw = player->GetEntity()->GetWorldAngles().z;
+    if (g_game.rx > 26000)
+    {
+        if (s_from < 0) { s_from = now; s_turned = 0; }
+        else { float by = yaw - s_last; while (by > gf_PI) by -= gf_PI2; while (by < -gf_PI) by += gf_PI2; s_turned += fabsf(by); }
+        s_last = yaw;
+    }
+    else if (s_from >= 0)
+    {
+        if (now - s_from > 0.5f) CryLogAlways("[SplitTest] CONTROLS turned %.0f degrees a second", RAD2DEG(s_turned) / (now - s_from));
+        s_from = -1;
+    }
+}
 }
 
 Controls& SplitControls::Own() { return g_own; }
@@ -111,7 +140,7 @@ Controls& SplitControls::Own() { return g_own; }
 void SplitControls::Load(Controls& controls, int profile)
 {
     controls = Controls();
-    const string folder = Folder(profile);
+    const string folder = PlayerFolder(profile);
     FILE* file = folder.empty() ? nullptr : fopen((folder + "\\controls.cfg").c_str(), "r");
     if (!file) return;
     if (!Read(controls, file)) CryLogAlways("[SplitScreen] Player %d: controls.cfg can not be read, standard controls", profile);
@@ -120,7 +149,7 @@ void SplitControls::Load(Controls& controls, int profile)
 
 bool SplitControls::Save(const Controls& controls, int profile)
 {
-    const string folder = Folder(profile);
+    const string folder = PlayerFolder(profile);
     if (folder.empty()) return false;
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
     // Written beside it first: a full disk or a crash does not leave half a file.
@@ -173,6 +202,7 @@ void SplitControls::Update()
     if (g_gameAimHold < 0) g_gameAimHold = g_pGameCVars->hud_ctrlZoomMode ? 1 : 0;
     g_pGameCVars->hud_ctrlZoomMode = g_own.aimHold < 0 ? g_gameAimHold : g_own.aimHold;
     UpdateActions();
+    if (SplitTest::Enabled()) LogState(player);
 }
 
 bool SplitControls::GamePadDown(unsigned short mask) { return (g_game.buttons & mask) == mask; }
@@ -267,7 +297,7 @@ struct Look { int look = -1, invert = -1; string others; };
 Look ReadLook(int profile)
 {
     Look look;
-    const string folder = Folder(profile);
+    const string folder = PlayerFolder(profile);
     FILE* file = folder.empty() ? nullptr : fopen((folder + "\\pausemenu.cfg").c_str(), "r");
     if (file)
     {
@@ -288,7 +318,7 @@ Look ReadLook(int profile)
 }
 void WriteLook(int profile, const Look& look)
 {
-    const string folder = Folder(profile);
+    const string folder = PlayerFolder(profile);
     if (folder.empty()) return;
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
     FILE* file = fopen((folder + "\\pausemenu.cfg").c_str(), "w");

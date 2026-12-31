@@ -4,6 +4,7 @@
 #include <IInput.h>
 #include <IHardwareMouse.h>
 #include "SplitArt.h"
+#include "SplitControls.h"
 #include "SplitPlayers.h"
 
 // In-game split-screen setup ("SPLITSCREEN CO-OP" screen), like the Far Cry
@@ -49,7 +50,7 @@ public:
     enum { MaxPlayers = 4 };
     // ONLINE CO-OP uses the same setup page for the players of this PC, between two pages of its own (SplitOnline.h).
     enum EPage { Page_Setup, Page_Choice, Page_Code, Page_Notice };
-    enum ERow { Row_Players, Row_Layout, Row_Keyboard, Row_Chapter, Row_Difficulty, Row_Subtitles, Row_Sound, Row_Buttons, Row_Tags, Row_Start, Row_Cancel, Row_Count };
+    enum ERow { Row_Players, Row_Layout, Row_Keyboard, Row_Chapter, Row_Difficulty, Row_Subtitles, Row_Sound, Row_Buttons, Row_Tags, Row_Start, Row_Controls, Row_Cancel, Row_Count };
 
 private:
     void DrawTeammates(IActor* local) const;
@@ -86,6 +87,8 @@ private:
         bool waitRest = false;         // moves nothing until it was at rest for a moment
         float restFrom = 0;
         int lastLogged = -1;
+        SplitPads::Raw raw;            // setup screen: the whole pad
+        unsigned short taps = 0;       // pressed and let go since the last frame
         // On or off, the buttons, and the stick in the middle or not.
         int nowLogged() const { return (connected ? 1 : 0) | (lx * lx + ly * ly > 0.36f ? 2 : 0) | (int(buttons) << 2); }
         bool Pressed(unsigned short mask) const { return (buttons & mask) && !(previous & mask); }
@@ -158,7 +161,21 @@ private:
     SplitPlayers::Typing m_name;
     int m_namePad = -1;                            // setup screen: the pad that types
     string m_names[4];                             // setup screen: the players' own names
-    enum EPauseRow { Pause_Resume, Pause_Team, Pause_Name, Pause_LookSpeed, Pause_Invert, Pause_Buttons, Pause_Tags, Pause_Leave, Pause_Count };
+    // The page CONTROLS (SplitControlsPage.h): over a player's own view, or on the setup screen for each player in turn.
+    void OpenControls(int player, int pad);
+    void ShowControls(int player);                 // setup screen: another player's
+    void UpdateControls(const SplitPads::Raw& raw, bool connected, unsigned short taps);
+    void ControlsKey(const SInputEvent& event);
+    void EndControls();
+    void DrawControls();
+    SplitControlsPage::Page m_controls;
+    SplitControlsPage::Input m_controlsInput;      // from the keyboard and mouse, until the next frame
+    string m_controlsKey;
+    SplitControls::Host m_controlsHost;
+    SplitPads::Controls m_controlsEdit;            // setup screen: of the player who is shown
+    int m_controlsPad = -1;                        // setup screen: the pad that moves the page
+    int m_activePad = -1;                          // setup screen: the pad whose press is being handled, -1 = keyboard or mouse
+    enum EPauseRow { Pause_Resume, Pause_Team, Pause_Name, Pause_Controls, Pause_LookSpeed, Pause_Invert, Pause_Buttons, Pause_Tags, Pause_Leave, Pause_Count };
     bool m_paused = false;
     bool m_leaveAsked = false;   // LEAVE GAME was chosen: asks once more
     int m_pauseRow = Pause_Resume;

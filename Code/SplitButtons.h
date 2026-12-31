@@ -56,15 +56,6 @@ inline int FromKey(const char* key)
     for (const auto& entry : keys) if (!strncmp(key, entry.name, strlen(entry.name))) return entry.button;   // xi_triggerl_btn too
     return Button_None;
 }
-// A button by what it does, where our pad layout differs from the game's action maps (SplitPadActions.inc).
-inline int FromAction(const char* action)
-{
-    if (!strcmp(action, "sprint")) return L3;
-    if (!strcmp(action, "crouch") || !strcmp(action, "prone")) return B;
-    if (!strcmp(action, "binoculars")) return LB;
-    return Button_None;
-}
-
 // "{A}  SELECT      {B}  BACK" for a player to read.
 struct Hint
 {
