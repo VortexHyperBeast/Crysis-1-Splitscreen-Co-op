@@ -3,6 +3,9 @@
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
 ## Menu, names and buttons (own branch, not in the game yet)
+- A list of the players on the right of the pause menu and on the waiting screens: name, on which PC, ping (online), and what is up with them (down, joining, connection lost). See-through; in tall narrow views it stands below the menu.
+- Everybody can give themselves a name (up to 12 letters): NAME in the pause menu, or Y / N / a click on the name on the setup screen. Typed with controller, keyboard or mouse, saved per player, shown on teammate tags, in join and revive messages, the skip vote and the list. Two players with the same name: the later one gets a number.
+- Online: a line says when the host's PC has not answered for some seconds.
 - Setting BUTTON NAMES: XBOX or PLAYSTATION, on the setup screen (for all players of this PC) and in every player's pause menu (their own, saved). It changes the names in our menus and hints and in the game's own hints, and draws cross, circle, square and triangle. The buttons do what they did.
 
 ## Online co-op, step 1 (own branch, not in the game yet)

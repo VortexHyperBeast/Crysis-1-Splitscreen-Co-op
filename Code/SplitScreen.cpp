@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
 #include "SplitButtons.h"
+#include "SplitPlayers.h"
 
 #include <ICmdLine.h>
 #include <IInput.h>
@@ -31,6 +32,12 @@ bool g_tags = false;
 bool g_tagsSetup = false;   // as the setup screen has it
 int g_keptLook = -1, g_keptInvert = -1;   // the player's own from pausemenu.cfg, -1 = the profile's
 float g_keepAt = -1;        // the original menu changed one of them: keep it then
+SplitPlayers::List g_players;       // as the server last told them
+SplitPlayers::Name g_names[4];     // the last known ones
+bool g_expected[4] = {};           // on the way into the game: a line says when they are there
+float g_playersAt = -1;
+string g_ownName;
+bool g_nameChanged = false;
 int g_subtitles = -1;     // hud_subtitles for every window, -1 = profile's
 bool g_padSwitched = false;     // another pad since the last read: start clean with it
 DWORD g_padGoneAt = 0;          // this player's pad was given away and there is none now
@@ -878,11 +885,13 @@ void UpdateTeam()
         const SplitScreen::TeamPlayer& was = before.players[p];
         // Somebody on another PC (online co-op).
         const bool away = (team.remote & (1u << p)) != 0, wasAway = (before.remote & (1u << p)) != 0;
-        if (away != wasAway && !is.in && !was.in) { text.Format(away ? "PLAYER %d JOINED" : "PLAYER %d LEFT", p + 1); continue; }
-        if (!is.in && was.in) text.Format("PLAYER %d LEFT", p + 1);
-        else if (is.in && !was.in && !before.joining) text.Format("PLAYER %d JOINED", p + 1);
+        // Who comes is announced here, and once more with their name when they are in the game (SetPlayers).
+        if ((is.in || away) && !was.in && !wasAway) SplitScreen::Expect(p + 1);
+        if (away != wasAway && !is.in && !was.in) { if (away) text.Format("PLAYER %d IS JOINING", p + 1); else text.Format("%s LEFT", SplitScreen::PlayerName(p + 1)); continue; }
+        if (!is.in && was.in) text.Format("%s LEFT", SplitScreen::PlayerName(p + 1));
+        else if (is.in && !was.in && !before.joining) text.Format("PLAYER %d IS JOINING", p + 1);
         else if (is.in && was.in && is.pad != was.pad && is.pad >= 0 && (text.empty() || p == g_player - 1))
-            text.Format("PAD %d NOW PLAYS PLAYER %d", is.pad + 1, p + 1);
+            text.Format("PAD %d NOW PLAYS %s", is.pad + 1, SplitScreen::PlayerName(p + 1));
     }
     if (team.joining && team.joining != before.joining) text.Format("PLAYER %d IS JOINING", team.joining);
     if (text.empty())
@@ -962,6 +971,7 @@ void SplitScreen::Init()
     if (const char* tags = Arg("split_tags")) g_tags = g_tagsSetup = atoi(tags) != 0;
     LoadSettings();
     SplitButtons::Current() = ReadButtons(Profile());
+    if (g_player) g_ownName = ReadName(Profile());
     if (const char* cinema = Arg("split_cinema"))
     {
         int x = 0, y = 0, w = 0, h = 0;
@@ -1348,6 +1358,87 @@ string SplitScreen::ReadTeam()
 bool SplitScreen::Enabled() { return g_player > 0; }
 bool SplitScreen::PadPlayer() { return g_player > 0 && !g_kbm; }
 bool SplitScreen::PauseByPad() { return g_player > 0 && (!g_kbm || (g_backSeen && GetTickCount() - g_backSeen < 500)); }
+string SplitScreen::ReadName(int profile)
+{
+    char path[MAX_PATH + 64], line[64] = {};
+    sprintf_s(path, "%s\\Player%d\\name.cfg", DataFolder().c_str(), profile);
+    if (FILE* file = fopen(path, "r"))
+    {
+        if (!fgets(line, sizeof(line), file)) line[0] = 0;
+        fclose(file);
+    }
+    return SplitPlayers::Clean(line).text;
+}
+void SplitScreen::WriteName(int profile, const string& name)
+{
+    const string folder = DataFolder();
+    if (folder.empty() || profile < 1) return;
+    char path[MAX_PATH + 64];
+    sprintf_s(path, "%s\\Player%d", folder.c_str(), profile);
+    SHCreateDirectoryExA(nullptr, path, nullptr);
+    strcat_s(path, "\\name.cfg");
+    FILE* file = fopen(path, "w");
+    if (!file) return;
+    fprintf(file, "%s\n", SplitPlayers::Clean(name.c_str()).text);
+    fclose(file);
+}
+const string& SplitScreen::OwnName() { return g_ownName; }
+void SplitScreen::SetOwnName(const string& name)
+{
+    g_ownName = SplitPlayers::Clean(name.c_str()).text;
+    g_nameChanged = true;
+    WriteName(Profile(), g_ownName);
+    CryLogAlways("[SplitScreen] Own name: %s", g_ownName.empty() ? "(none)" : g_ownName.c_str());
+}
+bool SplitScreen::NameToSend(bool known)
+{
+    if (known && !g_nameChanged) return false;
+    g_nameChanged = false;
+    return true;
+}
+const char* SplitScreen::PlayerName(int number)
+{
+    static char s_names[5][16];
+    if (number < 1 || number > 4) return "";
+    if (g_names[number - 1].text[0]) return g_names[number - 1].text;
+    // The own name before the server has said anything (the waiting screen).
+    if (number == g_player && !g_ownName.empty() && !g_players.players[number - 1].known) return g_ownName.c_str();
+    sprintf_s(s_names[number], "PLAYER %d", number);
+    return s_names[number];
+}
+const char* SplitScreen::EntityName(const char* name)
+{
+    const bool player = name && !strnicmp(name, "Player", 6) && name[6] >= '1' && name[6] <= '4' && !name[7];
+    return player ? PlayerName(name[6] - '0') : name;
+}
+void SplitScreen::Expect(int number)
+{
+    g_expected[number - 1] = true;
+    g_names[number - 1] = SplitPlayers::Name();   // not the one of who had this number before
+}
+void SplitScreen::SetPlayers(const char* text)
+{
+    g_players = SplitPlayers::Read(text);
+    g_playersAt = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    string all;
+    for (int p = 0; p < 4; ++p)
+    {
+        const SplitPlayers::Entry& entry = g_players.players[p];
+        if (!entry.in) continue;   // the name stays for "... LEFT"
+        g_names[p] = entry.name;
+        string one;
+        one.Format("%s%d=%s%s", all.empty() ? "" : ", ", p + 1, PlayerName(p + 1), entry.quiet ? " (quiet)" : "");
+        all += one;
+        if (!entry.known || !g_expected[p]) continue;
+        g_expected[p] = false;
+        if (p + 1 != g_player) ShowNotice(string(PlayerName(p + 1)) + " JOINED");
+    }
+    static string s_logged;
+    if (all != s_logged) CryLogAlways("[SplitScreen] Players: %s", all.c_str());
+    s_logged = all;
+}
+const SplitPlayers::List& SplitScreen::Players() { return g_players; }
+float SplitScreen::PlayersAge() { return g_playersAt < 0 ? -1 : gEnv->pTimer->GetAsyncTime().GetSeconds() - g_playersAt; }
 int SplitScreen::ReadButtons(int profile)
 {
     char path[MAX_PATH + 64], word[32] = {};

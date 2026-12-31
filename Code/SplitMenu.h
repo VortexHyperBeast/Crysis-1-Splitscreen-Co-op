@@ -4,6 +4,7 @@
 #include <IInput.h>
 #include <IHardwareMouse.h>
 #include "SplitArt.h"
+#include "SplitPlayers.h"
 
 // In-game split-screen setup ("SPLITSCREEN CO-OP" screen), like the Far Cry
 // and Area 51 co-op mods: opens from the main menu with its button on the right, F2 or
@@ -55,7 +56,7 @@ private:
     void DrawOverlays();
     void UpdatePause();
     void ChangePause(int direction, bool wrap);
-    void DrawPause() const;
+    void DrawPause();
     // The page SPLITSCREEN CO-OP of the pause menu: pads are moved between the views.
     void OpenTeam(bool mouse);
     void CloseTeam();
@@ -140,7 +141,22 @@ private:
     void Save() const;
     void Draw();
     float m_deadSince = 0;
-    enum EPauseRow { Pause_Resume, Pause_Team, Pause_LookSpeed, Pause_Invert, Pause_Buttons, Pause_Tags, Pause_Leave, Pause_Count };
+    // The list of the players, and the page on which somebody types their name: in the pause menu and on the setup screen.
+    void DrawPlayers(float x, float y, float w, int columns);
+    int NameAt(float x, float y) const;            // setup screen: whose name is there, 0-3 or -1
+    void NameRect(int player, float& x, float& y, float& w, float& h) const;
+    string SetupName(int player) const;
+    void OpenName(int number, const string& name, int pad);
+    void CloseName(bool keep);
+    void PressName(int key);
+    void NamePad(const SPad& pad);
+    void NameKey(const SInputEvent& event);
+    SplitArt::Area NameBox() const;
+    void DrawName();
+    SplitPlayers::Typing m_name;
+    int m_namePad = -1;                            // setup screen: the pad that types
+    string m_names[4];                             // setup screen: the players' own names
+    enum EPauseRow { Pause_Resume, Pause_Team, Pause_Name, Pause_LookSpeed, Pause_Invert, Pause_Buttons, Pause_Tags, Pause_Leave, Pause_Count };
     bool m_paused = false;
     bool m_leaveAsked = false;   // LEAVE GAME was chosen: asks once more
     int m_pauseRow = Pause_Resume;

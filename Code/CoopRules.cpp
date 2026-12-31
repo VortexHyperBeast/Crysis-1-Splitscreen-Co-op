@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
 #include "SplitButtons.h"
+#include "SplitPlayers.h"
 #include "SplitTest.h"
 #include "CoopRules.h"
 #include "CoopEntityUpdate.h"
@@ -665,7 +666,12 @@ void CCoopRules::DrawCutsceneVote()
     const bool press = SplitScreen::InSkipScene();
     // One view for all players, so it names those who still have to press.
     if (m_voteCount > 0 && !m_voteMissing.empty())
-        text.Format("Skip: %d/%d - waiting for player %s (%s)", m_voteCount, m_voteEligible, m_voteMissing.c_str(), SplitButtons::Hint(press ? "{B} / {START} / {BACK}" : "hold {BACK} / F5").text);
+    {
+        string missing;
+        for (const char* c = m_voteMissing.c_str(); *c; ++c)
+            if (*c >= '1' && *c <= '4') { if (!missing.empty()) missing += ", "; missing += SplitScreen::PlayerName(*c - '0'); }
+        text.Format("Skip: %d/%d - waiting for %s (%s)", m_voteCount, m_voteEligible, missing.c_str(), SplitButtons::Hint(press ? "{B} / {START} / {BACK}" : "hold {BACK} / F5").text);
+    }
     else text.Format(SplitButtons::Hint(press ? "Press {B} / {START} / {BACK} (F5) to skip (%d/%d)" : "Hold {BACK} / F5 to vote skip (%d/%d)"), m_voteCount, m_voteEligible);
     menu.DrawLeft(y, text.c_str(), 15);
 }
@@ -1933,6 +1939,46 @@ void CCoopRules::CheckParked(const string& guid, const string& place)
     }
 }
 
+// Once a second: names, pings and lost connections. A ping is only measured for players on other PCs; the way
+// through the launchers is part of it.
+void CCoopRules::SendPlayers()
+{
+    static float s_next = 0;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < s_next && s_next - now <= 1) return;
+    s_next = now + 1;
+    IGameFramework* framework = g_pGame->GetIGameFramework();
+    SplitPlayers::List list;
+    IActorIteratorPtr actors = framework->GetIActorSystem()->CreateActorIterator();
+    while (IActor* actor = actors->Next())
+    {
+        const char* name = actor->GetEntity()->GetName();
+        if (!actor->IsPlayer() || strnicmp(name, "Player", 6) || name[6] < '1' || name[6] > '4' || name[7]) continue;
+        const int number = name[6] - '0', channel = actor->GetChannelId();
+        SplitPlayers::Entry& entry = list.players[number - 1];
+        entry.in = true;
+        auto known = m_playerNames.find(channel);
+        entry.known = known != m_playerNames.end();
+        if (entry.known) entry.name = SplitPlayers::Clean(known->second.c_str());
+        INetChannel* net = framework->GetNetChannel(channel);
+        if (!net || !(SplitScreen::CurrentTeam().remote >> (number - 1) & 1)) continue;
+        entry.ping = max(0, int(net->GetPing(true) * 1000 + 0.5f));
+        int& quiet = m_quiet[channel];
+        quiet = net->IsSufferingHighLatency(gEnv->pTimer->GetAsyncTime()) ? quiet + 1 : 0;
+        entry.quiet = quiet >= 2;
+    }
+    SplitPlayers::Distinct(list);
+    char text[160];
+    SplitPlayers::Write(list, text);
+    // With everybody on this PC nothing changes from second to second.
+    static string s_last;
+    static float s_sent = -10;
+    if (!SplitScreen::CurrentTeam().online && s_last == text && now - s_sent < 5) return;
+    s_last = text;
+    s_sent = now;
+    SendFlowEvent(eFlow_Players, text);
+}
+
 // Client: the server says that this player sits there. If this client does not agree three times in a row,
 // it asks to be seated again: otherwise the view stays behind and no press reaches the vehicle.
 void CCoopRules::CheckOwnSeat(const string& name, const string& state)
@@ -2186,6 +2232,15 @@ IMPLEMENT_RMI(CCoopRules, SvAirstrike)
         }
         return true;
     }
+    if (params.kind == eFlow_Players)
+    {
+        const int channel = g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel);
+        const string name = SplitPlayers::Clean(params.text.c_str()).text;
+        m_playerNames[channel] = name;
+        IActor* actor = GetActorByChannelId(channel);
+        CryLogAlways("[SplitScreen] Name of %s: %s", actor ? actor->GetEntity()->GetName() : "somebody", name.empty() ? "(none)" : name.c_str());
+        return true;
+    }
     CoopAirstrikeServer(g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel), params.text);
     return true;
 }
@@ -2202,6 +2257,19 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
     if (params.kind == eFlow_ParkCheck)
     {
         CheckParked(params.text, params.arg);
+        return true;
+    }
+    if (params.kind == eFlow_Players)
+    {
+        SplitScreen::SetPlayers(params.text.c_str());
+        const int own = SplitScreen::Player();
+        if (own >= 1 && own <= 4 && SplitScreen::Players().players[own - 1].in && SplitScreen::NameToSend(SplitScreen::Players().players[own - 1].known))
+        {
+            FlowEventParams answer;
+            answer.kind = eFlow_Players;
+            answer.text = SplitScreen::OwnName();
+            GetGameObject()->InvokeRMI(SvAirstrike(), answer, eRMI_ToServer);
+        }
         return true;
     }
     ++s_receivedFlowEvents;
@@ -5815,6 +5883,7 @@ void CCoopRules::PostUpdate(float frameTime)
             UpdateSeatReturns();
             SendSeatChecks();
             SendParkChecks();
+            SendPlayers();
         }
         // Lua equips the multiplayer loadout after RevivePlayer returns. Replace
         // it here, once per revive, with what the source's opening graph gives.

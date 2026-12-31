@@ -229,7 +229,7 @@ inline void MainButton(Canvas& canvas, float hover, float time, bool inGame)
 // The page of the pause menu: the monitor with every player's view, and the free pads below it.
 struct TeamView
 {
-    struct Player { bool in = false; int pad = -1; float x = 0, y = 0, w = 0, h = 0; } players[4];   // views in desktop pixels
+    struct Player { bool in = false; const char* name = nullptr; int pad = -1; float x = 0, y = 0, w = 0, h = 0; } players[4];   // views in desktop pixels
     int keyboard = 0;             // the keyboard player, 1-based
     int self = 0;                 // whose window this is, 1-based
     unsigned connected = 0;       // pads that are on, one bit each
@@ -353,7 +353,9 @@ inline void TeamPage(Canvas& canvas, const TeamView& view)
         canvas.Rect(a.x + e * canvas.square, a.y + e, a.w - 2 * e * canvas.square, a.h - 2 * e, Mix({0.01f, 0.015f, 0.015f}, c, lit ? 0.34f : 0.18f), 1);
         const float icon = IconHeight(a, canvas.square), middle = a.CenterY();
         char text[64];
-        snprintf(text, sizeof(text), "PLAYER %d%s", p + 1, view.self == p + 1 ? "  (YOU)" : "");
+        char number[16];
+        snprintf(number, sizeof(number), "PLAYER %d", p + 1);
+        snprintf(text, sizeof(text), "%s%s", view.players[p].name ? view.players[p].name : number, view.self == p + 1 ? "  (YOU)" : "");
         canvas.Label(a.CenterX(), middle - icon * 0.62f - 25, text, Fit(text, 21, a.w - 12, canvas.square), Mix(c, white, 0.25f), 1, true);
         const int pad = view.players[p].pad;
         const bool off = pad >= 0 && !((view.connected >> pad) & 1);

@@ -234,7 +234,7 @@ public:
         eFlow_Progress, eFlow_Material, eFlow_MusicLogic, eFlow_Fade, eFlow_Staging, eFlow_Collider, eFlow_Airstrike, eFlow_Transform,
         eFlow_SuitMode, eFlow_CameraShake, eFlow_ItemAnimation, eFlow_PlayerLink, eFlow_GameToken, eFlow_VTOLReset, eFlow_VTOLPlace, eFlow_MaterialParam,
         eFlow_Relay, eFlow_LineStop, eFlow_Rotate, eFlow_ActorBeam, eFlow_NanoMaterial, eFlow_Dialog, eFlow_VehicleTransition,
-        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle, eFlow_TestSwap, eFlow_TestLook, eFlow_TestSync, eFlow_ParkCheck };
+        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle, eFlow_TestSwap, eFlow_TestLook, eFlow_TestSync, eFlow_ParkCheck, eFlow_Players };
     // Safe seat transfers (Exit -> delay -> Enter) so CVehicle::NetSerialize on clients
     // never unlinks a passenger moved to a lower-indexed seat in the same frame.
     bool TransferPlayerSeat(EntityId playerId, IVehicle* vehicle, TVehicleSeatId targetSeat);
@@ -435,6 +435,10 @@ private:
     struct ParkedOff { int seen = 0, corrected = 0; Vec3 pos; };
     std::map<EntityId, ParkedOff> m_parkedOff;   // client
     void SendParkChecks();
+    // Who is in the game, under which name and how good their connection is: for the pause menu of every window.
+    void SendPlayers();
+    std::map<int, string> m_playerNames;      // server: by channel, as their window has sent it
+    std::map<int, int> m_quiet;               // server: seconds in a row without a sound from them
     void CheckParked(const string& guid, const string& place);
     void CheckOwnSeat(const string& name, const string& state);
     int m_seatMismatches = 0;

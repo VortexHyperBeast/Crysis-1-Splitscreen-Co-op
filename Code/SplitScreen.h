@@ -14,6 +14,7 @@
 // The server takes -split_players <n>: the lobby starts by itself once that
 // many players have joined, so nobody has to press READY.
 struct SInputEvent;
+namespace SplitPlayers { struct List; }
 
 namespace SplitScreen
 {
@@ -113,6 +114,19 @@ bool PauseByPad();
 bool PadPlayer();
 // The pause menu's settings, kept per player in PlayerN/pausemenu.cfg: written at every change.
 void KeepSettings();
+// The players' own names (SplitPlayers.h), kept in PlayerN/name.cfg. Only for the eyes: in the game a player stays "PlayerN".
+string ReadName(int profile);
+void WriteName(int profile, const string& name);
+const string& OwnName();                      // of this window's player, "" = none
+void SetOwnName(const string& name);
+bool NameToSend(bool known);                  // the server does not have it yet; asked for with every list
+const char* PlayerName(int number);           // as the others see them: "PLAYER 2" without a name of their own
+const char* EntityName(const char* name);     // the same for an entity's name; anything but "PlayerN" stays as it is
+void Expect(int number);                      // this player is on the way into the game
+// What the server says about everybody in the game, once a second (CCoopRules::SendPlayers).
+void SetPlayers(const char* text);
+const SplitPlayers::List& Players();
+float PlayersAge();                           // seconds since it last did, -1 = never
 // Names or symbols of the buttons in all hints (SplitButtons.h), kept per player in PlayerN/buttons.cfg.
 void SetButtons(int style);                    // this window's player
 int ReadButtons(int profile);                 // for the setup screen: folder PlayerN
