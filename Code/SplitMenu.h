@@ -47,7 +47,7 @@ public:
 
     enum { MaxPlayers = 4 };
     // ONLINE CO-OP uses the same setup page for the players of this PC, between two pages of its own (SplitOnline.h).
-    enum EPage { Page_Setup, Page_Choice, Page_Code };
+    enum EPage { Page_Setup, Page_Choice, Page_Code, Page_Notice };
     enum ERow { Row_Players, Row_Layout, Row_Keyboard, Row_Chapter, Row_Difficulty, Row_Subtitles, Row_Sound, Row_Tags, Row_Start, Row_Cancel, Row_Count };
 
 private:
@@ -105,6 +105,9 @@ private:
     int MostPlayers() const { return !m_online ? int(MaxPlayers) : m_onlineSplit ? MaxPlayers - 1 : 1; }
     int ButtonAt(float x, float y) const;
     void DrawGathering();
+    bool ReadNotice();                   // why the last online game ended, from the launcher
+    string m_notice;
+    bool m_noticeRead = false;
     int ReadCodes();
     bool m_online = false;               // the open screen is ONLINE CO-OP
     bool m_onlineSplit = true;           // SPLITSCREEN CO-OP: YES

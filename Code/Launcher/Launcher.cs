@@ -191,8 +191,11 @@ class Launcher
             Say("ERROR: " + (error is Problem ? error.Message : error.ToString()));
             // The game's windows lie on top of everything, this message too.
             foreach (Process process in m_clients.Values) Kill(process, true);
-            HideSplash();
-            if (!Quiet)
+            // Online: the menu says it, on the page where the player can try again.
+            if (m_waitForPid != 0 && (m_hosting || m_join.Length > 0))
+                try { File.WriteAllText(DataFile("online-notice.txt"), (m_join.Length > 0 ? "join " : "host ") + Regex.Replace(error.Message, @"\s+", " ")); m_toMenu = true; } catch (Exception) { }
+            if (!m_toMenu) HideSplash();
+            if (!Quiet && !m_toMenu)
             {
                 MessageBox.Show(error.Message, m_playing ? "Split-screen co-op has stopped" : "Split-screen co-op could not start", MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly);
                 m_toMenu = m_waitForPid != 0;   // from the menu: back to it

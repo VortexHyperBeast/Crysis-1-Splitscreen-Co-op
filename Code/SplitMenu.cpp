@@ -346,6 +346,14 @@ void CSplitMenu::PressKey(int key)
 
 void CSplitMenu::OnlineInput(int up, int side, bool accept, bool back, int pad)
 {
+    if (m_page == Page_Notice)
+    {
+        // Back to where it can be tried again; the code is still there.
+        if (!accept && !back) return;
+        m_page = m_joinGame ? Page_Code : Page_Choice;
+        m_key = SplitOnline::Key_Join;
+        return;
+    }
     if (back) { Back(); return; }
     if (m_page == Page_Code)
     {
@@ -356,6 +364,28 @@ void CSplitMenu::OnlineInput(int up, int side, bool accept, bool back, int pad)
     if (up) m_choice = (m_choice + up + SplitOnline::Choice_Count) % SplitOnline::Choice_Count;
     if (side && m_choice == SplitOnline::Choice_Split) SetOnlineSplit(!m_onlineSplit);
     else if (accept) Choose(m_choice, pad);
+}
+
+// Once after the start of the menu: "join <text>" or "host <text>".
+bool CSplitMenu::ReadNotice()
+{
+    m_noticeRead = true;
+    const string folder = SplitScreen::DataFolder();
+    if (folder.empty()) return false;
+    const string path = folder + "\\online-notice.txt";
+    FILE* file = fopen(path.c_str(), "r");
+    if (!file) return false;
+    char text[600] = {};
+    const bool read = fgets(text, sizeof(text), file) != nullptr && strlen(text) > 5;
+    fclose(file);
+    DeleteFileA(path.c_str());
+    if (!read) return false;
+    OpenOnline(-1);
+    m_joinGame = !strncmp(text, "join", 4);
+    m_notice = text + 5;
+    m_page = Page_Notice;
+    CryLogAlways("[SplitScreen] Menu: %s", m_notice.c_str());
+    return true;
 }
 
 int CSplitMenu::ButtonAt(float x, float y) const
@@ -560,6 +590,7 @@ void CSplitMenu::Update()
     if (!m_open)
     {
         if (!mainMenu) { m_teamAsked = false; return; }
+        if (!m_noticeRead && ReadNotice()) return;
         if (m_teamAsked)
         {
             // The button. A pad presses it with A, which moves the mouse: that pad joins right away.
@@ -776,7 +807,7 @@ void CSplitMenu::LogState(bool mainMenu)
     if (m_open && m_online)
     {
         string online;
-        online.Format(" online=%s page=%s split=%d choice=%d key=%d code=%s", m_joinGame ? "join" : "host", m_page == Page_Choice ? "choice" : m_page == Page_Code ? "code" : "setup",
+        online.Format(" online=%s page=%s split=%d choice=%d key=%d code=%s", m_joinGame ? "join" : "host", m_page == Page_Choice ? "choice" : m_page == Page_Code ? "code" : m_page == Page_Notice ? "notice" : "setup",
             m_onlineSplit ? 1 : 0, m_choice, m_key, m_code.c_str());
         state += online;
     }
@@ -1059,10 +1090,11 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
         case eKI_Enter: case eKI_NP_Enter: if (typing && m_key < SplitOnline::Key_Delete) PressKey(SplitOnline::Key_Join); else OnlineInput(0, 0, true, false, -1); break;
         case eKI_Space: OnlineInput(0, 0, true, false, -1); break;
         case eKI_Backspace: if (typing) PressKey(SplitOnline::Key_Delete); else Back(); break;
-        case eKI_Escape: Back(); break;
+        case eKI_Escape: OnlineInput(0, 0, false, true, -1); break;
         case eKI_Mouse1:
         {
             float x = 0, y = 0;
+            if (m_page == Page_Notice) { OnlineInput(0, 0, true, false, -1); break; }
             if (!MousePosition(x, y)) break;
             if (typing) { const int at = SplitOnline::KeyAt(x, y); if (at >= 0) { m_key = at; PressKey(at); } }
             else { const int at = SplitOnline::ChoiceAt(x, y); if (at >= 0) { m_choice = at; Choose(at, -1); } }
@@ -2346,6 +2378,7 @@ void CSplitMenu::Draw()
     {
         SMenuCanvas canvas(*this);
         if (m_page == Page_Choice) SplitOnline::ChoicePage(canvas, m_onlineSplit, m_choice);
+        else if (m_page == Page_Notice) SplitOnline::NoticePage(canvas, m_notice.c_str());
         else SplitOnline::CodePage(canvas, m_code.c_str(), m_key, Now(), Now() < m_messageUntil ? m_message.c_str() : "");
         return;
     }

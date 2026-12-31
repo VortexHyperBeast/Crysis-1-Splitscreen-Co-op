@@ -127,6 +127,27 @@ inline void CodePage(Canvas& canvas, const char* code, int selected, float time,
     canvas.Label(400, 553, keys, Fit(keys, 15, 780, canvas.square), {0.6f, 0.65f, 0.62f}, 1, true);
 }
 
+// ---- Why an online game did not start or ended, in lines of whole words
+inline void NoticePage(Canvas& canvas, const char* text)
+{
+    Head(canvas, "ONLINE CO-OP");
+    const int most = 58;
+    float y = 170;
+    while (*text && y < 440)
+    {
+        int length = int(strlen(text));
+        if (length > most) { length = most; while (length > 0 && text[length] != ' ') --length; if (!length) length = most; }
+        char line[most + 1];
+        memcpy(line, text, length);
+        line[length] = 0;
+        canvas.Label(400, y, line, Fit(line, 21, 760, canvas.square), {0.92f, 0.93f, 0.92f}, 1, true);
+        text += length;
+        while (*text == ' ') ++text;
+        y += 30;
+    }
+    Button(canvas, {310, 470, 180, 40}, "OK", true);
+}
+
 // ---- Before the game: everybody gathers, and the host starts it
 struct Gathering
 {
