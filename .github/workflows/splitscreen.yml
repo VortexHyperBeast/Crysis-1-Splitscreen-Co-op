@@ -47,13 +47,13 @@ jobs:
           $sdkPath = (Resolve-Path 'research\repos\c1-mod-sdk').Path
           & $cmake -S . -B build/x64-Release -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_MAKE_PROGRAM=$ninja" "-DFETCHCONTENT_SOURCE_DIR_CRYSIS_SDK=$sdkPath"
           if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
-          & $cmake --build build/x64-Release --parallel 4
-          if ($LASTEXITCODE -ne 0) { throw 'CMake build failed.' }
           # The players' own buttons and their page, without the game.
           cl /nologo /std:c++17 /EHsc /W3 /WX /D_CRT_SECURE_NO_WARNINGS /ICode scripts/controls-test.cpp /Fo:build\ /Fe:build\controls-test.exe
           if ($LASTEXITCODE -ne 0) { throw 'controls-test does not compile.' }
           & build\controls-test.exe
           if ($LASTEXITCODE -ne 0) { throw 'controls-test failed.' }
+          & $cmake --build build/x64-Release --parallel 4
+          if ($LASTEXITCODE -ne 0) { throw 'CMake build failed.' }
 
       # avifil32.dll beside the game: PLAY in Steam opens the co-op (Code/Start). Built and tried for both.
       - name: Build and test the start from the game's own exe

@@ -225,7 +225,7 @@ int main(int count, char** values)
     {
         const std::string what = values[4];
         Print canvas;
-        canvas.square = atof(values[3]) * 800 / (atof(values[2]) * 600);
+        canvas.square = float(atof(values[3]) * 800 / (atof(values[2]) * 600));
         Player p;
         TestHost keys;
         if (what == "keys" || what == "sticks") { p.page.Open(&p.controls, &keys, 1, true, p.now); p.Frame(); }

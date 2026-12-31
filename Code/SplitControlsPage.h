@@ -17,7 +17,7 @@ using SplitArt::Fit;
 
 enum Tab { Tab_Foot, Tab_Vehicle, Tab_Sticks, Tab_Layouts, Tab_Keys, Tab_Count };
 enum StickRow { Row_Look, Row_LookX, Row_LookY, Row_LookAim, Row_Invert, Row_Swap, Row_DeadMove, Row_DeadLook, Row_Sprint, Row_AimHold, Row_Vibration, Row_Names, StickRow_Count };
-enum { kRows = 10 };   // rows that are seen at once
+static const int kRows = 10;   // rows that are seen at once
 
 // What belongs to the game and not to the player's controls file.
 struct Host
