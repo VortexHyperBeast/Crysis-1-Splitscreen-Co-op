@@ -128,7 +128,25 @@ public partial class Driver
         File.Move(file + ".new", file);
     }
     void Server(string command) { WriteWhole(Path.Combine(m_data, "Server", "commands.txt"), command + "\r\n"); }
-    void Mouse(string command) { m_menu.Mark(); WriteWhole(Path.Combine(m_data, "mouse.txt"), command + "\r\n"); }
+    // Another program can keep the front for itself (AsHotplugCtrl on ROG-ALLY-1): then the keys and clicks are fed into
+    // the game by its test command. What Windows itself does with a key or a click is not tested that way.
+    bool m_fed;
+    bool Feeds(Process window)
+    {
+        if (m_fed || Win.Bring(window)) return m_fed;
+        m_fed = true;
+        Result("keys and mouse", "LOOK", "no game window comes to the front (in front: " + Win.Front() + "): from here on they are fed into the game; the way through Windows is not tested");
+        return true;
+    }
+    void Mouse(string command)
+    {
+        Process[] windows = Process.GetProcessesByName("CrysisSplitScreen");
+        bool fed = windows.Length > 0 && Feeds(windows[0]);
+        m_menu.Mark();
+        WriteWhole(Path.Combine(m_data, "mouse.txt"), (fed ? "feed " : "") + command + "\r\n");
+    }
+    // The same for a player's window in the game.
+    void MouseIn(int player, string command) { WriteWhole(Path.Combine(m_data, "Player" + player, "mouse.txt"), (Feeds(Win.Player(player)) ? "feed " : "") + command + "\r\n"); }
     static string At(PointF at) { return ((int)Math.Round(at.X)) + "," + ((int)Math.Round(at.Y)); }
 
     void Settings(int players, int layout, int keyboard, int chapter)
@@ -284,7 +302,8 @@ public partial class Driver
             // test169 lost this one: the very first click after the start.
             Mouse("click more0");
             bool first = State("players=3", 5) != null;
-            Check("4 the first click counts", first, Line(m_menu.First(@"\[SplitTest\] MOUSE"), "no click in the log") + "; by Windows only: " + (m_menu.First("a click came from Windows only") != null) + "; " + Now());
+            if (m_fed && first) Result("4 the first click counts", "NOT RUN", "the click was fed, not made by Windows");
+            else Check("4 the first click counts", first, Line(m_menu.First(@"\[SplitTest\] MOUSE"), "no click in the log") + "; by Windows only: " + (m_menu.First("a click came from Windows only") != null) + "; " + Now());
             Players(2);
             string why = "";
             why += Click("more0", "players=3") + Click("less0", "players=2");
@@ -544,7 +563,7 @@ public partial class Driver
             m_scenes.Clear();
             Play(2, "Horizontal", 1, "x," + m_pads.Place(1));
             m_player[1].Mark();
-            if (!Win.Key(0x3F, 120)) { Say("In front: " + Win.Front()); SkipByAllOf(2); throw new Fail("F5 was not sent: the game was not in front but " + Win.Front()); }
+            KeyOne(0x3F, 120, false);
             Match vote = m_server.Wait("SKIP vote id=" + m_scene + " ", 4);
             Vote(2, Xbox360Button.B);
             Match done = Accepted(6);
@@ -553,16 +572,15 @@ public partial class Driver
         });
         Point("4 look speed", () =>
         {
-            string file = Path.Combine(m_data, "Player1", "mouse.txt");   // row 5 = Pause_LookSpeed in SplitMenu.h
             m_player[1].Mark();
-            WriteWhole(file, "key f2\r\n");
+            MouseIn(1, "key f2");
             m_player[1].Need("Pause menu opened", 8, "F2 did not open the pause menu");
             Thread.Sleep(800);
-            WriteWhole(file, "click less5" + "\r\n");
+            MouseIn(1, "click less5");   // row 5 = Pause_LookSpeed in SplitMenu.h
             Match down = m_player[1].Need(@"Look speed (\d+) -> (\d+)", 6, "the click on < of LOOK SPEED did nothing");
             int now = int.Parse(down.Groups[2].Value);
             m_player[1].Mark();
-            WriteWhole(file, "click more5" + "\r\n");
+            MouseIn(1, "click more5");
             Match up = m_player[1].Need(@"Look speed (\d+) -> (\d+)", 6, "the click on > of LOOK SPEED did nothing");
             bool good = (now < int.Parse(down.Groups[1].Value) || now == 10) && int.Parse(up.Groups[2].Value) > int.Parse(up.Groups[1].Value);
             Check("4 LOOK SPEED by mouse in the pause menu", good, "<: " + down.Value + "; >: " + up.Value);
@@ -821,6 +839,21 @@ public partial class Driver
         });
         CloseGame();
     }
+    // The dead come back by themselves after 15 s; "revive" only helps who lies on the ground.
+    void Alive(int player)
+    {
+        for (int i = 0; i < 15; ++i)
+        {
+            Log log = ServerNow();
+            Server("split_test status");
+            Match line = log.Wait(@"\[SplitTest\] player Player" + player + @" channel=\d+ health=(-?\d+) ", 8);
+            int health = line == null ? 0 : int.Parse(line.Groups[1].Value);
+            if (health > 20) return;
+            if (health > 0) Server("split_test revive " + player);
+            Thread.Sleep(2000);
+        }
+        throw new NotRun("player " + player + " did not come back to life within 40 s");
+    }
     // The two nanosuits (SplitLook.cpp). docs/online-check.md, "suit"
     void SuitGroup()
     {
@@ -875,13 +908,14 @@ public partial class Driver
                 string up = Shot("suit-revived");
                 Server("split_test kill 2");
                 Thread.Sleep(3000);
-                Server("split_test revive 2");
-                Thread.Sleep(4000);
+                Alive(2);
+                Thread.Sleep(3000);
                 Result("suit 4 looks", "LOOK", "pictures " + down + ", " + up + ", " + Shot("suit-respawned") + ": Korean each time, gun in hand");
             });
             Point("suit 5 waits for a vehicle", () =>
             {
                 for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                Alive(2);
                 m_server.Mark();
                 Server("split_test flat 2");
                 m_server.Need(@"\[SplitTest\] ride seated=1", 15, "player 2 did not get into the car");   // about 5 s
@@ -1269,9 +1303,11 @@ public partial class Driver
     // A key for player 1, the keyboard player of the host's PC.
     void KeyOne(byte scan, int milliseconds, bool extended)
     {
-        if (!Win.Bring(Win.Player(1))) throw new NotRun("player 1's window could not be brought to the front; in front: " + Win.Front());
-        Win.Hold(scan, milliseconds, extended);
-        Thread.Sleep(150);
+        if (!Feeds(Win.Player(1))) { Win.Hold(scan, milliseconds, extended); Thread.Sleep(150); return; }
+        var log = new Log(m_player[1].FullName);
+        log.Mark();
+        WriteWhole(Path.Combine(m_data, "Player1", "mouse.txt"), "feed hold " + (extended ? "x" : "") + scan + " " + milliseconds + "\r\n");
+        if (log.Wait(@"\[SplitTest\] MOUSE feed hold", 5 + milliseconds / 1000.0) == null) throw new NotRun("player 1's window did not take the fed key: is this build older than the test command \"feed\" (after test170)?");
     }
     class Place { public double X, Y, Z; public int Health, Seat; public string Vehicle; }
     static double Number(string text) { return double.Parse(text, System.Globalization.CultureInfo.InvariantCulture); }

@@ -1561,6 +1561,7 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
 
 bool CSplitMenu::MousePosition(float& x, float& y) const
 {
+    if (m_testMouse.fed && m_testMouse.step >= 0) { x = m_testMouse.atX; y = m_testMouse.atY; return true; }
     HWND window = gEnv->pRenderer ? static_cast<HWND>(gEnv->pRenderer->GetHWND()) : nullptr;
     POINT point = {};
     RECT client = {};
@@ -1913,6 +1914,29 @@ bool CSplitMenu::TestPoint(const char* name, float& x, float& y) const
     return area.w > 0;
 }
 
+namespace
+{
+// A test's key or click goes straight into the game's input: for a PC where another program keeps the front.
+bool FeedInput(EDeviceId device, int key, bool down)
+{
+    SInputSymbol* symbol = gEnv->pInput ? gEnv->pInput->LookupSymbol(device, EKeyId(key)) : nullptr;
+    if (!symbol) return false;
+    SInputEvent event;
+    symbol->PressEvent(down);
+    symbol->AssignTo(event);
+    gEnv->pInput->EnableEventPosting(true);   // off in a window that is not in front
+    gEnv->pInput->PostInputEvent(event);
+    return true;
+}
+
+// The engine numbers the keys in the order of their places on the keyboard up to F10.
+int KeyOfPlace(int scan, bool extended)
+{
+    if (extended) return scan == 0x48 ? eKI_Up : scan == 0x50 ? eKI_Down : scan == 0x4B ? eKI_Left : scan == 0x4D ? eKI_Right : -1;
+    return scan >= 1 && scan <= 0x44 ? eKI_Escape + scan - 1 : -1;
+}
+}
+
 void CSplitMenu::UpdateTestMouse()
 {
     STestMouse& test = m_testMouse;
@@ -1929,11 +1953,23 @@ void CSplitMenu::UpdateTestMouse()
         FILE* file = fopen(path.c_str(), "r");
         if (!file) return;
         char verb[16] = "", from[32] = "", to[32] = "";
-        const int read = fscanf(file, "%15s %31s %31s", verb, from, to);
+        int read = fscanf(file, "%15s", verb);
+        // "feed click more0", "feed key f2", "feed hold 17 5000" (the key's place, x before it for the arrow keys; milliseconds)
+        test.fed = !stricmp(verb, "feed");
+        if (test.fed) read = fscanf(file, "%15s", verb);
+        if (read == 1) read = 1 + max(0, fscanf(file, "%31s %31s", from, to));
         fclose(file);
         DeleteFileA(path.c_str());
         test.drag = !stricmp(verb, "drag");
-        test.text.Format("%s %s %s", verb, from, to);
+        test.text.Format("%s%s %s %s", test.fed ? "feed " : "", verb, from, to);
+        if (test.fed && !stricmp(verb, "hold") && read == 3)
+        {
+            test.fedKey = KeyOfPlace(atoi(from[0] == 'x' ? from + 1 : from), from[0] == 'x');
+            if (test.fedKey < 0 || !FeedInput(eDI_Keyboard, test.fedKey, true)) { CryLogAlways("[SplitTest] MOUSE %s: no such key", test.text.c_str()); return; }
+            test.step = 20;
+            test.next = now + atoi(to) / 1000.0f;
+            return;
+        }
         if (!stricmp(verb, "key") && read >= 2)
         {
             static const struct { const char* name; int scan; bool extended; } keys[] = { { "esc", 0x01, false }, { "enter", 0x1C, false }, { "f2", 0x3C, false },
@@ -1941,6 +1977,14 @@ void CSplitMenu::UpdateTestMouse()
             for (const auto& key : keys)
                 if (!stricmp(key.name, from))
                 {
+                    if (test.fed)
+                    {
+                        test.fedKey = KeyOfPlace(key.scan, key.extended);
+                        if (!FeedInput(eDI_Keyboard, test.fedKey, true)) { CryLogAlways("[SplitTest] MOUSE %s: no such key", test.text.c_str()); return; }
+                        test.step = 20;
+                        test.next = now + 0.1f;
+                        return;
+                    }
                     // Keys go to the window in front, which must be this one.
                     if (GetForegroundWindow() != static_cast<HWND>(gEnv->pRenderer->GetHWND()))
                     {
@@ -1965,7 +2009,8 @@ void CSplitMenu::UpdateTestMouse()
     // 0 = to the place, 1 = press, 2-11 = drag, 12 = let go; 20 = let the key go.
     if (test.step == 20)
     {
-        keybd_event(0, BYTE(test.scan), test.flags | KEYEVENTF_KEYUP, 0);
+        if (test.fed) FeedInput(eDI_Keyboard, test.fedKey, false);
+        else keybd_event(0, BYTE(test.scan), test.flags | KEYEVENTF_KEYUP, 0);
         CryLogAlways("[SplitTest] MOUSE %s: sent", test.text.c_str());
         test.step = -1;
         return;
@@ -1975,6 +2020,26 @@ void CSplitMenu::UpdateTestMouse()
     RECT client = {};
     if (!window || !GetClientRect(window, &client)) { test.step = -1; return; }
     const float part = test.drag && test.step >= 2 ? min(1.0f, (test.step - 1) / 10.0f) : 0;
+    if (test.fed)
+    {
+        // The main menu's own buttons listen to the hardware mouse, everything of ours to the input.
+        test.atX = test.x + (test.toX - test.x) * part;
+        test.atY = test.y + (test.toY - test.y) * part;
+        const bool flash = !m_open && !m_inGame;
+        const int px = int(test.atX * gEnv->pRenderer->GetWidth() / 800.0f), py = int(test.atY * gEnv->pRenderer->GetHeight() / 600.0f);
+        if (test.step == 1)
+        {
+            if (flash) ButtonMouse(px, py, HARDWAREMOUSEEVENT_LBUTTONDOWN);
+            else FeedInput(eDI_Mouse, eKI_Mouse1, true);
+            if (!test.drag) test.step = 11;
+        }
+        if (test.step < 12) { ++test.step; return; }
+        if (flash) ButtonMouse(px, py, HARDWAREMOUSEEVENT_LBUTTONUP);
+        else FeedInput(eDI_Mouse, eKI_Mouse1, false);
+        CryLogAlways("[SplitTest] MOUSE %s: sent at %.0f,%.0f", test.text.c_str(), test.atX, test.atY);
+        test.step = -1;
+        return;
+    }
     POINT point = { LONG((test.x + (test.toX - test.x) * part) * client.right / 800.0f), LONG((test.y + (test.toY - test.y) * part) * client.bottom / 600.0f) };
     ClientToScreen(window, &point);
     SetCursorPos(point.x, point.y);
