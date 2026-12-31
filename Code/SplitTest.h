@@ -52,6 +52,7 @@ class CCoopRules;
 //   split_test beside <player> <id> [side] [gap]  the player on foot beside a vehicle or gun, looking at it: side 0 right, 1 left, 2 behind, 3 in front
 //   split_test seat <player> <id> <seat> straight into that seat, out of any other first; several players at once. Answer "SEAT Player2 ... ok=1"
 //   split_test stands <player> <id>      after getting out: "STANDS" says whether they are inside the vehicle's outline, how high above a floor
+//   split_test fired <player> [seconds]  counts what a player on foot fires, a fixed gun as well: "FIRED Player2 weapon=... mounted=1 shots=12"
 //   split_test wreck <id>                destroys the vehicle with everybody in it
 //   split_test back <player|all> <after> <hold>  holds BACK on that player's pad, <after> seconds from now, for <hold> seconds
 //   split_test sync <seconds>            the server and every window write what they have, five times a second, to sync.txt beside their log
