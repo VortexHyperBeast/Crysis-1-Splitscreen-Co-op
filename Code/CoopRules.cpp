@@ -1939,6 +1939,59 @@ void CCoopRules::CheckParked(const string& guid, const string& place)
     }
 }
 
+// Once a second: a player on foot who has stood still for 2 s is told to all windows, three times and then every 15 s.
+// On test158 and test159 one window sometimes showed somebody about 6 m from their place for as long as they stood there:
+// a body that rests sends nothing any more, whatever happened to its copy in that window since.
+void CCoopRules::SendStandChecks()
+{
+    static float s_next = 0;
+    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    if (now < s_next || !m_coop || SceneHolding()) return;
+    s_next = now + 1;
+    IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+    while (IActor* next = actors->Next())
+    {
+        if (!next->IsPlayer()) continue;
+        CActor* actor = static_cast<CActor*>(next);
+        const EntityId id = actor->GetEntityId();
+        if (actor->GetHealth() <= 0 || CCoopRevive::Downed(id) || actor->GetLinkedVehicle() || actor->GetLinkedEntity() || actor->GetEntity()->GetParent() || actor->GetSpectatorMode()) { m_standing.erase(id); continue; }
+        const Vec3 pos = actor->GetEntity()->GetWorldPos();
+        auto found = m_standing.find(id);
+        if (found == m_standing.end() || pos.GetDistance(found->second.pos) > 0.1f)
+        {
+            Standing& fresh = m_standing[id];
+            fresh = Standing();
+            fresh.pos = pos;
+            fresh.since = now;
+            continue;
+        }
+        Standing& player = found->second;
+        if (now - player.since < 2 || now < player.next) continue;
+        player.next = now + (++player.sent < 3 ? 2.0f : 15.0f);
+        string place;
+        place.Format("%.3f,%.3f,%.3f", pos.x, pos.y, pos.z);
+        SendFlowEvent(eFlow_StandCheck, actor->GetEntity()->GetName(), place);
+    }
+}
+
+// Client: somebody else stands there on the server. Twice in a row somewhere else here: they are put there.
+void CCoopRules::CheckStanding(const string& name, const string& place)
+{
+    IEntity* entity = gEnv->pEntitySystem->FindEntityByName(name.c_str());
+    CActor* actor = entity ? GetActorByEntityId(entity->GetId()) : nullptr;
+    Vec3 there;
+    if (!actor || !actor->IsPlayer() || actor->IsClient() || actor->GetLinkedVehicle() || entity->GetParent() || sscanf(place.c_str(), "%f,%f,%f", &there.x, &there.y, &there.z) != 3) return;
+    ParkedOff& off = m_standingOff[entity->GetId()];
+    const Vec3 here = entity->GetWorldPos();
+    const float away = here.GetDistance(there);
+    if (away < 0.75f || (off.seen && off.pos.GetDistance(there) > 0.5f)) { off.seen = 0; if (away < 0.75f) return; }
+    off.pos = there;
+    if (++off.seen < 2) return;
+    off.seen = 0;
+    CryLogAlways("[SplitScreen] %s stood %.1f m from where the server has them (%.1f,%.1f,%.1f instead of %.1f,%.1f,%.1f): put there", name.c_str(), away, here.x, here.y, here.z, there.x, there.y, there.z);
+    entity->SetPos(there);
+}
+
 // Once a second: names, pings and lost connections. A ping is only measured for players on other PCs; the way
 // through the launchers is part of it.
 void CCoopRules::SendPlayers()
@@ -2257,6 +2310,11 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
     if (params.kind == eFlow_ParkCheck)
     {
         CheckParked(params.text, params.arg);
+        return true;
+    }
+    if (params.kind == eFlow_StandCheck)
+    {
+        CheckStanding(params.text, params.arg);
         return true;
     }
     if (params.kind == eFlow_Players)
@@ -5883,6 +5941,7 @@ void CCoopRules::PostUpdate(float frameTime)
             UpdateSeatReturns();
             SendSeatChecks();
             SendParkChecks();
+            SendStandChecks();
             SendPlayers();
         }
         // Lua equips the multiplayer loadout after RevivePlayer returns. Replace
