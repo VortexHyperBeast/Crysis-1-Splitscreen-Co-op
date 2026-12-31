@@ -232,8 +232,7 @@ public partial class Driver
     void WriteTimeline(string name, string also)
     {
         string file = Path.Combine(m_out, name + "-timeline.txt");
-        string a = m_data, b = m_guestData;
-        int lines = Timeline.Write(file, new[] { "server", "w1", "w2", "w3", "w4" }, new[] { Path.Combine(a, "Server", "sync.txt"), Path.Combine(a, "Player1", "sync.txt"), Path.Combine(a, "Player2", "sync.txt"), Path.Combine(b, "Player1", "sync.txt"), Path.Combine(b, "Player2", "sync.txt") }, also);
+        int lines = Timeline.Write(file, new[] { "server", "w1", "w2", "w3", "w4" }, new[] { m_syncServer.Path }.Concat(m_syncWindow.Select(w => w.Path)).ToArray(), also);
         Say(lines + " lines in " + Path.GetFileName(file));
     }
 
@@ -264,20 +263,22 @@ public partial class Driver
         }
         return string.Join(", ", Enumerable.Range(0, 4).Select(i => "w" + (i + 1) + " " + (when[i] == 0 ? "NOT in " + seconds + " s:" + worst[i] : Text(when[i]) + " s")));
     }
-    // Whoever was moved or left a car far away: how long do the other windows show them at the old place, and does more bandwidth help?
-    void FarGroup() { TwoPcs("far start", (a, b, c, guest) =>
+    // Whoever was moved or left a car far away: how long do the other windows show them at the old place? The build's own
+    // bandwidth, the one the game has by itself (test153 and older), and the build's own again over a bad line.
+    void FarChecks(string own, bool online)
     {
-        SyncStart(a, b, guest, "Recovery");
-        SetLink(Links[0]);
-        // As the server starts with them, then plenty.
-        foreach (string setting in new[] { "as it is", "sv_bandwidth 1000000", "sv_packetRate 60" })
+        Server("sv_bandwidth");
+        Thread.Sleep(2500);
+        Say("far, the server starts with: " + Line(m_server.Last(@"sv_bandwidth\s*=[^\r\n]*"), "no answer"));
+        foreach (string name in online ? new[] { "own", "50000", "own, far away" } : new[] { "own", "50000" })
         {
-            Log log = ServerNow();
-            if (setting != "as it is") Server(setting);
-            foreach (string value in new[] { "sv_bandwidth", "sv_packetRate", "cl_bandwidth", "cl_packetRate" }) Server(value);
-            Thread.Sleep(2500);
-            Say("far " + setting + ": " + string.Join(" / ", log.All(@"(?:sv|cl)_(?:bandwidth|packetRate)[^\r\n]*").Select(m => m.Value)));
-            Point("far, " + setting + ": moved on foot", () =>
+            if (online) SetLink(name == "own, far away" ? Links[2] : Links[0]);
+            string value = name == "50000" ? "50000" : own;
+            Server("sv_bandwidth " + value);
+            Thread.Sleep(3000);
+            string title = "far, sv_bandwidth " + value + (name == "own, far away" ? ", far away: " : ": ");
+            Action<string, string> judge = (what, text) => Result(title + what, value == "50000" ? "LOOK" : text.Contains("NOT") ? "FAIL" : "PASS", text);
+            Point(title + "moved on foot", () =>
             {
                 string text = "";
                 foreach (var pair in new[] { new[] { 1, 3 }, new[] { 4, 1 }, new[] { 2, 4 } })
@@ -287,19 +288,55 @@ public partial class Driver
                     moved.Need(@"\[SplitTest\] front: Player", 10, "the two players could not be put together");
                     text += "front " + pair[0] + " " + pair[1] + ": " + Settled(40) + "; ";
                 }
-                Result("far, " + setting + ": moved on foot", text.Contains("NOT") ? "FAIL" : "PASS", text);
+                judge("moved on foot", text);
             });
-            Point("far, " + setting + ": out of a car", () =>
+            Point(title + "out of a car", () =>
             {
-                string way = Drive(3, 2), text = Settled(40);
-                Result("far, " + setting + ": out of a car", text.Contains("NOT") ? "FAIL" : "PASS", way + "; after getting out: " + text);
+                string way = Drive(3, 2);
+                judge("out of a car", way + "; after getting out: " + Settled(40));
             });
-            Point("far, " + setting + ": the same car again", () => Say(Drive(1, 4)));
+            Point(title + "the same car again", () => judge("the same car again", Drive(1, 4)));
+            // Moved cars that stand: every window has them there.
+            Thread.Sleep(12000);
+            Compared(title + "everything stands where it should", () => Bustle(8));
         }
+    }
+    void FarGroup() { TwoPcs("far start", (a, b, c, guest) =>
+    {
+        SyncStart(a, b, guest, "Recovery");
+        FarChecks("400000", true);
         WriteTimeline("far", "");
         var lines = guest.All("Online: connection ");
         Result("far traffic", "LOOK", string.Join(" / ", lines.Select(l => l.Value)));
     }); }
+    // The same in splitscreen: four players from one launcher, nothing online.
+    void FarSplitGroup()
+    {
+        Point("far splitscreen start", () =>
+        {
+            if (m_pads.Most < 3) throw new NotRun("needs 3 free controller places");
+            m_pads.Connect(3);
+            m_online = true;   // player 1 on the keyboard, 2 to 4 on the three pads
+            try
+            {
+                m_syncServer = new SyncFile("server", Path.Combine(m_data, "Server", "sync.txt"));
+                m_syncWindow = Enumerable.Range(1, 4).Select(p => new SyncFile("window " + p, Path.Combine(m_data, "Player" + p, "sync.txt"))).ToArray();
+                m_syncServer.Delete();
+                foreach (SyncFile file in m_syncWindow) file.Delete();
+                m_scenes.Clear();
+                Play(4, "Horizontal", 1, "x," + m_pads.List(3), "");
+                SkipByAll();
+                Settle();
+                m_link = new Link { Name = "splitscreen" };
+                Server("split_test sync 14400");
+                Thread.Sleep(6000);
+                if (m_syncServer.Newest() == null || m_syncWindow.Any(w => w.Newest() == null)) throw new NotRun("not everybody writes sync.txt");
+                FarChecks("1000000", false);
+                WriteTimeline("farsplit", "");
+            }
+            finally { CloseGame(); m_online = false; m_pads.ConnectAll(); }
+        });
+    }
     void SyncGroup() { TwoPcs("sync start", (a, b, c, guest) =>
     {
         SyncStart(a, b, guest, "Recovery");

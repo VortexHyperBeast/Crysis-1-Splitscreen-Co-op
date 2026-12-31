@@ -3,9 +3,9 @@
 ## Synchronization (test158 on; everything on one PC, two launchers, a made-up slow connection between them)
 
 ```
-powershell -ExecutionPolicy Bypass -File scripts\split-drive.ps1 -Crysis <folder> -ViGEm <folder> -Group sync,online,setup,skips
+powershell -ExecutionPolicy Bypass -File scripts\split-drive.ps1 -Crysis <folder> -ViGEm <folder> -Group farsplit,far
+powershell ... -Group sync,onlinemenu,setup,skips
 powershell ... -Group tour
-powershell ... -Group long
 ```
 
 S1. **sync** (about 30 minutes): start from two launchers; then over a home network (5 ms), a VPN (40 ms, 1 % lost) and far away (120 ms, 3 % lost)
@@ -14,7 +14,8 @@ S1. **sync** (about 30 minutes): start from two launchers; then over a home netw
     Each point compares the server with all four windows (positions, health, weapon, suit mode, seats, enemies, cars, doors, items, objectives, scene, time of day).
 S2. **tour** (about 45 minutes): the same comparison in every chapter after Recovery, over the VPN connection.
 S3. **long** (about 40 minutes): 30 minutes of play over the VPN connection: drop-outs, memory, frame rate, traffic.
-S5. **far** (about 12 minutes): somebody is moved or drives far away: how long do the other windows show them at the old place, and does more bandwidth help?
+S5. **farsplit** and **far** (about 12 and 15 minutes): four players in splitscreen, then from two launchers. Somebody is moved or drives far away:
+    how long do the other windows show them at the old place? With the build's own bandwidth: PASS or FAIL; with 50000 as in test153 and older: LOOK (the fault as it was).
     `sync`, `far` and `long` write a `...-timeline.txt`: every second in which a window had somebody elsewhere (`scripts/sync-timeline.ps1` does it for old files).
 S4. **online, setup, skips**: as before (joining and splitscreen unchanged).
 

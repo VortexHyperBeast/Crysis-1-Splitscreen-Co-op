@@ -523,7 +523,7 @@ class OnlineGuest
     // How good the connection is, for the log: once a minute.
     readonly object m_measure = new object();
     int m_pings, m_pongs, m_slowest, m_sum;
-    long m_out, m_in, m_since = Wire.Now;
+    long m_out, m_in, m_since = Wire.Now, m_second, m_inSecond, m_inMost;
     void Measured(int took) { lock (m_measure) { ++m_pongs; m_sum += took; m_slowest = Math.Max(m_slowest, took); } }
     void Report()
     {
@@ -534,9 +534,9 @@ class OnlineGuest
             // The newest one is still on its way.
             int lost = Math.Max(0, m_pings - 1 - m_pongs);
             m_say("Online: connection " + (m_pongs == 0 ? "without an answer" : m_sum / m_pongs + " ms, at most " + m_slowest + " ms") + ", " + lost + " of " + m_pings + " lost, " +
-                (int)(m_in / 1024 / seconds) + " KB/s in, " + (int)(m_out / 1024 / seconds) + " KB/s out");
+                (int)(m_in / 1024 / seconds) + " KB/s in (at most " + m_inMost / 1024 + "), " + (int)(m_out / 1024 / seconds) + " KB/s out");
             m_pings = m_pongs = m_slowest = m_sum = 0;
-            m_out = m_in = 0;
+            m_out = m_in = m_inMost = 0;
             m_since = Wire.Now;
         }
     }
@@ -745,7 +745,12 @@ class OnlineGuest
             try { length = m_socket.Receive(buffer); }
             catch (Exception) { if (m_closed) return; Thread.Sleep(5); continue; }
             if (length < 5) continue;
-            lock (m_measure) m_in += length;
+            lock (m_measure)
+            {
+                m_in += length;
+                if (Wire.Now / 1000 != m_second) { m_second = Wire.Now / 1000; m_inSecond = 0; }
+                m_inMost = Math.Max(m_inMost, m_inSecond += length);
+            }
             try
             {
                 if (m_link != null) m_link.Pass(1, buffer, length, late => Handle(late, late.Length));

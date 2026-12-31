@@ -5,7 +5,7 @@
 # pad (the keyboard player's pad goes off), faults (port taken, launcher killed, server stops three times),
 # online (two launchers as two PCs, 3 free controller places: controls, revive, car, scene, leaving, wrong code, LEAVE GAME by the host),
 # sync (four players from two launchers over a slow and lossy connection: server and windows compared; about 25 minutes), tour (the same
-# through all chapters, about 45 minutes), far (how long the other windows show somebody at an old place; about 12 minutes), long (30 minutes of play: drop-outs, memory, frame rate, traffic),
+# through all chapters, about 45 minutes), far (how long the other windows show somebody at an old place; about 15 minutes), farsplit (the same in splitscreen, four players), long (30 minutes of play: drop-outs, memory, frame rate, traffic),
 # onlinemenu (the ONLINE CO-OP menu by pad: HOST, waiting screen, CONTINUE, code, search, address), normal (the normal game with and without our files), steam (waits until PLAY is pressed in Steam).
 # Results: Crysis\_splittest\drive-<time>\RESULTS.txt, one line per point: PASS, FAIL, LOOK (a picture to look at) or NOT RUN.
 # Takes over mouse, keyboard and screen. It stops only game processes that began after it, and puts the co-op's
@@ -14,7 +14,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,
-    [ValidateSet('setup', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'tour', 'long', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
+    [ValidateSet('setup', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'tour', 'long', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
     [string]$Out
 )
 $ErrorActionPreference = 'Stop'

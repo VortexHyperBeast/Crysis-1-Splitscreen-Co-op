@@ -47,6 +47,7 @@ public class SyncFile
     readonly string m_path;
     long m_from;
     public readonly string Name;
+    public string Path { get { return m_path; } }
     public SyncFile(string name, string path) { Name = name; m_path = path; }
     public void Mark() { try { m_from = File.Exists(m_path) ? new FileInfo(m_path).Length : 0; using (var s = Open()) m_from = s.Length; } catch (IOException) { } }
     public void Delete() { try { File.Delete(m_path); } catch (IOException) { } m_from = 0; }
