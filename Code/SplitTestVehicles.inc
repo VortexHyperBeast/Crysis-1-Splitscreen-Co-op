@@ -82,46 +82,50 @@ void ListVehicles()
     CryLogAlways("[SplitTest] vehicles=%d mounts=%d level=%s", count, mounts, level && level->GetLevelInfo() ? level->GetLevelInfo()->GetName() : "none");
 }
 
-// Open water, 120 m long and 20 m wide, at least 3 m deep.
-bool DeepStrip(const Vec3& start, const Vec3& along)
+// Open water: so long, so wide to each side, at least so deep.
+bool DeepStrip(const Vec3& start, const Vec3& along, float length, float beam, float depth)
 {
     I3DEngine* world = gEnv->p3DEngine;
     const Vec3 across(along.y, -along.x, 0);
     const int size = world->GetTerrainSize();
-    for (float side : { 0.0f, -10.0f, 10.0f })
-        for (float distance = -10; distance <= 120; distance += 10)
+    for (float side : { 0.0f, -beam, beam })
+        for (float distance = -10; distance <= length; distance += 10)
         {
             Vec3 at = start + along * distance + across * side;
             if (at.x < 50 || at.y < 50 || at.x > size - 50 || at.y > size - 50) return false;
             at.z = world->GetTerrainElevation(at.x, at.y);
             const float water = world->GetWaterLevel(&at);
-            if (water < at.z + 3) return false;
+            if (water < at.z + depth) return false;
             ray_hit hit;
             if (gEnv->pPhysicalWorld->RayWorldIntersection(Vec3(at.x, at.y, water + 12), Vec3(0, 0, -14), ent_static, rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1)) return false;
         }
-    for (float distance = 0; distance <= 120; distance += 40)
+    for (float distance = 0; distance <= length; distance += 20)
         if (Forbidden(start + along * distance)) return false;
     return true;
 }
 
+// The open sea if there is some near, else a river or a small lake.
 bool FindWater(const Vec3& centre, Vec3& start, Vec3& along)
 {
-    for (int ring = 0; ring <= 60; ++ring)
-        for (int x = -ring; x <= ring; ++x)
-            for (int y = -ring; y <= ring; y += (x == -ring || x == ring || !ring) ? 1 : ring * 2)
-                for (int turn = 0; turn < 4; ++turn)
-                {
-                    start = centre + Vec3(x * 30.0f, y * 30.0f, 0);
-                    along = Matrix33::CreateRotationZ(turn * gf_PI * 0.5f).GetColumn1();
-                    if (!DeepStrip(start, along)) continue;
-                    start.z = gEnv->p3DEngine->GetWaterLevel(&start);
-                    return true;
-                }
+    const float sizes[3][4] = { { 30, 120, 10, 3 }, { 15, 70, 6, 2 }, { 10, 40, 4, 1.3f } };   // steps of the search, length, beam, depth
+    for (const float* size : sizes)
+        for (int ring = 0; ring <= 60; ++ring)
+            for (int x = -ring; x <= ring; ++x)
+                for (int y = -ring; y <= ring; y += (x == -ring || x == ring || !ring) ? 1 : ring * 2)
+                    for (int turn = 0; turn < 8; ++turn)
+                    {
+                        start = centre + Vec3(x * size[0], y * size[0], 0);
+                        along = Matrix33::CreateRotationZ(turn * gf_PI * 0.25f).GetColumn1();
+                        if (!DeepStrip(start, along, size[1], size[2], size[3])) continue;
+                        start.z = gEnv->p3DEngine->GetWaterLevel(&start);
+                        return true;
+                    }
     return false;
 }
 
 // A boat goes to open water, everything else to flat open ground, as near to where it stands as possible.
-void PlaceVehicle(IVehicle* vehicle)
+// crew: with whoever sits in it, to have an aircraft on the ground again.
+void PlaceVehicle(IVehicle* vehicle, bool crew)
 {
     IEntity* entity = vehicle->GetEntity();
     const char* kind = MoveKind(vehicle);
@@ -132,7 +136,7 @@ void PlaceVehicle(IVehicle* vehicle)
     }
     for (TVehicleSeatId id = 1; id <= TVehicleSeatId(vehicle->GetSeatCount()); ++id)
         if (IVehicleSeat* seat = vehicle->GetSeatById(id))
-            if (seat->GetPassenger()) { CryLogAlways("[SplitTest] place: no, somebody sits in it"); return; }
+            if (seat->GetPassenger() && !crew) { CryLogAlways("[SplitTest] place: no, somebody sits in it"); return; }
     const bool boat = !stricmp(kind, "sea");
     Vec3 start, along;
     if (boat ? !FindWater(entity->GetWorldPos(), start, along) : !FindFlat(entity->GetWorldPos(), start, along))
@@ -152,16 +156,28 @@ void PlaceVehicle(IVehicle* vehicle)
         hidden ? ", was hidden" : "");
 }
 
-// Where a player on foot stands beside a thing, and what they look at. side: 0 right, 1 left, 2 behind, 3 in front.
-Vec3 BesidePoint(IEntity* entity, int side, float gap, Vec3& middle, bool& swims)
+// Where a player on foot stands beside a thing, and what they look at. side: 0 right, 1 left, 2 behind, 3 in front, 4 the seat's own side.
+// Beside the hull itself, level with the seat if there is one: the box holds rotors and wings, its edge can be far from every door.
+Vec3 BesidePoint(IEntity* entity, int side, float gap, Vec3& middle, bool& swims, int seatId = 0)
 {
     AABB box;
     entity->GetLocalBounds(box);
     const Matrix34 tm = entity->GetWorldTM();
-    const Vec3 centre = box.GetCenter();
-    Vec3 at = centre;
-    if (side == 0) at.x = box.max.x + gap; else if (side == 1) at.x = box.min.x - gap;
-    else if (side == 2) at.y = box.min.y - gap; else at.y = box.max.y + gap;
+    Vec3 centre = box.GetCenter();
+    IVehicle* vehicle = seatId > 0 ? g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(entity->GetId()) : nullptr;
+    IVehicleSeat* seat = vehicle ? vehicle->GetSeatById(TVehicleSeatId(seatId)) : nullptr;
+    if (IVehicleHelper* sits = seat ? seat->GetSitHelper() : nullptr) centre = sits->GetVehicleTM().GetTranslation();
+    if (side == 4) side = centre.x >= box.GetCenter().x ? 0 : 1;
+    Vec3 at = centre, out(ZERO);
+    if (side == 0) { at.x = box.max.x; out.x = 1; } else if (side == 1) { at.x = box.min.x; out.x = -1; }
+    else if (side == 2) { at.y = box.min.y; out.y = -1; } else { at.y = box.max.y; out.y = 1; }
+    if (vehicle && entity->GetPhysics())
+    {
+        ray_hit hull;
+        const Vec3 from = tm.TransformPoint(at + out), to = tm.TransformPoint(centre);
+        if (gEnv->pPhysicalWorld->RayTraceEntity(entity->GetPhysics(), from, to - from, &hull)) at = tm.GetInverted().TransformPoint(hull.pt);
+    }
+    at += out * gap;
     middle = tm.TransformPoint(centre);
     at = tm.TransformPoint(at);
     const float water = gEnv->p3DEngine->GetWaterLevel(&at);
@@ -172,12 +188,12 @@ Vec3 BesidePoint(IEntity* entity, int side, float gap, Vec3& middle, bool& swims
     return at;
 }
 
-void Beside(CActor* player, IEntity* entity, int side, float gap)
+void Beside(CActor* player, IEntity* entity, int side, float gap, int seat)
 {
     if (player->GetLinkedVehicle()) { CryLogAlways("[SplitTest] beside: %s must be on foot", player->GetEntity()->GetName()); return; }
     Vec3 middle;
     bool swims = false;
-    const Vec3 at = BesidePoint(entity, side, gap, middle, swims);
+    const Vec3 at = BesidePoint(entity, side, gap, middle, swims, seat);
     Vec3 look = middle - at;
     look.z = 0;
     Rules()->MovePlayer(player, at, Ang3(Quat::CreateRotationVDir(look.GetNormalizedSafe(Vec3(0, 1, 0)))));
@@ -242,6 +258,18 @@ void UpdateSeating(float now)
     }
 }
 
+// The vehicle itself above the head, under the feet or within a hand's breadth of the body.
+bool Touches(IVehicle* vehicle, const Vec3& at)
+{
+    IPhysicalEntity* physics = vehicle->GetEntity()->GetPhysics();
+    if (!physics) return false;
+    ray_hit hit;
+    const Vec3 chest = at + Vec3(0, 0, 0.9f);
+    for (const Vec3& way : { Vec3(0, 0, 1.0f), Vec3(0, 0, -1.3f), Vec3(0.25f, 0, 0), Vec3(-0.25f, 0, 0), Vec3(0, 0.25f, 0), Vec3(0, -0.25f, 0) })
+        if (gEnv->pPhysicalWorld->RayTraceEntity(physics, chest, way, &hit)) return true;
+    return false;
+}
+
 // After getting out: beside the vehicle and on a floor or in the water, or on, in or below it?
 void Stands(CActor* player, IVehicle* vehicle)
 {
@@ -254,8 +282,8 @@ void Stands(CActor* player, IVehicle* vehicle)
     ray_hit hit;
     const bool floor = Solid(at + Vec3(0, 0, 0.5f), Vec3(0, 0, -30), hit);
     const float ground = gEnv->p3DEngine->GetTerrainElevation(at.x, at.y);
-    CryLogAlways("[SplitTest] STANDS %s health=%d invehicle=%d inside=%d away=%.1f above=%.1f overterrain=%.1f underwater=%.1f", player->GetEntity()->GetName(), player->GetHealth(),
-        player->GetLinkedVehicle() ? 1 : 0, inside ? 1 : 0, own.GetDistance(near_), floor ? at.z - hit.pt.z : 99.0f, at.z - ground, gEnv->p3DEngine->GetWaterLevel(&at) - at.z);
+    CryLogAlways("[SplitTest] STANDS %s health=%d invehicle=%d inside=%d away=%.1f above=%.1f overterrain=%.1f underwater=%.1f touches=%d", player->GetEntity()->GetName(), player->GetHealth(),
+        player->GetLinkedVehicle() ? 1 : 0, inside ? 1 : 0, own.GetDistance(near_), floor ? at.z - hit.pt.z : 99.0f, at.z - ground, gEnv->p3DEngine->GetWaterLevel(&at) - at.z, Touches(vehicle, at) ? 1 : 0);
 }
 
 void Wreck(IVehicle* vehicle)
@@ -284,11 +312,59 @@ void UpdateFired(float now)
     g_fired_by = 0;
 }
 
-// False = not one of these commands.
-bool VehicleCommand(const char* verb, const char* a, const char* b, const char* c, const char* d)
+// Every area of the mission's edge as its own script has it now (the properties alone don't tell: the story switches them), and whether
+// the player is inside. ForbiddenArea.lua keeps its own list of who is in; somebody missing there is hurt although they are in the right place.
+const char EdgeScript[] = R"lua(
+for i, area in pairs(System.GetEntitiesByClass("ForbiddenArea") or {}) do
+    local text = "";
+    local add = function(prefix, some)
+        for key, value in pairs(some) do
+            local kind = type(value);
+            if kind == "number" or kind == "boolean" or kind == "string" then text = text.." "..prefix..tostring(key).."="..tostring(value); end;
+        end;
+    end;
+    add("", area);
+    add("property.", area.Properties or {});
+    for key, value in pairs(area) do
+        if type(value) == "table" and key ~= "Properties" and key ~= "Server" and key ~= "Client" and key ~= "Editor" then
+            for name, one in pairs(value) do
+                local entity = type(one) == "userdata" and System.GetEntity(one) or nil;
+                if entity then text = text.." "..tostring(key).."["..tostring(name).."]="..entity:GetName(); end;
+            end;
+        end;
+    end;
+    System.LogAlways("[SplitTest] EDGE script "..area:GetName()..text);
+end;
+)lua";
+
+void Edge(CActor* player)
 {
+    const Vec3 at = player->GetEntity()->GetWorldPos();
+    int count = 0;
+    IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
+    while (IEntity* entity = entities->Next())
+    {
+        if (stricmp(entity->GetClass()->GetName(), "ForbiddenArea")) continue;
+        ++count;
+        IEntityAreaProxy* area = AreaOf(entity);
+        CryLogAlways("[SplitTest] EDGE %s player=%s within=%d", entity->GetName(), player->GetEntity()->GetName(), area ? (area->IsPointWithin(at, true) ? 1 : 0) : -1);
+    }
+    gEnv->pScriptSystem->ExecuteBuffer(EdgeScript, strlen(EdgeScript));
+    CryLogAlways("[SplitTest] EDGE areas=%d %s at %.1f,%.1f,%.1f forbidden=%d", count, player->GetEntity()->GetName(), at.x, at.y, at.z, Forbidden(at) ? 1 : 0);
+}
+
+// False = not one of these commands.
+bool VehicleCommand(const char* verb, const char* a, const char* b, const char* c, const char* d, const char* e)
+{
+    if (!stricmp(verb, "safe") && *a)
+    {
+        gEnv->pScriptSystem->SetGlobalValue("SplitTestSafe", atoi(a) != 0);   // read by HitScript
+        CryLogAlways("[SplitTest] safe: enemies and the edge of the mission %s players", atoi(a) ? "do not hurt" : "hurt");
+        return true;
+    }
+    if (!stricmp(verb, "edge") && *a) { if (CActor* actor = PlayerArg(a)) Edge(actor); return true; }
     if (!stricmp(verb, "vehicles")) { ListVehicles(); return true; }
-    if (!stricmp(verb, "place") && *a) { if (IVehicle* vehicle = VehicleArg(a)) PlaceVehicle(vehicle); return true; }
+    if (!stricmp(verb, "place") && *a) { if (IVehicle* vehicle = VehicleArg(a)) PlaceVehicle(vehicle, !stricmp(b, "crew")); return true; }
     if (!stricmp(verb, "wreck") && *a) { if (IVehicle* vehicle = VehicleArg(a)) Wreck(vehicle); return true; }
     if (!stricmp(verb, "fired") && *a)
     {
@@ -304,7 +380,7 @@ bool VehicleCommand(const char* verb, const char* a, const char* b, const char* 
     if ((!beside && !seat && !stands) || !*a || !*b) return false;
     CActor* player = PlayerArg(a);
     if (!player) return true;
-    if (beside) { if (IEntity* entity = ThingArg(b)) Beside(player, entity, atoi(c), *d ? float(atof(d)) : 1.0f); return true; }
+    if (beside) { if (IEntity* entity = ThingArg(b)) Beside(player, entity, atoi(c), *d ? float(atof(d)) : 1.0f, atoi(e)); return true; }
     IVehicle* vehicle = VehicleArg(b);
     if (vehicle && stands) Stands(player, vehicle);
     if (vehicle && seat)

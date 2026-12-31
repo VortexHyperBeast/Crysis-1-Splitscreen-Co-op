@@ -942,7 +942,9 @@ void LogSpeed(IActor* actor)
         movement ? movement->GetDamageRatio() : 0.0f, moves ? motion.submergedFraction : 0.0f);
 }
 
-// The mission's edge: ForbiddenArea.lua hurts whoever is inside, or outside when it is reversed.
+// The mission's edge: ForbiddenArea.lua hurts whoever is inside, or outside when it is reversed. It goes by a list that the engine's enter and
+// leave events keep, not by positions. An area without a shape of its own (another entity reports to it) is not seen here: test162 put vehicles
+// outside although this said yes. "split_test edge" shows which ones have none (within=-1).
 bool Forbidden(const Vec3& at)
 {
     IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
@@ -1393,6 +1395,12 @@ if rules and rules.coopDamageInstalled and rules.SplitTestProtection and not rul
     rules.ProcessActorDamage = function(self, hit)
         local target = hit.target;
         if not (target and target.actor and target.actor:IsPlayer()) then return damage(self, hit); end;
+        if SplitTestSafe and hit.type == "punish" then
+            local pos = target:GetWorldPos();
+            System.LogAlways(string.format("[SplitTest] edge hit player=%s pos=%.1f,%.1f,%.1f kept off", target:GetName(), pos.x, pos.y, pos.z));
+            return target.actor:GetHealth() <= 0;
+        end;
+        if SplitTestSafe and hit.shooter and hit.shooter.actor and not hit.shooter.actor:IsPlayer() then return target.actor:GetHealth() <= 0; end;
         local state = self:SplitTestProtection(target.id);
         local health = target.actor:GetHealth();
         local result = damage(self, hit);
@@ -1560,7 +1568,7 @@ void Command(IConsoleCmdArgs* args)
         Rules()->SendFlowEvent(CCoopRules::eFlow_TestBack, name, times);
         CryLogAlways("[SplitTest] back %s: %s", name.c_str(), times.c_str());
     }
-    else if (VehicleCommand(verb, arg(2), arg(3), arg(4), arg(5))) return;
+    else if (VehicleCommand(verb, arg(2), arg(3), arg(4), arg(5), arg(6))) return;
     else CryLogAlways("[SplitTest] unknown: %s (see SplitTest.h)", args->GetCommandLine());
 }
 }

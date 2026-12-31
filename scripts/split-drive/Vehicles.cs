@@ -22,6 +22,7 @@ public partial class Driver
     {
         public string Id, Class, Kind, Name;
         public bool Placed, Hidden, Wreck, Attached;
+        public double X, Y;
         public readonly List<SeatOf> Seats = new List<SeatOf>();
         public bool Empty { get { return Seats.All(s => s.Passenger == "none"); } }
         public SeatOf Wheel { get { return Seats.FirstOrDefault(s => s.Driver); } }
@@ -42,8 +43,8 @@ public partial class Driver
         Match end = log.Wait(@"\[SplitTest\] (vehicles=\d+ mounts=\d+|unknown: )", 15);
         if (end == null || end.Groups[1].Value.StartsWith("unknown")) throw new NotRun("this build has no \"split_test vehicles\"");
         var all = new List<Thing>();
-        foreach (Match m in log.All(@"\[SplitTest\] VEHICLE id=(\d+) class=(\S+) type=(\S+) placed=(\d) hidden=(\d) destroyed=(\d) attached=(\d) seats=\d+ pos=\S+ name=([^\r\n]*)"))
-            all.Add(new Thing { Id = m.Groups[1].Value, Class = m.Groups[2].Value, Kind = m.Groups[3].Value, Placed = m.Groups[4].Value == "1", Hidden = m.Groups[5].Value == "1", Wreck = m.Groups[6].Value == "1", Attached = m.Groups[7].Value == "1", Name = m.Groups[8].Value.Trim() });
+        foreach (Match m in log.All(@"\[SplitTest\] VEHICLE id=(\d+) class=(\S+) type=(\S+) placed=(\d) hidden=(\d) destroyed=(\d) attached=(\d) seats=\d+ pos=(-?[\d.]+),(-?[\d.]+),\S+ name=([^\r\n]*)"))
+            all.Add(new Thing { X = Number(m.Groups[8].Value), Y = Number(m.Groups[9].Value), Id = m.Groups[1].Value, Class = m.Groups[2].Value, Kind = m.Groups[3].Value, Placed = m.Groups[4].Value == "1", Hidden = m.Groups[5].Value == "1", Wreck = m.Groups[6].Value == "1", Attached = m.Groups[7].Value == "1", Name = m.Groups[10].Value.Trim() });
         foreach (Match m in log.All(@"\[SplitTest\] VSEAT id=(\d+) seat=(\d+) driver=(\d) gunner=(\d) locked=(\d) weapons=(\S+) label=(.*?) passenger=([^\r\n]*)"))
         {
             Thing owner = all.FirstOrDefault(v => v.Id == m.Groups[1].Value);
@@ -77,7 +78,7 @@ public partial class Driver
                 Play(players, "Horizontal", keys ? 1 : 0, (keys ? "x," : "") + m_pads.List(pads), "");
                 SkipByAll();
                 Settle();
-                Server("split_test sync 28800");
+                Server("split_test sync 28800\r\nsplit_test safe 1");   // enemies are not what is tested here; older builds don't know "safe"
                 Thread.Sleep(6000);
                 if (m_syncServer.Newest() == null || m_syncWindow.Any(w => w.Newest() == null)) throw new NotRun("not everybody writes sync.txt");
                 test();
@@ -140,21 +141,50 @@ public partial class Driver
         Thread.Sleep(milliseconds);
         m_pads.LeftStick(Slot(player), 0, 0);
     }
-    // On foot beside it, X. Side by side until they are in. False = nowhere.
-    bool GetIn(int player, Thing vehicle, out string how)
+    // What killed or hurt a player since the mark, from the server's log. "" = no hit.
+    static string Why(Log log, int player)
+    {
+        Match[] hits = log.All(@"\[SplitTest\] hit player=Player" + player + @" shooter=(\S+) type=(\S+) damage=(\S+) protection=\S+ health=(-?\d+)\S*?->(-?\d+)");
+        return string.Join(", ", hits.GroupBy(h => h.Groups[2].Value + " by " + (h.Groups[1].Value == "Player" + player ? "itself" : h.Groups[1].Value)).Select(g => g.Count() + "x " + g.Key + " (" + g.First().Groups[4].Value + " -> " + g.Last().Groups[5].Value + ")"));
+    }
+    // "punish" = ForbiddenArea.lua, the mission's edge. With "split_test edge" its lists go into edge.txt; the answer is the short form.
+    string Edge(int player)
+    {
+        Log log = ServerNow();
+        Server("split_test edge " + player);
+        Match end = log.Wait(@"\[SplitTest\] EDGE areas=(\d+) .*? forbidden=(\d)", 6);
+        if (end == null) return "this build cannot say where the edge is";
+        File.AppendAllLines(Path.Combine(m_out, "edge.txt"), new[] { "", DateTime.Now.ToString("HH:mm:ss") + " player " + player }.Concat(log.All(@"\[SplitTest\] EDGE ").Select(m => m.Value)));
+        return (end.Groups[2].Value == "1" ? "the spot IS outside the mission" : "the spot is INSIDE the mission by our own check") + ", " + end.Groups[1].Value + " areas in edge.txt";
+    }
+    // Before a step: everybody lives, and nobody is being hurt. One death must not spoil what comes after it.
+    void Ready(Thing vehicle)
+    {
+        Log log = ServerNow();
+        bool good;
+        string back = BackAgain(All.ToArray(), 60, out good);
+        if (!good) throw new NotRun("a player stays dead: " + back);
+        Spot[] now = Spots();
+        foreach (int p in All.Where(p => now[p].Health < 60)) { Thread.Sleep(3000); string why = Why(log, p); if (why.Contains("punish")) throw new NotRun("player " + p + " is being hurt here: " + why + "; " + Edge(p)); }
+        if (vehicle != null && Again(vehicle).Wreck) throw new NotRun("the vehicle is a wreck by now");
+    }
+    // On foot beside it, X. First where the seat is, then side by side until they are in. False = nowhere.
+    bool GetIn(int player, Thing vehicle, int seat, out string how)
     {
         how = "";
-        foreach (int side in new[] { 0, 1, 2, 3 })
+        m_player[player].Mark();
+        foreach (int side in new[] { 4, 0, 1, 2, 3 })
         {
-            Server("split_test beside " + player + " " + vehicle.Id + " " + side + " 0.9");
+            Server("split_test beside " + player + " " + vehicle.Id + " " + side + " 0.9 " + seat);
             Thread.Sleep(3500);
             Use(player);
             Thread.Sleep(2500);
             Spot at = Spots()[player];
-            if (at.Vehicle == vehicle.Name) { how = "player " + player + " on seat " + at.Seat + (side == 0 ? "" : " (from side " + side + ")"); return true; }
+            if (at.Vehicle == vehicle.Name) { how = "player " + player + " on seat " + at.Seat + (side == 4 ? "" : " (only from side " + side + ")"); return true; }
             if (at.Vehicle != "none") { how = "player " + player + " got into " + at.Vehicle + " instead"; return false; }
         }
-        how = "player " + player + " does NOT get in from any side";
+        // The window's own words: what the game offered at the last press, whether the vehicle was looked at, whether it asked the server.
+        how = "player " + player + " does NOT get in from any side (" + Line(m_player[player].Last(@"VEHICLE use on foot "), "its window saw no press beside a vehicle") + ")";
         return false;
     }
     // player -> seat, all at once. "" = everybody sits there.
@@ -181,7 +211,8 @@ public partial class Driver
             if (other != player && now[other].Vehicle == vehicle.Name && now[other].Seat == seat)
             {
                 int free = now[player].Vehicle == vehicle.Name ? now[player].Seat : vehicle.Seats.Where(s => !s.Locked && !All.Any(p => now[p].Vehicle == vehicle.Name && now[p].Seat == s.Number)).Select(s => s.Number).FirstOrDefault();
-                if (free == 0) return "seat " + seat + " is taken and no other is free; ";
+                // The only seat: whoever has it gets out and stays out.
+                if (free == 0) { Use(other); Thread.Sleep(3000); if (Spots()[other].Vehicle == vehicle.Name) return "seat " + seat + " is taken, no other is free and player " + other + " does not get out; "; continue; }
                 wishes[other] = free;
             }
         return Seat(vehicle, wishes);
@@ -306,8 +337,8 @@ public partial class Driver
                 Thread.Sleep(3000);
                 Log log = ServerNow();
                 Server("split_test stands " + p + " " + vehicle.Id);
-                Match at = log.Need(@"\[SplitTest\] STANDS Player" + p + @" health=(-?\d+) invehicle=(\d) inside=(\d) away=(-?[\d.]+) above=(-?[\d.]+) overterrain=(-?[\d.]+) underwater=(-?[\d.]+)", 10, "no answer to \"stands\"");
-                string bad = at.Groups[2].Value == "1" ? "X did NOT let them out" : int.Parse(at.Groups[1].Value) <= 0 ? "DIED" : at.Groups[3].Value == "1" ? "stands IN, ON or UNDER it" :
+                Match at = log.Need(@"\[SplitTest\] STANDS Player" + p + @" health=(-?\d+) invehicle=(\d) inside=(\d) away=(-?[\d.]+) above=(-?[\d.]+) overterrain=(-?[\d.]+) underwater=(-?[\d.]+)(?: touches=(\d))?", 10, "no answer to \"stands\"");
+                string bad = at.Groups[2].Value == "1" ? "X did NOT let them out" : int.Parse(at.Groups[1].Value) <= 0 ? "DIED" : (at.Groups[8].Success ? at.Groups[8].Value : at.Groups[3].Value) == "1" ? "stands IN, ON or UNDER it" + (at.Groups[8].Success ? "" : " (by its box, which holds rotors, wings and masts: this build cannot say more exactly)") :
                     Number(at.Groups[6].Value) < -1 && Number(at.Groups[5].Value) > 3 ? "is UNDER the ground" : Number(at.Groups[5].Value) > 2 && Number(at.Groups[7].Value) < 0.2 ? "hangs " + at.Groups[5].Value + " m above the floor" : "";
                 good = good && bad == "";
                 text += "player " + p + " (seat " + before[p].Seat + ") " + (bad == "" ? "fine, " + at.Groups[4].Value + " m from it" + (Number(at.Groups[7].Value) > 0.2 ? ", swims" : "") : bad) + "; ";
@@ -318,22 +349,64 @@ public partial class Driver
         Spot[] left = Spots();
         foreach (int p in All) if (left[p].Vehicle == vehicle.Name) { Say("player " + p + " is still in it: X once more"); Use(p); Thread.Sleep(2000); }
     }
+    static double Moved(Thing a, Thing b) { return Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y)); }
+    // Until the vehicle is 50 m away or the time is over: only the first 100 m are known to be free and inside the mission.
+    // Measured at the vehicle: a driver who dies comes back somewhere else.
+    double Ride(int driver, Thing vehicle, bool forward, double seconds)
+    {
+        double way = 0;
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed.TotalSeconds < seconds && way < 50) { Go(driver, forward, 1500); way = Math.Max(way, Moved(vehicle, Again(vehicle))); }
+        if (way >= 20) Go(driver, !forward, vehicle.Kind == "air" ? 300 : 1200);
+        return way;
+    }
     void DriveIt(string name, Thing vehicle, int driver)
     {
         Point(name, () =>
         {
             string text = "";
+            Log log = ServerNow();
+            vehicle = Again(vehicle);
             Spot[] before = Spots(), after = before;
-            bool same = Same(name, vehicle, () => Go(driver, true, 9000), out text);
+            double way = 0;
+            m_player[driver].Mark();
+            bool same = Same(name, vehicle, () => { way = Ride(driver, vehicle, true, vehicle.Kind == "air" ? 6 : 10); }, out text);
+            Thing now = Again(vehicle);
+            way = Math.Max(way, Moved(vehicle, now));
+            if (way < 10)
+            {
+                double back = Ride(driver, now, false, 6);
+                text += "; backwards " + Text(back) + " m";
+                way = Math.Max(way, back);
+                if (way < 10)
+                {
+                    Log speed = ServerNow();
+                    m_player[driver].Mark();
+                    Server("split_test speed " + driver);
+                    Thread.Sleep(1500);
+                    text += "; the server: " + Line(speed.Last(@"\[SplitTest\] (?i:speed)"), "nothing about its speed") + "; the driver's window: " + Line(m_player[driver].Last(@"\[SplitTest\] (?i:speed)"), "nothing");
+                }
+            }
             after = Spots();
-            double way = Way(before[driver], after[driver]);
-            if (way < 10) { Go(driver, false, 6000); Thread.Sleep(1500); Spot[] back = Spots(); text += "; backwards " + Text(Way(after[driver], back[driver])) + " m"; way = Math.Max(way, Way(after[driver], back[driver])); after = back; }
-            string lost = string.Join(", ", All.Where(p => before[p].Vehicle == vehicle.Name && after[p].Vehicle != vehicle.Name).Select(p => "player " + p + " fell out" + (after[p].Alive ? "" : " and died")));
-            text = "player " + driver + " moved it " + Text(way) + " m with " + All.Count(p => before[p].Vehicle == vehicle.Name) + " aboard" + (lost == "" ? "" : "; " + lost.ToUpperInvariant()) + "; " + text;
+            if (Again(vehicle).Wreck) text += "; IT IS A WRECK NOW";
+            string lost = string.Join(", ", All.Where(p => before[p].Vehicle == vehicle.Name && after[p].Vehicle != vehicle.Name).Select(p =>
+            {
+                string why = Why(log, p);
+                return "player " + p + (after[p].Alive && why == "" ? " fell out" : " died or was hurt: " + (why == "" ? "no hit in the server's log" : why) + (why.Contains("punish") ? ", " + Edge(p) : ""));
+            }));
+            text = "player " + driver + " moved it " + Text(way) + " m with " + All.Count(p => before[p].Vehicle == vehicle.Name) + " aboard" + (lost == "" ? "" : "; " + "LOST: " + lost) + "; " + text;
             // How a pad flies is not known here: what does not move in the air is for a person to look at.
             if (way < 10 && vehicle.Kind == "air") Result(name, "LOOK", text + "; picture " + Shot("air"));
             else Check(name, way >= 10 && same && lost == "", text);
         });
+    }
+    // The game took players for outside the mission: with "safe" that does no harm, but somebody has to look why.
+    void EdgeNote(string name, Log since)
+    {
+        Match[] hits = since.All(@"\[SplitTest\] edge hit player=Player(\d) pos=(\S+)");
+        if (hits.Length == 0) return;
+        Match last = hits.Last();
+        Result(name + "mission's edge", "LOOK", "the game takes players for outside the mission: " + string.Join(", ", hits.GroupBy(h => h.Groups[1].Value).Select(g => "player " + g.Key + " " + g.Count() + "x")) + ", last at " + last.Groups[2].Value + "; " + Edge(int.Parse(last.Groups[1].Value)));
     }
     void VehicleChecks(string at, Thing vehicle)
     {
@@ -342,15 +415,22 @@ public partial class Driver
         Say(vehicle + ", " + place);
         vehicle = Again(vehicle);
         int open = vehicle.Seats.Count(s => !s.Locked), boarding = Math.Min(open, m_players);
+        // The driver first, then one after the other to the next seat.
+        int[] doors = vehicle.Seats.Where(s => !s.Locked).OrderBy(s => !s.Driver).ThenBy(s => s.Number).Select(s => s.Number).ToArray();
         Point(name + "get in by X", () =>
         {
+            Ready(vehicle);
             string text = "";
             int inside = 0;
-            foreach (int p in PadsFirst.Take(boarding)) { string how; if (GetIn(p, vehicle, out how)) ++inside; text += how + "; "; }
+            Log log = ServerNow();
+            foreach (int p in PadsFirst.Take(boarding)) { string how; if (GetIn(p, vehicle, doors[inside], out how)) ++inside; text += how + "; "; }
+            Spot[] spots = Spots();
+            foreach (int p in All) { string why = Why(log, p); if (!spots[p].Alive || why != "") text += "player " + p + (spots[p].Alive ? " hurt: " : " DIED: ") + why + (why.Contains("punish") ? ", " + Edge(p) : "") + "; "; }
             Check(name + "get in by X", inside == boarding, text + inside + " of " + boarding + " in; picture " + Shot(vehicle.Class));
         });
         Point(name + "every seat", () =>
         {
+            Ready(vehicle);
             string text = "";
             bool good = true;
             int[] seats = vehicle.Seats.Where(s => !s.Locked).Select(s => s.Number).ToArray();
@@ -372,24 +452,35 @@ public partial class Driver
             string gun = name + "gun of seat " + seat.Number + " (" + (seat.Driver ? "driver" : seat.Label) + ")";
             Point(gun, () =>
             {
+                Ready(vehicle);
                 int player = PadsFirst[seat.Number % Math.Max(1, m_players - (m_online ? 1 : 0))];
                 string bad = Put(player, vehicle, seat.Number);
                 if (bad != "") throw new Fail(bad);
                 TryGun(gun, player);
             });
         }
-        if (vehicle.Wheel != null && !vehicle.Wheel.Locked)
+        // An aircraft is in the air after the flight: out of it before, while it still stands.
+        bool air = vehicle.Kind == "air";
+        Action crew = () =>
         {
-            int driver = PadsFirst[0];
-            Point(name + "drive", () =>
-            {
-                string bad = Put(driver, vehicle, vehicle.Wheel.Number);
-                if (bad != "") throw new Fail(bad);
-                DriveIt(name + "drive", vehicle, driver);
-            });
-        }
+            Ready(vehicle);
+            var wishes = new Dictionary<int, int>();
+            for (int i = 0; i < doors.Length && i < m_players; ++i) wishes[PadsFirst[i]] = doors[i];
+            // Fewer seats than players: whoever has one and is not meant to makes room.
+            Spot[] sit = Spots();
+            foreach (int p in All) if (!wishes.ContainsKey(p) && sit[p].Vehicle == vehicle.Name) { Use(p); Thread.Sleep(2500); }
+            string bad = Seat(vehicle, wishes);
+            if (bad != "") throw new Fail(bad);
+        };
+        if (air && Point(name + "get out", crew)) AllOut(name + "get out", vehicle);
+        if (vehicle.Wheel != null && !vehicle.Wheel.Locked && Point(name + "drive", crew)) DriveIt(name + "drive", vehicle, PadsFirst[0]);
         Thread.Sleep(3000);
-        AllOut(name + "get out", vehicle);
+        if (!air) { AllOut(name + "get out", vehicle); return; }
+        // Down again with everybody, then out without a check. An older build refuses: they jump, and Ready waits for them.
+        Server("split_test place " + vehicle.Id + " crew");
+        Thread.Sleep(5000);
+        Spot[] left = Spots();
+        foreach (int p in All) if (left[p].Vehicle == vehicle.Name) { Use(p); Thread.Sleep(2000); }
     }
     // Onslaught and Ascension put the players into vehicles themselves: those are tried as they sit.
     void AsSeated(string at)
@@ -428,7 +519,7 @@ public partial class Driver
             {
                 Thing one = vehicle;
                 NoScene();
-                if (Point(at + " " + one.Class, () => test(at, one))) { done.Add(one.Class); refused.Remove(one.Class); }
+                if (Point(at + " " + one.Class, () => { Log edge = ServerNow(); try { test(at, one); } finally { EdgeNote(at + " " + one.Class + ": ", edge); } })) { done.Add(one.Class); refused.Remove(one.Class); }
                 else refused[one.Class] = level + ": see its line above";
             }
             Result(at, "PASS", fresh.Count + " kinds had their turn here");
@@ -519,6 +610,8 @@ public partial class Driver
             if (bad != "") throw new NotRun(bad);
         };
         if (!Point(name + "crew", aboard)) return;
+        Action crewBack = aboard;
+        aboard = () => { Ready(vehicle); crewBack(); };
         SeatOf wheel = open.FirstOrDefault(s => s.Driver), gunner = open.FirstOrDefault(s => !s.Driver && s.Weapons != "none"), rider = open.LastOrDefault(s => !s.Driver && s.Weapons == "none");
         if (m_players > 1 && wheel != null) DieIn(name + "the driver dies", vehicle, crew[0], wheel.Number);
         if (m_players > 1 && gunner != null) { Point(name + "crew again", aboard); DieIn(name + "the gunner dies", vehicle, crew[crew.Length > 1 ? 1 : 0], gunner.Number); }

@@ -49,10 +49,15 @@ class CCoopRules;
 //                                        5-8 s the same given straight to the vehicle. Only the second moves the gun = the pad bindings are at fault
 //   split_test suit <player> korean|american  as if that player had chosen this suit in the pause menu (not saved)
 //   split_test vehicles                  every vehicle ("VEHICLE"), each of its seats ("VSEAT") and every fixed gun ("MOUNT") of the level as it is now
-//   split_test place <id>                that empty vehicle to flat open ground, a boat to open water, near to where it stood; <id> from "vehicles"
-//   split_test beside <player> <id> [side] [gap]  the player on foot beside a vehicle or gun, looking at it: side 0 right, 1 left, 2 behind, 3 in front
+//   split_test place <id> [crew]         that empty vehicle to flat open ground, a boat to open water, near to where it stood; <id> from "vehicles";
+//                                        crew = also with people in it, to have an aircraft on the ground again
+//   split_test beside <player> <id> [side] [gap] [seat]  the player on foot beside a vehicle or gun, looking at it: side 0 right, 1 left, 2 behind,
+//                                        3 in front, 4 where that seat is; with a seat beside the hull there, not beside the edge of the box
+//   split_test safe 1|0                  neither enemies nor the mission's edge (ForbiddenArea.lua) hurt players, but the edge is logged ("edge hit"); falls and
+//                                        crashes still hurt
+//   split_test edge <player>             the areas of the mission's edge ("EDGE"): settings now, who is on their lists, whether the player is inside
 //   split_test seat <player> <id> <seat> straight into that seat, out of any other first; several players at once. Answer "SEAT Player2 ... ok=1"
-//   split_test stands <player> <id>      after getting out: "STANDS" says whether they are inside the vehicle's outline, how high above a floor
+//   split_test stands <player> <id>      after getting out: "STANDS" says whether they are inside the vehicle's outline, touch it, how high above a floor
 //   split_test fired <player> [seconds]  counts what a player on foot fires, a fixed gun as well: "FIRED Player2 weapon=... mounted=1 shots=12"
 //   split_test wreck <id>                destroys the vehicle with everybody in it
 //   split_test back <player|all> <after> <hold>  holds BACK on that player's pad, <after> seconds from now, for <hold> seconds
