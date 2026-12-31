@@ -215,13 +215,7 @@ public static class Setup
     {
         double letter = 19 * 0.5 * Math.Min(square, 1);
         int index = right ? 3 + value.Length + 2 : 0;
-        return new PointF((float)(42 + (index + 0.5) * letter), 97 + row * 40);
-    }
-    public static PointF PauseArrow(int lookSpeed, bool right, double square)
-    {
-        string text = "LOOK SPEED   <  " + lookSpeed + "  >";
-        double letter = 22 * 0.5 * square, left = 400 - text.Length * letter / 2;
-        return new PointF((float)(left + (text.IndexOf(right ? '>' : '<') + 0.5) * letter), 112 + 56 + 2 * 46 + 23);
+        return new PointF((float)(42 + (index + 0.5) * letter), 96 + row * 36);   // kRowY, kRowH, kRowStep in SplitMenu.cpp
     }
     // Nothing to press here: below the rows and the pads, above START GAME.
     public static bool Empty(double x, double y) { return y > 404 && y < 490; }

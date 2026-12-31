@@ -270,7 +270,7 @@ private:
     // -split_test: clicks and drags with the real mouse, read from a file ("click button", "drag pad2 player1").
     void UpdateTestMouse();
     bool TestPoint(const char* name, float& x, float& y) const;
-    struct STestMouse { bool drag = false; int step = -1, scan = 0; unsigned long flags = 0; float x = 0, y = 0, toX = 0, toY = 0, next = 0; string text; } m_testMouse;
+    struct STestMouse { bool drag = false; int step = -1, scan = 0; unsigned long flags = 0; float x = 0, y = 0, toX = 0, toY = 0, next = 0; bool front = false; string text; } m_testMouse;
     void LogState(bool mainMenu);   // -split_test: the screen in words, for test scripts
     string m_loggedState;
     int m_reached = -1;   // chapter the last session reached (progress.cfg), or -1

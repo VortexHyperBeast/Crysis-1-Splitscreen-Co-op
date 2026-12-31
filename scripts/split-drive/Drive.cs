@@ -256,18 +256,24 @@ public partial class Driver
         int one = m_pads.Place(0), two = m_pads.Place(1), three = m_pads.Place(2);
         Launch(LauncherExe, "-TestHelpers");
         MenuUp();
+        Say(Line(m_menu.Last("Main menu has the keyboard"), "Menu.log does not say who has the keyboard"));
         OpenSetup();
 
         Point("4 mouse", () =>
         {
+            // A click into a window that is not in front only brings it there: the first one goes to an empty place.
+            Mouse("click 400,450");
+            Match first = m_menu.Wait(@"\[SplitTest\] MOUSE[^\r\n]*", 5);
+            Say("First click: " + Line(first, "not in the log") + "; in front now: " + Win.Front());
             string why = "";
-            why += Click(Setup.Arrow(0, "2", true, square), "players=3") + Click(Setup.Arrow(0, "3", false, square), "players=2");
-            why += Click(Setup.Arrow(1, "TOP / BOTTOM", true, square), "screen=Vertical") + Click(Setup.Arrow(1, "SIDE BY SIDE", false, square), "screen=Horizontal");
-            why += Click(Setup.Arrow(4, "NORMAL", true, square), "difficulty=HARD") + Click(Setup.Arrow(4, "HARD", false, square), "difficulty=NORMAL");
+            why += Click("more0", "players=3") + Click("less0", "players=2");
+            why += Click("more1", "screen=Vertical") + Click("less1", "screen=Horizontal");
+            why += Click("more4", "difficulty=HARD") + Click("less4", "difficulty=NORMAL");
             Check("4 mouse on < and >", why == "", why == "" ? "PLAYERS 2>3>2, SCREEN there and back, DIFFICULTY NORMAL>HARD>NORMAL" : why);
         });
         Point("5 swap", () =>
         {
+            Players(2);
             m_menu.Mark();
             Drag(0, Setup.Player(2, 0, false), Setup.Player(2, 1, false), false);
             Match state = State("pads=" + two + "," + one + ",", 3);
@@ -305,7 +311,8 @@ public partial class Driver
         {
             Thread.Sleep(5600);
             m_menu.Mark();
-            Mouse("click " + At(Setup.Arrow(0, "2", true, square)));
+            Players(2);
+            Mouse("click more0");
             if (State("players=3", 5) == null) throw new Fail("could not set 3 players");
             Drag(2, Setup.Tray(three), Setup.Player(3, 2, false), false);
             Match line = m_menu.Wait("Menu: pad " + (three + 1) + " dragged to player 3", 2), state = State(@"pads=-?\d,-?\d," + three + ",", 3);
@@ -315,6 +322,7 @@ public partial class Driver
         Point("4 RT", () =>
         {
             Thread.Sleep(5600);
+            Players(3);
             int own = PadsNow().Split(',').ToList().IndexOf(one.ToString());
             Pointer pointer = new Pointer(m_pads, m_menu, 0, square, own < 0 ? Setup.Tray(one) : Setup.Player(3, own, false));
             string why = Press(pointer, Setup.Arrow(0, "3", false, square), "players=2") + Press(pointer, Setup.Arrow(0, "2", true, square), "players=3") + Press(pointer, Setup.Arrow(0, "3", false, square), "players=2");
@@ -327,7 +335,7 @@ public partial class Driver
             Thread.Sleep(5600);
             int own = PadsNow().Split(',').ToList().IndexOf(one.ToString()), players = int.Parse(Regex.Match(Now(), @"players=(\d)").Groups[1].Value);
             Pointer pointer = new Pointer(m_pads, m_menu, 0, square, own < 0 ? Setup.Tray(one) : Setup.Player(players, own, false));
-            pointer.Go(new PointF(300, 520));
+            pointer.Go(new PointF(210, 520));
             Match line;
             pointer.Press(80, out line);
             Match start = m_menu.Wait(@"\[SplitScreen\] Menu START:", 5);
@@ -366,13 +374,23 @@ public partial class Driver
         return last == null ? m_lastState : m_lastState = last.Value;
     }
     string PadsNow() { return Regex.Match(Now(), @"pads=([-\d,]+)").Groups[1].Value; }
-    string Click(PointF at, string wanted)
+    string Click(string at, string wanted)
     {
-        Mouse("click " + At(at));
+        Mouse("click " + at);
         bool good = State(wanted, 5) != null;
-        Match sent = m_menu.First(@"\[SplitTest\] MOUSE");
+        Match sent = m_menu.First(@"\[SplitTest\] MOUSE[^\r\n]*");
         Thread.Sleep(300);
-        return good ? "" : "click at " + At(at) + " did not give " + wanted + " (" + (sent == null ? "no click in the log" : sent.Value) + "; " + Now() + "). ";
+        return good ? "" : "click at " + at + " did not give " + wanted + " (" + (sent == null ? "no click in the log" : sent.Value) + "; " + Now() + "). ";
+    }
+    // One failed point does not spoil the next ones: the number of players is what they expect.
+    void Players(int wanted)
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            int now = int.Parse(Regex.Match(Now(), @"players=(\d)").Groups[1].Value);
+            if (now == wanted) return;
+            Click(now < wanted ? "more0" : "less0", "players=" + (now < wanted ? now + 1 : now - 1));
+        }
     }
     string Press(Pointer pointer, PointF at, string wanted)
     {
@@ -514,18 +532,16 @@ public partial class Driver
         });
         Point("4 look speed", () =>
         {
-            Rectangle view = View(1);
-            double square = Setup.Square(view.Width, view.Height);
-            string file = Path.Combine(m_data, "Player1", "mouse.txt");
+            string file = Path.Combine(m_data, "Player1", "mouse.txt");   // row 5 = Pause_LookSpeed in SplitMenu.h
             m_player[1].Mark();
             WriteWhole(file, "key f2\r\n");
             m_player[1].Need("Pause menu opened", 8, "F2 did not open the pause menu");
             Thread.Sleep(800);
-            WriteWhole(file, "click " + At(Setup.PauseArrow(50, false, square)) + "\r\n");
+            WriteWhole(file, "click less5" + "\r\n");
             Match down = m_player[1].Need(@"Look speed (\d+) -> (\d+)", 6, "the click on < of LOOK SPEED did nothing");
             int now = int.Parse(down.Groups[2].Value);
             m_player[1].Mark();
-            WriteWhole(file, "click " + At(Setup.PauseArrow(now, true, square)) + "\r\n");
+            WriteWhole(file, "click more5" + "\r\n");
             Match up = m_player[1].Need(@"Look speed (\d+) -> (\d+)", 6, "the click on > of LOOK SPEED did nothing");
             bool good = (now < int.Parse(down.Groups[1].Value) || now == 10) && int.Parse(up.Groups[2].Value) > int.Parse(up.Groups[1].Value);
             Check("4 LOOK SPEED by mouse in the pause menu", good, "<: " + down.Value + "; >: " + up.Value);
@@ -845,8 +861,10 @@ public partial class Driver
             Point("suit 5 waits for a vehicle", () =>
             {
                 for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                m_server.Mark();
                 Server("split_test flat 2");
-                Thread.Sleep(5000);
+                m_server.Need(@"\[SplitTest\] ride seated=1", 15, "player 2 did not get into the car");   // about 5 s
+                Thread.Sleep(2000);
                 Server("split_test suit 2 american");
                 Match early = m_player[1].Wait("Suit of Player2: AMERICAN", 8);
                 string seat = Shot("suit-seat");
@@ -938,7 +956,8 @@ public partial class Driver
             });
             Point("names 2 pause menu", () =>
             {
-                Match list = m_player[1].Need(@"Players: 1=([^,\r\n]*), 2=([^,\r\n]*)", 20, "player 1's window has no list of the players");
+                // A name comes a moment after its player: the first line may still say PLAYER 2.
+                Match list = m_player[1].Wait(@"Players: 1=([^,\r\n]*), 2=(AB)\b", 20) ?? m_player[1].Need(@"Players: 1=([^,\r\n]*), 2=([^,\r\n]*)", 1, "player 1's window has no list of the players");
                 m_player[1].Mark();
                 m_pads.Tap(0, Xbox360Button.Back);
                 m_player[1].Need("Pause menu opened", 5, "BACK did not open the pause menu of player 1");
@@ -952,7 +971,7 @@ public partial class Driver
                 string typing = Shot("names-pause-typing");
                 m_pads.Tap(0, Xbox360Button.Start);
                 bool other = m_player[2].Wait(@"Players: 1=K, 2=AB", 8) != null;
-                Check("names 2 list and own name", list.Groups[2].Value == "AB" && text != null && other, "first list: " + list.Value + "; typed: " + (text != null) + "; player 2's window knows it: " + other + "; pictures " + picture + ", " + typing);
+                Check("names 2 list and own name", list.Groups[2].Value == "AB" && text != null && other, "list: " + list.Value + "; typed: " + (text != null) + "; player 2's window knows it: " + other + "; pictures " + picture + ", " + typing);
                 PauseRow(1, "BUTTON NAMES");
                 m_pads.Tap(0, Xbox360Button.Right);
                 bool symbols = m_player[1].Wait(@"PAUSE open=1 [^\r\n]*buttons=PLAYSTATION", 4) != null;

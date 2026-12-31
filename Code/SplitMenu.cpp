@@ -1797,6 +1797,36 @@ bool CSplitMenu::TestPoint(const char* name, float& x, float& y) const
     const int number = !strnicmp(name, "player", 6) ? atoi(name + 6) : !strnicmp(name, "pad", 3) ? atoi(name + 3) : 0;
     const bool pad = !strnicmp(name, "pad", 3);
     if (sscanf(name, "%f,%f", &x, &y) == 2) return true;
+    // "less4" / "more4": the arrows of row 4, on the setup screen or in the pause menu.
+    const bool less = !strnicmp(name, "less", 4), more = !strnicmp(name, "more", 4);
+    if (less || more)
+    {
+        const int row = atoi(name + 4);
+        const float square = (gEnv->pRenderer->GetHeight() * 800.0f) / (gEnv->pRenderer->GetWidth() * 600.0f);
+        string text;
+        float left = 0, size = 19, wide = min(square, 1.0f);
+        if (m_open && m_page == Page_Setup && row >= 0 && row < Row_Start)
+        {
+            float w, h;
+            RowRect(row, left, y, w, h);
+            text = RowText(row);
+            left += 12;
+            y += h * 0.5f;
+        }
+        else if (!m_open && m_paused && !m_team && row >= 0 && row < Pause_Count)
+        {
+            const SplitPlayers::Places place = SplitPlayers::Place(square, Pause_Count);
+            text = PauseText(row);
+            size = SplitArt::Fit(text.c_str(), 22, place.w - 36 * square, square);
+            wide = square;
+            left = place.x + place.w * 0.5f - SplitArt::TextWidth(text.c_str(), size, square) * 0.5f;
+            y = place.y + place.top + row * place.step + (place.step - 8) * 0.5f;
+        }
+        const char* arrow = less ? strchr(text.c_str(), '<') : strrchr(text.c_str(), '>');
+        if (!arrow) return false;
+        x = left + (arrow - text.c_str() + 0.5f) * size * 0.5f * wide;
+        return true;
+    }
     if (!stricmp(name, "button"))
     {
         const SplitArt::Area area = SplitArt::MainButtonArea();
@@ -1934,12 +1964,13 @@ void CSplitMenu::UpdateTestMouse()
             test.step = -1;
             return;
         }
+        test.front = GetForegroundWindow() == window;   // before the press, which brings the window to the front
         mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
         if (!test.drag) test.step = 11;
     }
     if (test.step < 12) { ++test.step; return; }
     mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
-    CryLogAlways("[SplitTest] MOUSE %s: sent at %ld,%ld, game in front=%d", test.text.c_str(), point.x, point.y, GetForegroundWindow() == window ? 1 : 0);
+    CryLogAlways("[SplitTest] MOUSE %s: sent at %ld,%ld, in front before=%d, game in front=%d", test.text.c_str(), point.x, point.y, test.front ? 1 : 0, GetForegroundWindow() == window ? 1 : 0);
     test.step = -1;
 }
 
