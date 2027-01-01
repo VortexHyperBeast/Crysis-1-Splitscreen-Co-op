@@ -462,6 +462,60 @@ public partial class Driver
             if (!GateOpens("gates mine from the start, after the start", "", 100)) LateHost("gates mine from the start");
         });
     }
+    // What gates left open: everybody gets into the mine without any delay, and no guest does with one, however small. Is it the delay, and
+    // is it the engine's own control of the sending rate (net_enable_tfrc)? Three games, answers only, about 20 minutes.
+    void RateGroup()
+    {
+        var none = new Link { Name = "no delay", Delay = 0, Jitter = 0 };
+        TwoPcs("rate no delay", (a, b, c, guest) =>
+        {
+            SyncStart(a, b, guest, "Recovery");
+            SetLink(none);
+            if (!GoTo("rate no delay: into the mine", "mine")) return;
+            Thread.Sleep(10000);
+            m_scenes.Clear();
+            SetLink(Links[0]);
+            GoTo("rate home network: into ice", "ice");
+            Thread.Sleep(10000);
+            m_scenes.Clear();
+            GoTo("rate home network: into the mine", "mine");
+        });
+        m_more = " -ServerExtraArgs \"+net_enable_tfrc 0\"";
+        try
+        {
+            TwoPcs("rate server without tfrc", (a, b, c, guest) =>
+            {
+                SyncStart(a, b, guest, "Recovery");
+                SetLink(Links[1]);
+                Server("net_enable_tfrc");
+                Thread.Sleep(2500);
+                Say("rate: " + Line(m_server.Last(@"net_enable_tfrc\s*=[^\r\n]*"), "net_enable_tfrc: no answer"));
+                GoTo("rate server without tfrc, VPN: into the mine", "mine");
+            });
+        }
+        finally { m_more = ""; }
+        TwoPcs("rate changed while they wait", (a, b, c, guest) =>
+        {
+            SyncStart(a, b, guest, "Recovery");
+            SetLink(Links[1]);
+            if (GoTo("rate VPN: into the mine", "mine")) return;
+            foreach (string step in new[] { "net_enable_tfrc 0", "net_bw_aggressiveness 1", "no delay" })
+            {
+                if (step == "no delay") SetLink(none); else Server(step);
+                var watch = Stopwatch.StartNew();
+                while (watch.Elapsed.TotalSeconds < 75 && !AllThere()) { Beat.Touch(); Thread.Sleep(1000); }
+                Result("rate, they wait, " + step, "LOOK", (AllThere() ? "OPEN after " + (int)watch.Elapsed.TotalSeconds + " s" : "still closed") + "; " + Where());
+                if (AllThere()) return;
+            }
+        });
+    }
+    bool AllThere() { string level = Level(m_syncServer); return level != "silent" && m_syncWindow.All(w => Level(w) == level); }
+    bool GoTo(string name, string chapter)
+    {
+        string old = Level(m_syncServer);
+        Server("split_test next " + chapter);
+        return GateOpens(name, old, 240);
+    }
     string Where() { return "server " + Level(m_syncServer) + ", windows " + string.Join(",", m_syncWindow.Select(Level)); }
     bool GateOpens(string name, string old, int seconds)
     {
