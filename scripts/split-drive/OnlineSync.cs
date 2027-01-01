@@ -130,24 +130,7 @@ public partial class Driver
     {
         Compared(name, () =>
         {
-            Log log = ServerNow();
-            Server("split_test shoot " + player + " 25");
-            Match enemy = log.Wait(@"\[SplitTest\] shoot[ :]", 6);
-            if (enemy == null || enemy.Value.IndexOf(" with ") < 0) throw new NotRun(Line(enemy, "no answer to \"shoot\""));
-            Thread.Sleep(1000);
-            Server("split_test aim " + player + " 22");
-            Match over = null;
-            for (int i = 0; i < 22 && over == null; ++i)
-            {
-                m_pads.Trigger(Slot(player), true, true);
-                Thread.Sleep(500);
-                m_pads.Trigger(Slot(player), true, false);
-                over = log.Wait(@"shoot ended \(someone is gone", 0.4);
-                if (i % 7 == 6) m_pads.Tap(Slot(player), Xbox360Button.X, 100);
-            }
-            Server("split_test stop");
-            if (over == null) Result(name + ", kill", "LOOK", "the enemy did not fall: " + enemy.Value);
-            else Result(name + ", kill", "PASS", enemy.Value);
+            Result(name + ", kill", Kill(player));
         });
     }
     void SkipFour(string name)

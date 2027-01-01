@@ -64,6 +64,9 @@ int g_finishStory = 0;                // of TellStory
 std::map<EntityId, int> g_fired;      // objectives finish has completed, and how often it tried
 EntityId g_shooter = 0, g_shootAt = 0;
 float g_shootEnds = 0, g_shootNext = 0;
+int g_enemyHealth = 0;                // of the enemy of shoot, at the last look
+string g_fallen;                      // that enemy when dead: every window is asked what it shows
+float g_fallenAt = 0;
 EntityId g_rider = 0, g_ride = 0;
 float g_rideAt = 0;
 EntityId g_protect = 0;
@@ -891,11 +894,39 @@ void Shoot(CActor* target, float seconds, const char* name)
     const float now = gEnv->pTimer->GetCurrTime();
     g_shootEnds = now + seconds;
     g_shootNext = now;
+    g_enemyHealth = best->GetHealth();
     CryLogAlways("[SplitTest] shoot %s with %s (was %.0f m away) for %.0f s", target->GetEntity()->GetName(), best->GetEntity()->GetName(), nearest, seconds);
+}
+
+// Is there anything of the level between the player's eyes and the enemy's chest?
+bool InSight(CActor* target, CActor* enemy)
+{
+    AABB box;
+    enemy->GetEntity()->GetWorldBounds(box);
+    const Vec3 eye = target->GetEntity()->GetWorldPos() + Vec3(0, 0, 1.6f);
+    ray_hit hit;
+    return !gEnv->pPhysicalWorld->RayWorldIntersection(eye, box.GetCenter() - eye, ent_static | ent_terrain | ent_rigid, rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1);
 }
 
 void UpdateShoot(float now)
 {
+    if (!g_fallen.empty() && now >= g_fallenAt)
+    {
+        Rules()->SendFlowEvent(CCoopRules::eFlow_TestSync, "enemy", g_fallen);
+        g_fallen = "";
+    }
+    if (CActor* watched = g_shooter ? ActorOf(g_shooter) : nullptr)
+    {
+        const int health = watched->GetHealth();
+        if (health != g_enemyHealth) CryLogAlways("[SplitTest] enemy %s health %d -> %d", watched->GetEntity()->GetName(), g_enemyHealth, health);
+        if (health <= 0 && g_enemyHealth > 0)
+        {
+            g_fallen = watched->GetEntity()->GetName();
+            g_fallenAt = now + 3;   // the windows may be a second behind
+            g_shootNext = now;
+        }
+        g_enemyHealth = health;
+    }
     if (!g_shooter || now < g_shootNext) return;
     g_shootNext = now + 4;
     CActor* enemy = ActorOf(g_shooter);
@@ -907,7 +938,7 @@ void UpdateShoot(float now)
         return;
     }
     // It may take cover or lose sight: bring it back when it has gone away.
-    if (enemy->GetEntity()->GetWorldPos().GetDistance(target->GetEntity()->GetWorldPos()) > 15 && !PlaceBefore(target, enemy->GetEntity()))
+    if ((enemy->GetEntity()->GetWorldPos().GetDistance(target->GetEntity()->GetWorldPos()) > 15 || !InSight(target, enemy)) && !PlaceBefore(target, enemy->GetEntity()))
         CryLogAlways("[SplitTest] shoot: no clear ground in front of %s", target->GetEntity()->GetName());
 }
 
@@ -1233,6 +1264,16 @@ void Flat(CActor* player, bool border = false)
         start.x, start.y, start.z, along.x, along.y);
     SeatIn(player, best);
     g_rideAt += 3;   // the driver's window has to have the car there first, or it sends the car back (test159, 120 ms)
+}
+
+// One player on flat open ground, looking along it: room for "shoot".
+void Open(CActor* player)
+{
+    Vec3 start, along;
+    if (player->GetLinkedVehicle() || !FindFlat(player->GetEntity()->GetWorldPos(), start, along)) { CryLogAlways("[SplitTest] open: %s sits in a vehicle, or there is no flat open ground nearby", player->GetEntity()->GetName()); return; }
+    start.z += 0.3f;
+    Rules()->MovePlayer(player, start, Ang3(Quat::CreateRotationVDir(along)));
+    CryLogAlways("[SplitTest] open: %s at %.1f,%.1f,%.1f", player->GetEntity()->GetName(), start.x, start.y, start.z);
 }
 
 // Two players on flat open ground, the second 6 m in front of the first, <degrees> to the right of where they look.
@@ -1683,6 +1724,7 @@ void Command(IConsoleCmdArgs* args)
     {
         if (CActor* actor = PlayerArg(arg(2))) Shoot(actor, atof(arg(3)) > 0 ? float(atof(arg(3))) : 30.0f, arg(4));
     }
+    else if (!stricmp(verb, "open") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) Open(actor); }
     else if (!stricmp(verb, "aim") && *arg(2))
     {
         if (CActor* actor = PlayerArg(arg(2)))
@@ -1819,6 +1861,7 @@ void SplitTest::Update(CCoopRules& rules)
         g_finishNext = now + 4;
         g_finishSince = -1;
         g_finishStep = g_finishNudges = g_finishStory = 0;
+        g_fallen = "";
         g_shooter = g_rider = g_protect = g_enter = g_watch = g_lookPlayer = g_aimPlayer = 0;
         g_fired.clear();
         g_seating.clear();
@@ -2174,6 +2217,18 @@ bool g_viewItem = false;
 int g_viewLines = 0;
 float g_viewNext = 0;
 bool g_viewTurn = false;              // the view is still to be turned
+}
+
+// Each window: what does this player see of the enemy that the server counts as dead?
+void SplitTest::Enemy(const char* name)
+{
+    if (!Enabled() || gEnv->bServer) return;
+    IEntity* entity = gEnv->pEntitySystem->FindEntityByName(name);
+    CActor* actor = entity ? ActorOf(entity->GetId()) : nullptr;
+    if (!actor) { CryLogAlways("[SplitTest] ENEMY %s in this window: not there", name); return; }
+    const Vec3 at = entity->GetWorldPos();
+    const SActorStats* stats = actor->GetActorStats();
+    CryLogAlways("[SplitTest] ENEMY %s in this window: health=%d ragdoll=%d hidden=%d pos=%.1f,%.1f,%.1f", name, actor->GetHealth(), stats && stats->isRagDoll ? 1 : 0, entity->IsHidden() ? 1 : 0, at.x, at.y, at.z);
 }
 
 void SplitTest::Look(const char* player, const char* what)

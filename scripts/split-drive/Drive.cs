@@ -1514,6 +1514,47 @@ public partial class Driver
         }
         throw new NotRun("not everybody is alive and on foot after 40 s");
     }
+    // The player kills an enemy with their own trigger. Proof: the server counts this player's hits and the health going down, and the enemy
+    // is dead in every window.
+    string[] Kill(int player)
+    {
+        Log log = ServerNow();
+        for (int p = 1; p <= 4; ++p) m_player[p].Mark();
+        Server("split_test open " + player);
+        if (log.Wait(@"\[SplitTest\] open: Player" + player + " at ", 8) == null) throw new NotRun(Line(log.Last(@"\[SplitTest\] open"), "no answer to \"open\": the build is older than test184"));
+        Thread.Sleep(3000);
+        Server("split_test shoot " + player + " 40");
+        Match enemy = log.Wait(@"\[SplitTest\] shoot[ :]", 6);
+        if (enemy == null || enemy.Value.IndexOf(" with ") < 0) throw new NotRun(Line(enemy, "no answer to \"shoot\""));
+        Thread.Sleep(1500);
+        Server("split_test aim " + player + " 36");
+        Thread.Sleep(1000);
+        Match dead = null;
+        string picture = "";
+        for (int i = 0; i < 28 && dead == null; ++i)
+        {
+            m_pads.Trigger(Slot(player), true, true);
+            Thread.Sleep(500);
+            if (i == 1) picture = Shot("player-" + player + "-shoots");
+            m_pads.Trigger(Slot(player), true, false);
+            dead = log.Wait(@"\[SplitTest\] enemy \S+ health \d+ -> (0|-\d+)", 0.4);
+            if (i % 7 == 6) { m_pads.Tap(Slot(player), Xbox360Button.X, 100); Thread.Sleep(2500); }
+        }
+        Thread.Sleep(5000);
+        Match[] hits = log.All(@"\[SplitTest\] enemy hit by Player" + player + ":");
+        Server("split_test stop");
+        string text = enemy.Value + "; " + hits.Length + " hits by player " + player + ", health: " + string.Join(", ", log.All(@"\[SplitTest\] enemy \S+ health ").Select(m => Regex.Match(m.Value, @"-?\d+ -> -?\d+").Value));
+        if (dead == null) return new[] { hits.Length == 0 ? "FAIL" : "LOOK", "the enemy did not fall: " + text + "; picture " + picture };
+        bool all = true;
+        for (int p = 1; p <= 4; ++p)
+        {
+            Match seen = m_player[p].Last(@"\[SplitTest\] ENEMY .* in this window: ");
+            all = all && seen != null && Regex.IsMatch(seen.Value, @"health=(0|-\d+) ");
+            text += "; window " + p + ": " + (seen == null ? "no answer" : seen.Value.Substring(seen.Value.IndexOf("window: ") + 8));
+        }
+        return new[] { all && hits.Length > 0 ? "PASS" : "FAIL", text + "; picture " + picture };
+    }
+    void Result(string point, string[] found) { Result(point, found[0], found[1]); }
     void ReviveBy(int helper, int hurt)
     {
         Point("online 2 player " + helper + " revives player " + hurt, () =>
@@ -1634,27 +1675,7 @@ public partial class Driver
             Check("online 2 player 3 throws a grenade", thrown != null, Line(thrown, "the server still counts 3"));
             Thread.Sleep(5000);
         });
-        Point("online 2 player 3 shoots an enemy", () =>
-        {
-            Log log = ServerNow();
-            Server("split_test shoot 3 25");
-            Match enemy = log.Wait(@"\[SplitTest\] shoot[ :]", 6);
-            if (enemy == null || enemy.Value.IndexOf(" with ") < 0) throw new NotRun(Line(enemy, "no answer to \"shoot\""));
-            Match over = null;
-            string picture = "";
-            for (int i = 0; i < 20 && over == null; ++i)
-            {
-                m_pads.Trigger(Slot(3), true, true);
-                Thread.Sleep(500);
-                if (i == 1) picture = Shot("player-3-shoots");
-                m_pads.Trigger(Slot(3), true, false);
-                over = log.Wait(@"shoot ended \(someone is gone", 0.4);
-            }
-            Server("split_test stop");
-            int health = Places()[3].Health;
-            if (over != null && health > 0) Result("online 2 player 3 shoots an enemy", "PASS", "the enemy is gone, player 3 has health " + health);
-            else Result("online 2 player 3 shoots an enemy", "LOOK", "the enemy did not fall (it moves, the driver does not aim); does player 3's view, bottom left, fire? " + picture);
-        });
+        Point("online 2 player 3 shoots an enemy", () => Result("online 2 player 3 shoots an enemy", Kill(3)));
         ReviveBy(1, 3);
         ReviveBy(4, 1);
         Point("online 3 vehicle", () =>

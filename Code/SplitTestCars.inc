@@ -108,6 +108,11 @@ void SplitTest::CarKnock(const IGameRules::SGameCollision& event)
 
 void SplitTest::CarHit(const HitInfo& hit, const char* type)
 {
+    if (Enabled() && g_shooter && hit.targetId == g_shooter && hit.damage > 0)
+    {
+        IEntity* by = gEnv->pEntitySystem->GetEntity(hit.shooterId);
+        CryLogAlways("[SplitTest] enemy hit by %s: %s, damage %.1f", by ? by->GetName() : "nobody", type ? type : "?", hit.damage);
+    }
     if (!Enabled() || hit.damage <= 0 || !g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(hit.targetId)) return;
     IEntity* shooter = gEnv->pEntitySystem->GetEntity(hit.shooterId);
     CarWatch& car = g_cars[hit.targetId];

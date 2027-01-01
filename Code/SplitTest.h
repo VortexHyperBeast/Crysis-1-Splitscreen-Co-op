@@ -24,6 +24,8 @@ class CCoopRules;
 //   split_test hit <player> <damage>     a plain hit without a shooter, with the suit's energy at 0 so that health shows it
 //   split_test protect <player>          down, back up, then hits after 0.5 s and 4 s; logs what each one did
 //   split_test shoot <player> [seconds] [enemy]  puts an armed enemy in front of a player, who then attacks by its own AI
+//                                        in a player's log 3 s after its death: "ENEMY <name> in this window: health=..."; every hit: "enemy hit"
+//   split_test open <player>             on flat open ground, looking along it: before "shoot", so that no rock stands between the two
 //   split_test ride <player>             seats a player in a ground vehicle more than 60 m from the respawn point
 //   split_test speed <player>            once a second for 10 s, in the server log and the driver's own: vehicle, speed, engine,
 //                                        the input it was given (throttle, steer, brake) and what its physics use (pedal, handbrake, awake)
@@ -94,6 +96,7 @@ void Update(CCoopRules& rules);
 void Speed(const char* player);
 // Client: the named player's view turns to a point. what: "<x> <y> <z> [entity name]", an item that they are to pick up.
 void Look(const char* player, const char* what);
+void Enemy(const char* name);
 void UpdateLook();
 void UpdateSpeed();
 void Gun(const char* player);
