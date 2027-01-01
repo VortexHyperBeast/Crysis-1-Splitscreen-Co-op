@@ -338,10 +338,12 @@ public partial class Driver
                 Log log = ServerNow();
                 Server("split_test stands " + p + " " + vehicle.Id);
                 Match at = log.Need(@"\[SplitTest\] STANDS Player" + p + @" health=(-?\d+) invehicle=(\d) inside=(\d) away=(-?[\d.]+) above=(-?[\d.]+) overterrain=(-?[\d.]+) underwater=(-?[\d.]+)(?: touches=(\d))?", 10, "no answer to \"stands\"");
-                string bad = at.Groups[2].Value == "1" ? "X did NOT let them out" : int.Parse(at.Groups[1].Value) <= 0 ? "DIED" : (at.Groups[8].Success ? at.Groups[8].Value : at.Groups[3].Value) == "1" ? "stands IN, ON or UNDER it" + (at.Groups[8].Success ? "" : " (by its box, which holds rotors, wings and masts: this build cannot say more exactly)") :
+                string bad = at.Groups[2].Value == "1" ? "X did NOT let them out" : int.Parse(at.Groups[1].Value) <= 0 ? "DIED" : (at.Groups[8].Success ? at.Groups[8].Value : at.Groups[3].Value) == "1" ? "stands IN or UNDER it" + (at.Groups[8].Success ? "" : " (by its box, which holds rotors, wings and masts: this build cannot say more exactly)") :
                     Number(at.Groups[6].Value) < -1 && Number(at.Groups[5].Value) > 3 ? "is UNDER the ground" : Number(at.Groups[5].Value) > 2 && Number(at.Groups[7].Value) < 0.2 ? "hangs " + at.Groups[5].Value + " m above the floor" : "";
+                // On the deck of a boat is a place to stand; on the roof of anything else it is not.
+                if (bad == "" && at.Groups[8].Value == "2" && vehicle.Kind != "sea") bad = "stands ON it";
                 good = good && bad == "";
-                text += "player " + p + " (seat " + before[p].Seat + ") " + (bad == "" ? "fine, " + at.Groups[4].Value + " m from it" + (Number(at.Groups[7].Value) > 0.2 ? ", swims" : "") : bad) + "; ";
+                text += "player " + p + " (seat " + before[p].Seat + ") " + (bad == "" && at.Groups[8].Value == "2" ? "on its deck" : bad == "" ? "fine, " + at.Groups[4].Value + " m from it" + (Number(at.Groups[7].Value) > 0.2 ? ", swims" : "") : bad) + "; ";
             }
             Check(name, good, text);
         });

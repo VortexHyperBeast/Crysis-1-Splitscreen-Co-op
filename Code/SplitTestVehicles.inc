@@ -258,16 +258,16 @@ void UpdateSeating(float now)
     }
 }
 
-// The vehicle itself above the head, under the feet or within a hand's breadth of the body.
-bool Touches(IVehicle* vehicle, const Vec3& at)
+// The vehicle itself above the head or within a hand's breadth of the body; 2 = only under the feet (a small boat's deck).
+int Touches(IVehicle* vehicle, const Vec3& at)
 {
     IPhysicalEntity* physics = vehicle->GetEntity()->GetPhysics();
-    if (!physics) return false;
+    if (!physics) return 0;
     ray_hit hit;
     const Vec3 chest = at + Vec3(0, 0, 0.9f);
-    for (const Vec3& way : { Vec3(0, 0, 1.0f), Vec3(0, 0, -1.3f), Vec3(0.25f, 0, 0), Vec3(-0.25f, 0, 0), Vec3(0, 0.25f, 0), Vec3(0, -0.25f, 0) })
-        if (gEnv->pPhysicalWorld->RayTraceEntity(physics, chest, way, &hit)) return true;
-    return false;
+    for (const Vec3& way : { Vec3(0, 0, 1.0f), Vec3(0.25f, 0, 0), Vec3(-0.25f, 0, 0), Vec3(0, 0.25f, 0), Vec3(0, -0.25f, 0) })
+        if (gEnv->pPhysicalWorld->RayTraceEntity(physics, chest, way, &hit)) return 1;
+    return gEnv->pPhysicalWorld->RayTraceEntity(physics, chest, Vec3(0, 0, -1.3f), &hit) ? 2 : 0;
 }
 
 // After getting out: beside the vehicle and on a floor or in the water, or on, in or below it?
@@ -283,7 +283,7 @@ void Stands(CActor* player, IVehicle* vehicle)
     const bool floor = Solid(at + Vec3(0, 0, 0.5f), Vec3(0, 0, -30), hit);
     const float ground = gEnv->p3DEngine->GetTerrainElevation(at.x, at.y);
     CryLogAlways("[SplitTest] STANDS %s health=%d invehicle=%d inside=%d away=%.1f above=%.1f overterrain=%.1f underwater=%.1f touches=%d", player->GetEntity()->GetName(), player->GetHealth(),
-        player->GetLinkedVehicle() ? 1 : 0, inside ? 1 : 0, own.GetDistance(near_), floor ? at.z - hit.pt.z : 99.0f, at.z - ground, gEnv->p3DEngine->GetWaterLevel(&at) - at.z, Touches(vehicle, at) ? 1 : 0);
+        player->GetLinkedVehicle() ? 1 : 0, inside ? 1 : 0, own.GetDistance(near_), floor ? at.z - hit.pt.z : 99.0f, at.z - ground, gEnv->p3DEngine->GetWaterLevel(&at) - at.z, Touches(vehicle, at));
 }
 
 void Wreck(IVehicle* vehicle)

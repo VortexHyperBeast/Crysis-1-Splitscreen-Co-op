@@ -47,6 +47,8 @@ void SplitTest::UpdateCars()
         if (speed >= car.top || now - car.topAt > 2) { car.top = speed; car.topAt = now; }
         const float wet = vehicle->GetStatus().submergedRatio;
         const bool worse = car.engine >= 0 && (engine > car.engine + 0.09f || body > car.body + 0.09f || (engine >= 1 && car.engine < 1));
+        if (car.engine < 0 && (engine > 0 || body > 0))
+            CryLogAlways("[SplitTest] CAR %s already damaged when first seen: engine %.2f body %.2f pos=%.1f,%.1f,%.1f hidden=%d", entity->GetName(), engine, body, pos.x, pos.y, pos.z, entity->IsHidden() ? 1 : 0);
         const bool enters = car.engine >= 0 && wet > 0.3f && car.wet <= 0.3f;
         if (worse || enters)
         {
