@@ -1472,6 +1472,7 @@ public partial class Driver
         m_pads.ConnectAll();
     }
     // Players 1 (keyboard) and 2 on the host's side, 3 and 4 join; the first scene is skipped. The code.
+    bool m_guestKeyboard;   // player 3 plays with the keyboard too (group chat)
     string StartFour(string a, string b, Log guest, string chapter)
     {
         string codes = Path.Combine(a, "online.txt");
@@ -1483,7 +1484,7 @@ public partial class Driver
         for (int i = 0; !File.Exists(codes); ++i) { if (i > 240) throw new Fail("the host has no code after 2 minutes: " + Line(m_launcher.Last("ERROR"), "no error in its Launcher.log")); Thread.Sleep(500); }
         Thread.Sleep(500);
         string code = File.ReadAllText(codes).Split(' ')[0];
-        StartOther("-Join " + code + " -Players 2 -KeyboardPlayer 0 -Pads " + m_pads.Place(1) + "," + m_pads.Place(2) + " -Subtitles 0 -TestHelpers -TestData B -TestPads " + m_pads.Place(1) + "," + m_pads.Place(2) +
+        StartOther("-Join " + code + " -Players 2 -KeyboardPlayer " + (m_guestKeyboard ? 1 : 0) + " -Pads " + m_pads.Place(1) + "," + m_pads.Place(2) + " -Subtitles 0 -TestHelpers -TestData B -TestPads " + m_pads.Place(1) + "," + m_pads.Place(2) +
             " -TestRects 1=0," + h + "," + w + "," + h + ";2=" + w + "," + h + "," + w + "," + h);
         guest.Need("In the game as player 3, 4", 120, "the guest did not get in");
         guest.Need("All players started", 420, "the guest's windows did not start");
@@ -2224,7 +2225,7 @@ public partial class Driver
         {
             m_pads = new Pads();
             Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "front", FrontGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "engine", EngineGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "front", FrontGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "engine", EngineGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "chat", ChatGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);

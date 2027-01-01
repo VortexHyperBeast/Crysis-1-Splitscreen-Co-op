@@ -426,8 +426,7 @@ bool Listener::OnInputEvent(const SInputEvent& event)
     return true;
 }
 
-// ---- -split_test: what a keyboard does, and what another PC could send. PlayerN/chat.txt, one command a line.
-bool g_testRead = false;
+// ---- -split_test: what a keyboard does, and what another PC could send. PlayerN/chat.txt (main menu: chat.txt), one command a line.
 std::vector<string> g_testLines;
 float g_testNext = 0;
 
@@ -465,7 +464,7 @@ void TestLine(const string& line)
     if (sscanf(line.c_str(), "%15s %n", verb, &rest) < 1) return;
     const char* more = rest ? line.c_str() + rest : "";
     sscanf(more, "%31s", first);
-    auto* rules = static_cast<CCoopRules*>(g_pGame->GetGameRules());
+    auto* rules = SplitScreen::Enabled() ? static_cast<CCoopRules*>(g_pGame->GetGameRules()) : nullptr;
     bool known = true;
     if (!stricmp(verb, "wait")) g_testNext = Now() + atoi(more) / 1000.0f;
     else if (!stricmp(verb, "key") || !stricmp(verb, "down") || !stricmp(verb, "up"))
@@ -474,6 +473,16 @@ void TestLine(const string& line)
         known = key >= 0;
         if (known && stricmp(verb, "up")) Feed(key, true);
         if (known && stricmp(verb, "down")) Feed(key, false);
+    }
+    else if (!stricmp(verb, "scan"))
+    {
+        // A key by its place, whatever the engine calls it: "scan 1a", "scan 2a+08" with SHIFT held.
+        unsigned with = 0, place = 0;
+        if (sscanf(more, "%x+%x", &with, &place) < 2) { place = with; with = 0; }
+        known = place >= 1 && place <= 0x44 && with <= 0x44;
+        if (known && with) Feed(eKI_Escape + int(with) - 1, true);
+        if (known) { Feed(eKI_Escape + int(place) - 1, true); Feed(eKI_Escape + int(place) - 1, false); }
+        if (known && with) Feed(eKI_Escape + int(with) - 1, false);
     }
     else if (!stricmp(verb, "type")) FeedText(more);
     else if (!stricmp(verb, "layout")) { g_testLayout = strcmp(first, "0") ? LoadKeyboardLayoutA(first, 0x80 /* this window only */) : nullptr; known = g_testLayout || !strcmp(first, "0"); }
@@ -489,13 +498,14 @@ void TestLine(const string& line)
     else known = false;
     CryLogAlways("[SplitTest] CHAT DID %s%s", line.c_str(), known ? "" : ": NOT UNDERSTOOD");
 }
+void RunTest(const string& path);
 void UpdateTest()
 {
     const float now = Now();
     static float s_state = 0;
     if (now >= s_state)
     {
-        // Ten times a second only what changes: the line, and whether the game moves this player.
+        // Four times a second, only what changes: the line, and whether the game moves this player.
         s_state = now + 0.25f;
         static string s_said;
         static Vec3 s_place(ZERO);
@@ -510,6 +520,13 @@ void UpdateTest()
         if (state != s_said) CryLogAlways("[SplitTest] CHAT %s", state.c_str());
         s_said = state;
     }
+    string path = SettingsFile(SplitScreen::Profile());
+    path.replace("chat.cfg", "chat.txt");
+    RunTest(path);
+}
+void RunTest(const string& path)
+{
+    const float now = Now();
     if (now < g_testNext) return;
     if (!g_testLines.empty())
     {
@@ -520,9 +537,7 @@ void UpdateTest()
         return;
     }
     g_testNext = now + 0.3f;
-    string path = SettingsFile(SplitScreen::Profile());
     if (path.empty()) return;
-    path.replace("chat.cfg", "chat.txt");
     FILE* file = fopen(path.c_str(), "r");
     if (!file) return;
     char line[512];
@@ -558,6 +573,12 @@ void SplitChat::Close(const char* why)
     if (g_state == Closed) return;
     CryLogAlways("[SplitScreen] Chat closed: %s", why);
     GiveBack();
+}
+
+void SplitChat::TestMenu()
+{
+    const string folder = SplitScreen::DataFolder();
+    if (!folder.empty() && gEnv->pInput) RunTest(folder + "\\chat.txt");
 }
 
 void SplitChat::Update()

@@ -29,6 +29,7 @@ private:
 // ---- In a running game
 bool OnKey(const SInputEvent& event);              // the keyboard player's window: true = taken
 void Update();                                     // every frame, also without rules or a level
+void TestMenu();                                   // -split_test, main menu: keys from chat.txt
 void Close(const char* why);                       // at once; the keys are the game's again
 bool Typing();                                     // the keyboard and mouse are the chat's
 void Receive(const char* number, const char* coded);   // from the server; number "0" = only close the line

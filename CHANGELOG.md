@@ -2,6 +2,12 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## Text chat for online co-op (own branch, not in the game yet)
+- Players with a keyboard press **Y** (the game's own chat key) to write, ENTER sends, ESC cancels. Everybody sees the messages, with the sender's name in their colour, also in the lobby, in scenes and while down.
+- While typing the game hears no key; whatever was held is let go. The line closes by itself after a level change, a checkpoint, a lost connection or ALT+TAB.
+- Page CHAT in the pause menu of online games: key, corner, opacity, fading out after 6 seconds, with a picture that shows every change. Saved per player.
+- 96 letters a message, 4 messages in 5 seconds. The host says who wrote it; colour codes and control characters are removed.
+
 ## Controls for each player (own branch, not in the game yet)
 - **CONTROLS page:** on the setup screen and in every player's pause menu, while the others play on. On the left all actions on foot and in vehicles, on the right the controller (Xbox or PlayStation): the chosen action's button lights up, and so do the buttons that are pressed.
 - Choose an action and press the new button. Keep it held to use the button's HOLD: one button can do two things. A button that is in use is named, with SWAP, REPLACE or BOTH.

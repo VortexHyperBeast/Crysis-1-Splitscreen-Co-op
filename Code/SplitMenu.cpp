@@ -895,6 +895,7 @@ void CSplitMenu::Update()
     if (!m_framework) return;
     if (SplitTest::Enabled()) UpdateTestMouse();
     if (m_inGame) { UpdateInGame(); return; }
+    if (SplitTest::Enabled()) SplitChat::TestMenu();
     if (!m_open) m_windowsClickAt = -1;
     else if (m_windowsClickAt >= 0 && fabsf(m_inputClickAt - m_windowsClickAt) < 0.25f) m_windowsClickAt = -1;
     else if (m_windowsClickAt >= 0 && Now() - m_windowsClickAt > 0.25f)
