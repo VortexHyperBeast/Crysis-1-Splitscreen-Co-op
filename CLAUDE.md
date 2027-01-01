@@ -85,7 +85,7 @@ fed by its own pad.
 - Virus scans: Windows Defender and ClamAV in every build. Keep the programs plain: no downloads, no removing of download marks, no hidden windows by switches.
 
 ## Text chat (online games only)
-- test175: 4 PASS, 15 FAIL. Causes: a typed ~ opened the console and it stayed open (real, `KeepConsoleShut`); two keyboard windows of two launchers took the focus from each other (`OwnGameInFront` keeps to its own launcher); the connection break stayed on. Repaired, not run.
+- test175: 4 PASS, 15 FAIL. Causes: a typed ~ opened the console and it stayed open (real, `KeepConsoleShut`); two keyboard windows of two launchers took the focus from each other (`OwnGameInFront` keeps to its own launcher); the connection break stayed on. test176: 16 PASS, 3 FAIL, all three the test's own (~ is a dead key on "US international"; only keyboard windows log `CHAT state`); repaired, not run.
 - `Code/SplitChat.h` (rules, line, places, page; no engine types), `Code/SplitChat.cpp`, `SplitChatGame.h` (keyboard, sending, settings), lobby part in SplitMenu.cpp and `ChatLog` in Online.cs. Opens on the key of the game's `hud_openchat` (Y); the game's Flash chat is blocked in PatchObjectives.cmake (no player colours, and it believes the sender). Every way out of typing goes through `GiveBack`.
 - Messages: `eFlow_Chat` up by SvAirstrike, the server takes the sender from the channel, cleans and counts, back by ClFlowEvent. Kept in `PlayerN/chat.cfg`. `eKI_Escape` is 0: "no key" is -1.
 - Driver group `chat`, `docs/chat-check.md`; test keys by `PlayerN/chat.txt`. Limits: Latin letters, no IME.

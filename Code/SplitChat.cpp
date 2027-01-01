@@ -643,6 +643,8 @@ void SplitChat::Receive(const char* number, const char* coded)
     const Text text = Decode(coded);
     g_log.Add(who, SplitScreen::PlayerName(who), text, Now());
     if (!SplitTest::Enabled()) return;
+    // The pictures of the test, without the engine's numbers over them.
+    if (ICVar* numbers = gEnv->pConsole->GetCVar("r_DisplayInfo")) if (numbers->GetIVal()) numbers->Set(0);
     char again[kCoded];
     Encode(text, again);
     CryLogAlways("[SplitTest] CHAT GOT number=%d name=%s length=%d text=%s", who, SplitScreen::PlayerName(who), text.Length(), again);

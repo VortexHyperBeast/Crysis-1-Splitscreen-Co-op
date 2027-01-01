@@ -260,14 +260,15 @@ inline Area Draw(Canvas& canvas, const View& view, const Settings& s, const Area
         area.x = corner == BottomRight || corner == TopRight ? 800 - Edge(sq) - w : Edge(sq);
         area.y = corner == TopLeft || corner == TopRight ? kTop : Bottom(corner, view.frame) - h;
     }
+    const float ink = view.visible * (0.45f + 0.55f * s.opacity / 100.0f);   // the letters stay readable on a faint box
     const Color dark = {0.02f, 0.03f, 0.03f}, white = {0.93f, 0.95f, 0.93f}, black = {0, 0, 0};
     canvas.Rect(area.x, area.y, w, h, dark, fixed ? 1 : 0.62f * alpha);
     canvas.Rect(area.x, area.y, w, 1.5f, SplitArt::kAccent, 0.55f * alpha);
     const float shadow = 1;
     auto write = [&](float x, float y, const char* text, float size, const Color& c)
     {
-        canvas.Latin(x + shadow * sq, y + shadow, text, size, black, 0.75f * alpha);
-        canvas.Latin(x, y, text, size, c, alpha);
+        canvas.Latin(x + shadow * sq, y + shadow, text, size, black, 0.75f * ink);
+        canvas.Latin(x, y, text, size, c, ink);
     };
     float y = area.y + 4;
     char part[kLength + 2];
@@ -276,7 +277,7 @@ inline Area Draw(Canvas& canvas, const View& view, const Settings& s, const Area
         const Message& message = view.log->messages[m];
         const Color& c = SplitArt::kPlayers[(message.number - 1) & 3];
         // The bar in the player's colour runs beside all rows of a message: nobody can write a line that looks like another's.
-        canvas.Rect(area.x, y, 3 * sq, rows[m].count * kRow - 2, c, alpha);
+        canvas.Rect(area.x, y, 3 * sq, rows[m].count * kRow - 2, c, ink);
         snprintf(part, sizeof(part), "%s:", message.name);
         write(area.x + pad, y, part, kText, SplitArt::Mix(c, {1, 1, 1}, 0.2f));
         for (int r = 0; r < rows[m].count; ++r, y += kRow)

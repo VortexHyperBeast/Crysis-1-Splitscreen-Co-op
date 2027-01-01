@@ -187,8 +187,9 @@ public class Picture : IDisposable
         mean = count == 0 ? 0 : sum / count;
         spread = count == 0 ? 0 : Math.Sqrt(Math.Max(0, squares / count - mean * mean));
     }
-    public string Save(string file)
+    public string Save(string file, bool whole = false)
     {
+        if (whole) { m_picture.Save(file, ImageFormat.Jpeg); return Path.GetFileName(file); }
         // Half size is enough to look at.
         using (var small = new Bitmap(m_picture, m_picture.Width / 2, m_picture.Height / 2)) small.Save(file, ImageFormat.Jpeg);
         return Path.GetFileName(file);

@@ -26,6 +26,7 @@ public partial class Driver
     readonly Dictionary<string, byte[]> m_saved = new Dictionary<string, byte[]>();
     Pads m_pads;
     int m_shots, m_scenesSeen;
+    bool m_wholePictures;   // small letters are to be read on them
     List<string> m_scenes = new List<string>();
 
     public Driver(string root, string output)
@@ -55,7 +56,7 @@ public partial class Driver
     }
     string Shot(string name)
     {
-        try { using (var picture = new Picture(Win.Width, Win.Height)) return picture.Save(Path.Combine(m_out, (++m_shots).ToString("00") + "-" + name + ".jpg")); }
+        try { using (var picture = new Picture(Win.Width, Win.Height)) return picture.Save(Path.Combine(m_out, (++m_shots).ToString("00") + "-" + name + ".jpg"), m_wholePictures); }
         catch (Exception error) { return "no picture (" + error.Message + ")"; }
     }
 

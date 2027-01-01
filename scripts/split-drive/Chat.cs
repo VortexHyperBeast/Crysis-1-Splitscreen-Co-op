@@ -63,9 +63,8 @@ public partial class Driver
 
     void ChatGroup()
     {
-        m_guestKeyboard = true;
-        try { TwoPcs("chat start", ChatChecks); } finally { m_guestKeyboard = false; }
-        ChatLobby();
+        m_guestKeyboard = m_wholePictures = true;
+        try { TwoPcs("chat start", ChatChecks); m_guestKeyboard = false; ChatLobby(); } finally { m_guestKeyboard = m_wholePictures = false; }
     }
     void ChatChecks(string a, string b, string c, Log guest)
     {
@@ -79,9 +78,10 @@ public partial class Driver
         Point("chat 1 host writes", () =>
         {
             MarkAll();
-            Keys(1, "key y", "wait 500", "type Hello ~ who takes the boat?");
+            // The US keyboard by name: on "US international" ~ waits for the next letter (test176 took that for a fault).
+            Keys(1, "layout 00000409", "key y", "wait 500", "type Hello ~ who takes the boat?");
             string typed = ChatIs(1), picture = Shot("chat-typing");
-            Keys(1, "key enter");
+            Keys(1, "key enter", "layout 0");
             Said("chat 1 host writes", 1, "Hello ~ who takes the boat?", "chat-in-game");
             Say("while typing: " + typed + ", picture " + picture);
         });
@@ -313,10 +313,10 @@ public partial class Driver
         {
             MarkAll();
             Keys(1, "key y", "wait 200", "type Fades out", "key enter");
-            m_player[2].Need("CHAT GOT", 5, "the message did not come");
+            m_player[3].Need("CHAT GOT", 5, "the message did not come");   // only windows with a keyboard write "CHAT state"
             var watch = Stopwatch.StartNew();
             string seen = Shot("chat-shown");
-            bool on = m_player[2].Wait("CHAT state=0 [^\\r\\n]*seen=1", 3) != null, off = m_player[2].Wait("CHAT state=0 [^\\r\\n]*seen=0", 10) != null;
+            bool on = m_player[3].Wait("CHAT state=0 [^\\r\\n]*seen=1", 3) != null, off = m_player[3].Wait("CHAT state=0 [^\\r\\n]*seen=0", 10) != null;
             double after = watch.Elapsed.TotalSeconds;
             Keys(1, "key y", "wait 9000");
             bool typing = ChatState(1).Groups[1].Value == "2";
@@ -438,9 +438,9 @@ public partial class Driver
             guest.Need("In the game as player 3", 60, "the guest did not get in");
             if (State("lobby=open host=1 in=3 ", 10) == null) throw new Fail("the lobby does not show the guest");
             Action<string[]> keys = lines => { Feed(m_data, new Log(m_menu.FullName), lines); Thread.Sleep(300); };
-            keys(new[] { "key y", "wait 300", "type Hi, chapter 3 ~ 4?" });
+            keys(new[] { "layout 00000409", "key y", "wait 300", "type Hi, chapter 3 ~ 4?" });
             string typing = Shot("lobby-chat-typing");
-            keys(new[] { "key enter", "wait 1500" });
+            keys(new[] { "key enter", "layout 0", "wait 1500" });
             string chat = Path.Combine(b, "lobby-chat.cfg");
             bool there = false;
             for (int i = 0; i < 20 && !there; ++i) { there = File.Exists(chat) && Regex.IsMatch(File.ReadAllText(chat), @"^\d+ 1 Hi, chapter 3 ~7E 4\?", RegexOptions.Multiline); Thread.Sleep(300); }
