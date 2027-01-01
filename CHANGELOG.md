@@ -26,6 +26,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - While the game's windows open, at every start, the dark screen hides the taskbar and the plain black window that the game opens in the middle first (compiled only).
 
 ## Getting out of a vehicle (compiled only)
+- Whoever still ends up in or under the vehicle right after getting out is put beside it, and it no longer crushes them.
 - In the other windows, somebody who got out of a car could stand 2 to 7 m beside their real place and jump there after 4 to 5 seconds (test185). The right place is now told at once, so it should take under a second.
 
 ## A gun in the hands at the start of a chapter (compiled only)

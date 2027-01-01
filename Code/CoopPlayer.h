@@ -20,6 +20,7 @@ public:
     void UpdateView(SViewParams& params) override;
     // Vehicle enter/exit, logged; a client left in a seat the server emptied gets out.
     IEntity* LinkToVehicle(EntityId vehicleId) override;
+    bool PlaceBeside(IEntity* vehicle, Vec3& pos) const;
 private:
     bool StandUpHeadView(Vec3& position, Quat& rotation);
     float m_standUpBlend = 0;

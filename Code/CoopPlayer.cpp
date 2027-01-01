@@ -675,6 +675,46 @@ void CCoopPlayer::Update(SEntityUpdateContext& context, int slot)
     }
 }
 
+// A place on the ground (or the water) beside a vehicle, one without another player if there is any.
+bool CCoopPlayer::PlaceBeside(IEntity* vehicle, Vec3& pos) const
+{
+    if (!gEnv->pPhysicalWorld) return false;
+    AABB box;
+    vehicle->GetWorldBounds(box);
+    const Matrix34& tm = vehicle->GetWorldTM();
+    const Vec3 right = tm.GetColumn0().GetNormalizedSafe(Vec3(1, 0, 0)), forward = tm.GetColumn1().GetNormalizedSafe(Vec3(0, 1, 0));
+    const Vec3 centre = box.GetCenter();
+    const float halfWidth = 0.5f * max(box.max.x - box.min.x, box.max.y - box.min.y);
+    const Vec3 sides[] = { -right, right, -forward, forward };
+    bool found = false;
+    for (const Vec3& side : sides)
+    {
+        const Vec3 above = centre + side * (halfWidth + 1.2f) + Vec3(0, 0, box.max.z - centre.z + 1.0f);
+        ray_hit hit;
+        IPhysicalEntity* skip = vehicle->GetPhysics();
+        const float reach = box.max.z - box.min.z + 6.0f;
+        const bool floor = gEnv->pPhysicalWorld->RayWorldIntersection(above, Vec3(0, 0, -reach),
+            ent_static | ent_terrain | ent_rigid | ent_sleeping_rigid, rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1, skip ? &skip : nullptr, skip ? 1 : 0) != 0;
+        // Water under a boat: the surface, not the sea floor, which the ray does not even reach out on the open sea.
+        const float water = gEnv->p3DEngine->GetWaterLevel(&above);
+        Vec3 spot;
+        if (water < above.z && water > above.z - reach && (!floor || water > hit.pt.z + 0.1f)) spot = Vec3(above.x, above.y, water);
+        else
+        {
+            if (!floor || hit.pCollider == skip || hit.n.z < 0.6f) continue;
+            spot = hit.pt + Vec3(0, 0, 0.1f);
+        }
+        bool taken = false;
+        IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+        while (IActor* other = actors->Next())
+            taken = taken || (other != this && other->IsPlayer() && !other->GetLinkedVehicle() && (spot - other->GetEntity()->GetWorldPos()).GetLengthSquared() < 1);
+        if (!found || !taken) pos = spot;
+        found = true;
+        if (!taken) break;
+    }
+    return found;
+}
+
 IEntity* CCoopPlayer::LinkToVehicle(EntityId vehicleId)
 {
     const EntityId before = GetLinkedVehicle() ? GetLinkedVehicle()->GetEntityId() : 0;
@@ -687,41 +727,17 @@ IEntity* CCoopPlayer::LinkToVehicle(EntityId vehicleId)
     if (gEnv->bServer && before && !vehicleId && SplitScreen::AutoStartPlayers() > 0)
         if (IEntity* vehicle = gEnv->pEntitySystem->GetEntity(before))
         {
-            AABB box, local;
-            vehicle->GetWorldBounds(box);
+            AABB local;
             vehicle->GetLocalBounds(local);
             // On the roof or underneath: inside the vehicle's own outline, seen from above.
             const Vec3 at = vehicle->GetWorldTM().GetInverted().TransformPoint(pos);
             const bool inside = at.x > local.min.x + 0.1f && at.x < local.max.x - 0.1f && at.y > local.min.y + 0.1f && at.y < local.max.y - 0.1f;
-            if (inside && gEnv->pPhysicalWorld)
+            if (inside && PlaceBeside(vehicle, pos))
             {
-                const Matrix34& tm = vehicle->GetWorldTM();
-                const Vec3 right = tm.GetColumn0().GetNormalizedSafe(Vec3(1, 0, 0)), forward = tm.GetColumn1().GetNormalizedSafe(Vec3(0, 1, 0));
-                const Vec3 centre = box.GetCenter();
-                const float halfWidth = 0.5f * max(box.max.x - box.min.x, box.max.y - box.min.y);
-                const Vec3 sides[] = { -right, right, -forward, forward };
-                for (const Vec3& side : sides)
-                {
-                    const Vec3 above = centre + side * (halfWidth + 1.2f) + Vec3(0, 0, box.max.z - centre.z + 1.0f);
-                    ray_hit hit;
-                    IPhysicalEntity* skip = vehicle->GetPhysics();
-                    const float reach = box.max.z - box.min.z + 6.0f;
-                    const bool floor = gEnv->pPhysicalWorld->RayWorldIntersection(above, Vec3(0, 0, -reach),
-                        ent_static | ent_terrain | ent_rigid | ent_sleeping_rigid, rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1, skip ? &skip : nullptr, skip ? 1 : 0) != 0;
-                    // Water under a boat: the surface, not the sea floor, which the ray does not even reach out on the open sea.
-                    const float water = gEnv->p3DEngine->GetWaterLevel(&above);
-                    if (water < above.z && water > above.z - reach && (!floor || water > hit.pt.z + 0.1f)) pos = Vec3(above.x, above.y, water);
-                    else
-                    {
-                        if (!floor || hit.pCollider == skip || hit.n.z < 0.6f) continue;
-                        pos = hit.pt + Vec3(0, 0, 0.1f);
-                    }
-                    Matrix34 player = GetEntity()->GetWorldTM();
-                    player.SetTranslation(pos);
-                    GetEntity()->SetWorldTM(player);
-                    CryLogAlways("[CrysisCoop] VEHICLE exit moved beside %s", vehicle->GetName());
-                    break;
-                }
+                Matrix34 player = GetEntity()->GetWorldTM();
+                player.SetTranslation(pos);
+                GetEntity()->SetWorldTM(player);
+                CryLogAlways("[CrysisCoop] VEHICLE exit moved beside %s", vehicle->GetName());
             }
         }
     // Split-screen: the vehicle's exit point may already hold a teammate who left before;
@@ -799,6 +815,7 @@ IEntity* CCoopPlayer::LinkToVehicle(EntityId vehicleId)
         {
             string at;
             at.Format("%.3f,%.3f,%.3f", pos.x, pos.y, pos.z);
+            rules->GotOut(GetEntityId(), before);
             rules->SendFlowEvent(CCoopRules::eFlow_VehicleLeave, GetEntity()->GetName(), at);
         }
     return linked;
