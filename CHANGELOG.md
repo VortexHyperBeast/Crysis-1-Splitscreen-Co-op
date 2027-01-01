@@ -5,6 +5,9 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 ## When the PC runs out of memory (the restart is tested, its automatic start is not seen yet)
 - The engine keeps about 50 MB more in every window for each chapter. If Windows has less than 1 GB left to give, the next chapter now begins with a fresh start of the whole game: same players, pads and weapons, a longer loading time. Never inside a chapter. `-FreshStart 0` switches it off. Tested on test185 by asking for the restart every time: four players on one PC, and two launchers on one PC.
 
+## Getting out of a vehicle (compiled only)
+- In the other windows, somebody who got out of a car could stand 2 to 7 m beside their real place and jump there after 4 to 5 seconds (test185). The right place is now told at once, so it should take under a second.
+
 ## A gun in the hands at the start of a chapter (compiled only)
 - Whoever ended the last chapter with bare hands or binoculars, but owns a gun, starts the next one with the gun.
 

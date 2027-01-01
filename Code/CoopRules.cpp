@@ -2066,7 +2066,7 @@ void CCoopRules::CheckPlace(const string& name, const string& place)
     moved->SetPos(there);
 }
 
-// Once a second: a player on foot who has stood still for 2 s is told to all windows, three times and then every 15 s.
+// A player on foot who has stood still for 2 s is told to all windows, three times and then every 15 s.
 // On test158 and test159 one window sometimes showed somebody about 6 m from their place for as long as they stood there:
 // a body that rests sends nothing any more, whatever happened to its copy in that window since.
 // The mission's edge. ForbiddenArea.lua warns only whoever its own list saw crossing the line; anybody else it hurts at once
@@ -2153,7 +2153,7 @@ void CCoopRules::SendStandChecks()
     static float s_next = 0;
     const float now = SplitScreen::Seconds();
     if (now < s_next || !m_coop || SceneHolding()) return;
-    s_next = now + 1;
+    s_next = now + 0.25f;
     IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
     while (IActor* next = actors->Next())
     {
@@ -2165,17 +2165,22 @@ void CCoopRules::SendStandChecks()
         auto found = m_standing.find(id);
         if (found == m_standing.end() || pos.GetDistance(found->second.pos) > 0.1f)
         {
+            // Not known until now: just out of a vehicle (or up again, or new).
+            const bool out = found == m_standing.end() || (found->second.out && pos.GetDistance(found->second.pos) < 0.5f);   // still settling
             Standing& fresh = m_standing[id];
             fresh = Standing();
+            fresh.out = out;
             fresh.pos = pos;
             fresh.since = now;
             continue;
         }
         Standing& player = found->second;
-        if (now - player.since < 2 || now < player.next) continue;
-        player.next = now + (++player.sent < 3 ? 2.0f : 15.0f);
+        // Every window finds its own place beside the vehicle for somebody who gets out: 2 to 7 m from the server's on test185, for 4 to
+        // 5 s until the second check. So the first ones after that come at once, for 3 s (a window may still show the getting out), and one is enough.
+        if (now - player.since < (player.out ? 0.5f : 2.0f) || now < player.next) continue;
+        player.next = now + (++player.sent < (player.out ? 6 : 3) ? player.out ? 0.5f : 2.0f : 15.0f);
         string place;
-        place.Format("%.3f,%.3f,%.3f", pos.x, pos.y, pos.z);
+        place.Format("%.3f,%.3f,%.3f%s", pos.x, pos.y, pos.z, player.out && player.sent <= 6 ? ",1" : "");
         SendFlowEvent(eFlow_StandCheck, actor->GetEntity()->GetName(), place);
     }
 }
@@ -2192,7 +2197,9 @@ void CCoopRules::CheckStanding(const string& name, const string& place)
     const float away = here.GetDistance(there);
     if (away < 0.75f || (off.seen && off.pos.GetDistance(there) > 0.5f)) { off.seen = 0; if (away < 0.75f) return; }
     off.pos = there;
-    if (++off.seen < 2) return;
+    int once = 0;   // just out of a vehicle
+    sscanf(place.c_str(), "%*f,%*f,%*f,%d", &once);
+    if (++off.seen < 2 && !once) return;
     off.seen = 0;
     CryLogAlways("[SplitScreen] %s stood %.1f m from where the server has them (%.1f,%.1f,%.1f instead of %.1f,%.1f,%.1f): put there", name.c_str(), away, here.x, here.y, here.z, there.x, there.y, there.z);
     entity->SetPos(there);

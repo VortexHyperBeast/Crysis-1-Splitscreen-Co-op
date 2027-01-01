@@ -67,6 +67,7 @@ fed by its own pad.
 
 - Memory: each window keeps 41-56 MB more per chapter change, with one player too; about a third of it are the engine's own forgotten constant buffers of materials (test184), no small repair, three tries made, stop here: `docs/memory-plan.md`. Fallback: fresh start of everything at a chapter change below 1 GB left (`LookAtMemory` in Launcher.cs, `SplitScreen::FreshStart`, `-FreshStart 0/1/2`), ON by default since the build after test185. The restart is tested (test185, asked for each time); the automatic start below 1 GB has not been seen yet.
 - test185: `starts` 11 of 11 (nobody slides, falls or goes down when a chapter begins; in Ascension the four VTOLs fly 55 m apart on purpose), `freshonline` 4 of 4, `fresh` 3 of 4: the FAIL in Harbor is players who push each other in the narrow cabin (the driver now tells that apart, not run).
+- test185 `sync` (19 PASS, 8 FAIL): "their X did not arrive" was player 2's buttons left over from `freshonline` (repaired in the driver); getting out of a car 2 to 7 m off for 4 to 5 s was real: `SendStandChecks` now tells it at once (`Standing::out`), compiled only, `sync` shows it; the enemy who did not fall: teammates stood in the line of fire.
 - Group `freshauto` (2 players, 6 minutes, needs the build with `-FreshLimit`): the fresh start comes by itself when less than the limit is left, and does not with enough memory. `-FreshLimit MB` works only with `-TestHelpers`. Compiled only.
 - LIGHTER GRAPHICS WITH 4 PLAYERS (row in SplitMenu, `-FourPlayerShadows 0/1/2`, `KeepLevels` in Launcher.cs puts the own shadows and textures back): off by default; test185: arrives in all four windows, medium 40 -> 46 fps busy; low 43 -> 65 on test182. Groups `light` (own against low, pictures) and `lightback` (own level back, the row in the menu), not run yet: `light` ended at its third start twice, the driver itself crashed (Windows' log: powershell.exe, combase.dll, 0xc0000005, the same place both times). Its only COM was WMI, which is gone now (`Win.CommandLine`); not run yet. The driver ends itself after 10 minutes without a step and says where it stood (`Watch` in Drive.cs).
 - Harbor runs at about 33 frames a second even with one player (test182: graphics chip 71 %, our parts about 1 ms of 30): one thread of the engine is most likely the limit. The game without the mod was not measured (that would start single player). Left as it is.
@@ -99,6 +100,7 @@ fed by its own pad.
 - Driver group `chat`, `docs/chat-check.md`; test keys by `PlayerN/chat.txt`. Limits: Latin letters, no IME.
 
 ## Known bugs (unfixed)
+- After a 20 s break in an online connection, soldiers who stand still can be about 2 m beside their place in one window until they walk again (test185, Barnes and Sykes). Left: moving the game's own actors by hand can break their scripted animations.
 - Server thinks a bare-handed player holds a pistol; spare ammo can differ server vs client.
 - "Hold [Mouse 3]" tip is original text; X reloads before use (original binding).
 - Console vehicle spawn can cause "Malformed packet" (test-only).
