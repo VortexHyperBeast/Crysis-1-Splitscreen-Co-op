@@ -1130,6 +1130,7 @@ void UpdateServerCommands()
     for (const string& command : lines)
     {
         CryLogAlways("[SplitScreen] server command: %s", command.c_str());
+        const SplitCost::Scope cost(SplitCost::P_Test);
         gEnv->pConsole->ExecuteString(command.c_str());
     }
 }

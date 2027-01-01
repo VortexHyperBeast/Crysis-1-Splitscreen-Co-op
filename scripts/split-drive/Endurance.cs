@@ -209,6 +209,70 @@ public partial class Driver
         Say("Table: " + file);
     }
 
+    // Only changing chapters, again and again: does every change keep more memory, or is it kept once and used again?
+    const int Rounds = 5;
+    void ChaptersGroup() { Together("chapters start", 4, () =>
+    {
+        string[] tour = Levels.Length > 0 ? ChosenLevels : new[] { "village", "harbor", "ice" };
+        if (tour.Length < 2) throw new NotRun("needs two chapters or more");
+        string level = m_syncServer.Newest().Level, file = Path.Combine(m_out, "chapters.txt");
+        var table = new List<string> { "change | chapter | seconds to load, slowest window | free memory of the PC, MB | who | MB at rest | last FRAMES line" };
+        var logs = new[] { new Log(m_server.FullName) }.Concat(Enumerable.Range(1, 4).Select(p => new Log(m_player[p].FullName))).ToArray();
+        int changes = 0, whole = 0;
+        string stopped = "";
+        DateTime from = DateTime.Now;
+        using (var free = new PerformanceCounter("Memory", "Available MBytes"))
+        using (var recorder = new Recorder(Mine, Path.Combine(m_out, "chapters.csv")))
+        {
+            for (int round = 1; round <= Rounds && stopped == ""; ++round)
+            {
+                foreach (string next in tour)
+                {
+                    string visit = next + " " + round, now = null;
+                    double slowest = -1;
+                    if (round > 1 || next != tour[0] || level.IndexOf(next, StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        recorder.Now(visit, "loading");
+                        try { slowest = LoadNext(next, level, out now).Max(); } catch (Fail why) { stopped = visit + ": " + why.Message; break; }
+                        level = now;
+                        ++changes;
+                        Thread.Sleep(8000);
+                        m_scenes.Clear();
+                    }
+                    recorder.Now(visit, "scenes");
+                    NoScene();
+                    Server("split_test safe 1");
+                    Thread.Sleep(15000);
+                    foreach (Log log in logs) log.Mark();
+                    recorder.Now(visit, "rest");
+                    Thread.Sleep(45000);   // one FRAMES line at least
+                    recorder.Now(visit, "end");
+                    foreach (string who in recorder.Who(visit))
+                    {
+                        int i = who == "server" ? 0 : int.Parse(who.Substring(7));
+                        Match frames = logs[i].Last(FramesLine);
+                        table.Add(string.Join(" | ", "" + changes, visit, slowest < 0 ? "-" : Number2(slowest), "" + (int)free.NextValue(), who, "" + (int)recorder.Megabytes(visit, "rest", who), frames == null ? "-" : frames.Value));
+                    }
+                    File.WriteAllLines(file, table);
+                }
+                if (stopped == "") whole = round;
+            }
+            string[] gone = recorder.TakeEvents();
+            string crash = Crash(from);
+            int windows = Process.GetProcessesByName("CrysisSplitScreen").Length;
+            Check("chapters nobody drops out", stopped == "" && gone.Length == 0 && crash == "" && windows == 4, changes + " changes, " + windows + " windows; " + stopped + " " + string.Join(" | ", gone) + " " + crash);
+            // The first round fills what is kept anyway. After it the same chapter should always need the same.
+            if (whole < 3) throw new NotRun("only " + whole + " whole rounds, 3 are needed to see whether it goes on growing");
+            string first = tour[0] + " ";
+            var more = recorder.Who(first + "2").Select(w => new { Who = w, All = Enumerable.Range(1, whole).Select(r => recorder.Megabytes(first + r, "rest", w)).ToArray() }).ToArray();
+            // Megabytes for each change of the chapter, from the second time on.
+            Func<double[], double> each = all => (all[all.Length - 1] - all[1]) / ((all.Length - 2) * tour.Length);
+            bool steady = more.Length == 5 && more.All(m => m.All.All(v => v > 0) && each(m.All) < 15);
+            Result("chapters memory", steady ? "PASS" : "LOOK", "in " + tour[0] + " at rest, every time: " + string.Join("; ", more.Select(m => m.Who + " " + string.Join(", ", m.All.Select(v => "" + (int)v)) + " MB (" + Number2(each(m.All)) + " a change)")));
+        }
+        Say("Table: " + file);
+    }); }
+
     void Judge(Recorder recorder, string name, string chapter, double slowest, Log[] logs, Log[] said, DateTime from, List<string> table)
     {
         // Programs that ended, what the launchers say about it, and Windows' own report.

@@ -2345,6 +2345,11 @@ void SplitTest::UpdateFrames()
     ++s_frames;
     s_slowest = max(s_slowest, took);
     if (g_frameTimes.size() < 60000) g_frameTimes.push_back(took);
+    // A pause that players would feel, and which of our parts was in it. A chapter that loads says it too.
+    if (took > 0.25f)
+        CryLogAlways("[SplitTest] PAUSE %.0fms game=%.0f rules=%.0f test=%.0f draw=%.0f pad=%.0f pc=%.1f", took * 1000, Milliseconds(g_cost[SplitCost::P_Game].frame),
+            Milliseconds(g_cost[SplitCost::P_Rules].frame), Milliseconds(g_cost[SplitCost::P_Test].frame), Milliseconds(g_cost[SplitCost::P_Draw].frame),
+            Milliseconds(g_cost[SplitCost::P_Pad].frame), PcClock() / 1000.0);
     for (Cost& cost : g_cost) { if (cost.frame > cost.worst) cost.worst = cost.frame; cost.frame = 0; }
     if (took > 0.05f) ++s_slow;
     // At every new drawing size (a scene, somebody joins or leaves, another layout), 2 s after the change.
