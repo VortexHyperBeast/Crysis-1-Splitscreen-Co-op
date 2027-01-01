@@ -942,24 +942,70 @@ void LogSpeed(IActor* actor)
         movement ? movement->GetDamageRatio() : 0.0f, moves ? motion.submergedFraction : 0.0f);
 }
 
+// The shapes of the level that report to a ForbiddenArea, which has none of its own: only the level's file names both.
+std::map<EntityId, std::vector<EntityId>> g_edgeShapes;
+void FindEdgeShapes()
+{
+    static string s_level;
+    ILevel* level = g_pGame->GetIGameFramework()->GetILevelSystem()->GetCurrentLevel();
+    if (!level || !level->GetLevelInfo() || s_level == level->GetLevelInfo()->GetPath()) return;
+    s_level = level->GetLevelInfo()->GetPath();
+    g_edgeShapes.clear();
+    XmlNodeRef root = gEnv->pSystem->LoadXmlFile((s_level + "/mission_mission0.xml").c_str());
+    XmlNodeRef objects = root ? root->findChild("Objects") : XmlNodeRef();
+    int shapes = 0;
+    for (int i = 0; objects && i < objects->getChildCount(); ++i)
+    {
+        XmlNodeRef shape = objects->getChild(i), area = shape->findChild("Area"), targets = area ? area->findChild("Entities") : XmlNodeRef();
+        for (int k = 0; targets && k < targets->getChildCount(); ++k)
+        {
+            int target = 0, own = 0;
+            if (!targets->getChild(k)->getAttr("Id", target) || !shape->getAttr("EntityId", own)) continue;
+            IEntity* entity = gEnv->pEntitySystem->GetEntity(EntityId(target));
+            if (!entity || stricmp(entity->GetClass()->GetName(), "ForbiddenArea")) continue;
+            g_edgeShapes[entity->GetId()].push_back(EntityId(own));
+            ++shapes;
+        }
+    }
+    CryLogAlways("[SplitTest] EDGE shapes=%d of %d areas, level file %s", shapes, int(g_edgeShapes.size()), objects ? "read" : "NOT read");
+}
+
+// Inside one of the shapes of this ForbiddenArea: 1, outside all: 0, no shape known: -1.
+int WithinEdge(IEntity* forbidden, const Vec3& at)
+{
+    FindEdgeShapes();
+    int within = -1;
+    std::vector<EntityId> shapes = g_edgeShapes[forbidden->GetId()];
+    shapes.push_back(forbidden->GetId());
+    for (EntityId id : shapes)
+    {
+        IEntity* shape = gEnv->pEntitySystem->GetEntity(id);
+        IEntityAreaProxy* area = shape ? AreaOf(shape) : nullptr;
+        if (area) within = max(within, area->IsPointWithin(at, true) ? 1 : 0);
+    }
+    return within;
+}
+
 // The mission's edge: ForbiddenArea.lua hurts whoever is inside, or outside when it is reversed. It goes by a list that the engine's enter and
-// leave events keep, not by positions. An area without a shape of its own (another entity reports to it) is not seen here: test162 put vehicles
-// outside although this said yes. "split_test edge" shows which ones have none (within=-1).
+// leave events keep, not by positions. "split_test edge" shows both.
 bool Forbidden(const Vec3& at)
 {
     IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
     while (IEntity* entity = entities->Next())
     {
         if (stricmp(entity->GetClass()->GetName(), "ForbiddenArea")) continue;
-        IEntityAreaProxy* area = AreaOf(entity);
         SmartScriptTable properties;
         int enabled = 1, reversed = 0;
         if (entity->GetScriptTable() && entity->GetScriptTable()->GetValue("Properties", properties))
         {
-            properties->GetValue("bEnabled", enabled);
-            properties->GetValue("bReversed", reversed);
+            // The level's file may hold them as numbers or as true and false.
+            bool yes = false;
+            if (!properties->GetValue("bEnabled", enabled) && properties->GetValue("bEnabled", yes)) enabled = yes;
+            if (!properties->GetValue("bReversed", reversed) && properties->GetValue("bReversed", yes)) reversed = yes;
+            if (entity->GetScriptTable()->GetValue("reverse", yes)) reversed = yes;   // what the script itself goes by
         }
-        if (area && enabled && area->IsPointWithin(at, true) != (reversed != 0)) return true;
+        const int within = enabled ? WithinEdge(entity, at) : -1;
+        if (within >= 0 && (within != 0) != (reversed != 0)) return true;
     }
     return false;
 }

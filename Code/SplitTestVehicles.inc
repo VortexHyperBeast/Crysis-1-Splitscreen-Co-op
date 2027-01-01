@@ -346,8 +346,7 @@ void Edge(CActor* player)
     {
         if (stricmp(entity->GetClass()->GetName(), "ForbiddenArea")) continue;
         ++count;
-        IEntityAreaProxy* area = AreaOf(entity);
-        CryLogAlways("[SplitTest] EDGE %s player=%s within=%d", entity->GetName(), player->GetEntity()->GetName(), area ? (area->IsPointWithin(at, true) ? 1 : 0) : -1);
+        CryLogAlways("[SplitTest] EDGE %s player=%s within=%d", entity->GetName(), player->GetEntity()->GetName(), WithinEdge(entity, at));
     }
     gEnv->pScriptSystem->ExecuteBuffer(EdgeScript, strlen(EdgeScript));
     CryLogAlways("[SplitTest] EDGE areas=%d %s at %.1f,%.1f,%.1f forbidden=%d", count, player->GetEntity()->GetName(), at.x, at.y, at.z, Forbidden(at) ? 1 : 0);
