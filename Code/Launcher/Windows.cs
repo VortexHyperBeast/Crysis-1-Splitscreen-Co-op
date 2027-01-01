@@ -35,6 +35,14 @@ static class Native
         var memory = new Memory { Size = (uint)Marshal.SizeOf(typeof(Memory)) };
         return GlobalMemoryStatusEx(ref memory) ? (long)(memory.FreeLimit >> 20) : -1;
     }
+    // The same without the page file: what fits beside everything else without waiting for the disk.
+    public static long FreeRam(out long installed)
+    {
+        var memory = new Memory { Size = (uint)Marshal.SizeOf(typeof(Memory)) };
+        bool known = GlobalMemoryStatusEx(ref memory);
+        installed = known ? (long)(memory.Ram >> 20) : -1;
+        return known ? (long)(Math.Min(memory.FreeRam, memory.FreeLimit) >> 20) : -1;
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct Device

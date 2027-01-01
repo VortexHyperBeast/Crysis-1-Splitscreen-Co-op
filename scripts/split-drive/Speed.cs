@@ -134,6 +134,38 @@ public partial class Driver
             if (before != null) File.WriteAllBytes(cfg, before);
         }
     }
+    // The textures of many windows: the player's own with enough memory, medium at most with little. Two players with a made-up need for
+    // each window (-WindowMemory): four windows with high textures may be too much for the test PC. About 5 minutes, two starts.
+    void TexturesGroup()
+    {
+        string cfg = Path.Combine(m_data, "Player1", "game.cfg"), own = Level(cfg, "Texture");
+        byte[] before = File.Exists(cfg) ? File.ReadAllBytes(cfg) : null;
+        try
+        {
+            if (own == "1" || own == "2") throw new NotRun("player 1's own textures are low or medium already: nothing would be lowered");
+            foreach (bool each in new[] { true, false })
+            {
+                bool enough = each;
+                string name = enough ? "textures with enough memory" : "textures with little memory";
+                var log = new Log(m_launcher.FullName);
+                log.Mark();
+                m_more = " -WindowMemory " + (enough ? "1" : "4194304");
+                Together(name + " start", 2, () =>
+                {
+                    string got = string.Join(",", new[] { 1, 2 }.Select(p => Regex.Match(Line(m_player[p].Last(@"\[SplitTest\] SETTINGS scene=0 "), ""), @"sys_spec_Texture=(\d)").Groups[1].Value));
+                    Match said = log.Last(@"2 windows: [^\r\n]*");
+                    bool right = enough ? (own == "none" ? got == "3,3" || got == "4,4" : got == own + "," + own) : got == "2,2";
+                    Check(name, right && said != null && said.Value.Contains(enough ? "the own ones" : "medium at most"), "own " + own + ", in the two windows " + got + "; " + Line(said, "the launcher says nothing about it"));
+                });
+            }
+        }
+        finally
+        {
+            m_more = "";
+            CloseGame();
+            if (before != null) File.WriteAllBytes(cfg, before);
+        }
+    }
     static string Level(string cfg, string what)
     {
         if (!File.Exists(cfg)) return "none";
