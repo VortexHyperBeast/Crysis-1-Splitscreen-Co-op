@@ -468,7 +468,7 @@ private:
     std::map<int, string> m_playerNames;      // server: by channel, as their window has sent it
     std::map<int, int> m_quiet;               // server: seconds in a row without a sound from them
     // The same for players on foot who stand still.
-    struct Standing { Vec3 pos; float since = 0, next = 0; int sent = 0; bool out = false; };   // out: of a vehicle, and has not walked since
+    struct Standing { Vec3 pos; float since = 0, next = 0; int sent = 0; float quick = 0; };   // quick: until then just out of a vehicle, or moved by the game
     std::map<EntityId, Standing> m_standing;
     // Players outside the mission (server). until: no damage before; hit: the last one ForbiddenArea.lua wanted to give.
     struct AtEdge { float since = 0, until = 0, hit = 0, sent = 0; int shown = -1; bool hurt = false; };

@@ -2165,22 +2165,25 @@ void CCoopRules::SendStandChecks()
         auto found = m_standing.find(id);
         if (found == m_standing.end() || pos.GetDistance(found->second.pos) > 0.1f)
         {
-            // Not known until now: just out of a vehicle (or up again, or new).
-            const bool out = found == m_standing.end() || (found->second.out && pos.GetDistance(found->second.pos) < 0.5f);   // still settling
+            // Not known until now: just out of a vehicle (or up again, or new). The place jumps then: the player's own window still has
+            // another one and tells it before it hears of the server's (test187: 2 m to and fro), so this holds for a few seconds however
+            // far they get. A jump of more than 5 m between two looks is no walking either.
+            const float quick = found == m_standing.end() || pos.GetDistance(found->second.pos) > 5 ? now + 5 : found->second.quick;
             Standing& fresh = m_standing[id];
             fresh = Standing();
-            fresh.out = out;
+            fresh.quick = quick;
             fresh.pos = pos;
             fresh.since = now;
             continue;
         }
         Standing& player = found->second;
+        const bool out = player.since < player.quick;
         // Every window finds its own place beside the vehicle for somebody who gets out: 2 to 7 m from the server's on test185, for 4 to
         // 5 s until the second check. So the first ones after that come at once, for 3 s (a window may still show the getting out), and one is enough.
-        if (now - player.since < (player.out ? 0.5f : 2.0f) || now < player.next) continue;
-        player.next = now + (++player.sent < (player.out ? 6 : 3) ? player.out ? 0.5f : 2.0f : 15.0f);
+        if (now - player.since < (out ? 0.5f : 2.0f) || now < player.next) continue;
+        player.next = now + (++player.sent < (out ? 6 : 3) ? out ? 0.5f : 2.0f : 15.0f);
         string place;
-        place.Format("%.3f,%.3f,%.3f%s", pos.x, pos.y, pos.z, player.out && player.sent <= 6 ? ",1" : "");
+        place.Format("%.3f,%.3f,%.3f%s", pos.x, pos.y, pos.z, out && player.sent <= 6 ? ",1" : "");
         SendFlowEvent(eFlow_StandCheck, actor->GetEntity()->GetName(), place);
     }
 }
