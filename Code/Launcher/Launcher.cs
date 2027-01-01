@@ -980,7 +980,7 @@ class Launcher
 
     int[] m_team;             // who plays on this PC; null = not known yet
     bool m_gathering, m_again;
-    int m_fresh;   // a fresh start between chapters: 0 never (until it has passed in the game), 1 when memory runs out, 2 always (for tests)
+    int m_fresh = 1;   // a fresh start between chapters: 0 never, 1 when memory runs out, 2 always (for tests)
     int m_shadows;   // the level for four windows on this PC: 1 low, 2 medium, 0 = the player's own
     DateTime m_memoryAt;
     int m_lowFor;   // looks in a row with too little

@@ -2,8 +2,8 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## When the PC runs out of memory (compiled only, not tested)
-- The engine keeps about 50 MB more in every window for each chapter. On trial and switched off; with `-FreshStart 1`, if Windows has less than 1 GB left to give, the next chapter begins with a fresh start of the whole game: same players, pads and weapons, a longer loading time. Never inside a chapter.
+## When the PC runs out of memory (the restart is tested, its automatic start is not seen yet)
+- The engine keeps about 50 MB more in every window for each chapter. If Windows has less than 1 GB left to give, the next chapter now begins with a fresh start of the whole game: same players, pads and weapons, a longer loading time. Never inside a chapter. `-FreshStart 0` switches it off. Tested on test185 by asking for the restart every time: four players on one PC, and two launchers on one PC.
 
 ## A gun in the hands at the start of a chapter (compiled only)
 - Whoever ended the last chapter with bare hands or binoculars, but owns a gun, starts the next one with the gun.

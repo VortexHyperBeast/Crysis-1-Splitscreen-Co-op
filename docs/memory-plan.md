@@ -25,13 +25,13 @@
 - Giving empty heap space back to Windows brought 48 MB once in 16 ms. It does not slow the growth, so it is not called at chapter changes.
 - The fresh start below is the answer. An idea for later, if somebody wants more: find the place in the renderer that takes a material down.
 
-## The fallback, OFF until it has passed with four players and online
-test182, group `fresh` with two players: two changes of two PASS, every program new, 45 s each, weapons and ammo the same. Since then the group has four players with own names, suits and one changed button, each one's controls tried, one player down and one gone at the chapter's end; `freshonline` = the same with a guest's launcher. On test184 both had FAILs that were the test's own (see CLAUDE.md); they have to run again.
+## The fallback, on by default since the build after test185
+test182, group `fresh` with two players: two changes of two PASS, every program new, 45 s each, weapons and ammo the same. Since then the group has four players with own names, suits and one changed button, each one's controls tried, one player down and one gone at the chapter's end; `freshonline` = the same with a guest's launcher. On test185 `freshonline` passed 4 of 4 and `fresh` 3 of 4 (the FAIL: players push each other in Harbor's narrow cabin, the test's own). All of these asked for the restart (`-FreshStart 2`); the automatic start below 1 GB has not been seen yet.
 When the PC runs out of memory, a chapter begins with a fresh start of the server and all windows, the way that a lost server takes already, with names, pads, places, suits and weapons (`team.cfg`). Players on other PCs come back by themselves.
 1. The launcher looks every 10 s at what Windows can still give (`GlobalMemoryStatusEx`, page file included). Below 1 GB three times in a row: `fresh.txt`.
 2. `CCoopRules::EndLevel` asks `SplitScreen::FreshStart`: chapter and weapons are written, then `fresh-go.txt`.
 3. The launcher ends the server and starts everything at that chapter ("Loading the next chapter with a fresh start..."), not counted as a fault. Should it not answer, the server ends itself and is started again as after a fault.
-4. Off for now: `-FreshStart 0` (default) = never, 1 = when memory runs out, 2 = every time (group `fresh`, 2 players, 10 minutes). Never inside a chapter.
+4. `-FreshStart 0` = never, 1 (default) = when memory runs out, 2 = every time (group `fresh`, 2 players, 10 minutes). Never inside a chapter.
 
 Risks
 - A load of about 24 s becomes an estimated 40 to 60 s, and the windows close for a moment: the launcher's picture has to cover the whole screen.
