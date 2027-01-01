@@ -7,7 +7,7 @@
 # online (two launchers as two PCs, 3 free controller places: controls, revive, car, scene, leaving, wrong code, LEAVE GAME by the host),
 # sync (four players from two launchers over a slow and lossy connection: server and windows compared; about 25 minutes), tour (the same
 # through all chapters, about 45 minutes), far (how long the other windows show somebody at an old place; about 15 minutes), farsplit (the same in splitscreen, four players), long (30 minutes of play: drop-outs, memory, frame rate, traffic),
-# back (four players started from the main menu, player 1 leaves by the game's Esc menu: the main menu comes back; about 4 minutes), light (four players, own and low shadows, a picture of each; 8 minutes; light.txt), lightback (the own level is back after a game with low shadows; 4 minutes), textures (the own ones with enough memory, medium with little; 2 players, 5 minutes),
+# back (four players started from the main menu, player 1 leaves by the game's Esc menu: the main menu comes back; about 4 minutes), light (four players, own and low shadows, a picture of each; 8 minutes; light.txt), lightback (the own level is back after a game with low shadows; 4 minutes), graphics (every window has player 1's graphics, also after changes; 2 players, 4 minutes),
 # chapters (only changes the chapter, 14 times with four players: does every change keep more memory; about 30 minutes),
 # chapters1 (the same with one player, 8 times; about 15 minutes), starts (how every chapter begins for four players: nobody slides, falls or goes down; about 20 minutes), freshauto (the fresh start comes by itself when memory is low and only then, 2 players, 6 minutes), fresh, freshonline (the fresh start between chapters, 4 players; 12 minutes each), harbor (one player standing in Harbor: processor or graphics card; 5 minutes),
 # endurance (four players through all chapters and back to the first: who drops out, loading times, frame rate, memory at rest and in play,
@@ -31,7 +31,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,
-    [ValidateSet('setup', 'front', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'starts', 'freshauto', 'back', 'names', 'suit', 'squad', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'engine', 'speed', 'light', 'lightback', 'textures', 'edge', 'edgeonline', 'tour', 'long', 'endurance', 'enduronline', 'chapters', 'chapters1', 'harbor', 'fresh', 'freshonline', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'count', 'onlinefaults', 'chat', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
+    [ValidateSet('setup', 'front', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'starts', 'freshauto', 'back', 'names', 'suit', 'squad', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'engine', 'speed', 'light', 'lightback', 'graphics', 'edge', 'edgeonline', 'tour', 'long', 'endurance', 'enduronline', 'chapters', 'chapters1', 'harbor', 'fresh', 'freshonline', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'count', 'onlinefaults', 'chat', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
     [string]$Out,
     [ValidateSet('village', 'rescue', 'harbor', 'tank', 'mine', 'core', 'ice', 'sphere', 'ascension', 'fleet')][string[]]$Levels = @(),
     [ValidateRange(1, 4)][int]$Players = 4,

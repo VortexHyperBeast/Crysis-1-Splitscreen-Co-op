@@ -625,6 +625,102 @@ void UpdateSettings(float now)
     if (g_keepAt >= 0 && now >= g_keepAt) { g_keepAt = -1; SplitScreen::KeepSettings(); }
 }
 
+// Every window of this PC has player 1's graphics (the owner's wish): player 1's window writes down what it has, the others
+// follow within about 2 s, and what somebody changes in another window does not count. The launcher gives the levels at the start
+// (MenuGraphics in Launcher.cs); antialiasing is kept in each player's own profile, so only this way brings it over.
+// Not the size and place of the window.
+const std::vector<string>& GraphicsNames()
+{
+    static std::vector<string> s_names;
+    if (!s_names.empty()) return s_names;
+    std::vector<const char*> groups(gEnv->pConsole->GetSortedVars(nullptr, 0, "sys_spec_"));
+    groups.resize(gEnv->pConsole->GetSortedVars(groups.data(), groups.size(), "sys_spec_"));
+    for (const char* group : groups)
+        if (stricmp(group, "sys_spec_Full")) s_names.push_back(group);
+    for (const char* name : { "r_FSAA", "r_FSAA_samples", "r_FSAA_quality", "r_VSync", "r_Gamma", "r_Brightness", "r_Contrast" })
+        if (gEnv->pConsole->GetCVar(name)) s_names.push_back(name);
+    return s_names;
+}
+void UpdateGraphics(float now)
+{
+    static float s_next = 0;
+    if (now < s_next) return;
+    s_next = now + 1;
+    if (!g_pGame || g_pGame->GetIGameFramework()->IsInLevelLoad() || !g_pGame->GetIGameFramework()->GetClientActor()) return;
+    const string folder = SplitScreen::DataFolder();
+    if (folder.empty()) return;
+    // Our tests only: "name value", as if it had been changed in this window's menu.
+    if (SplitTest::Enabled())
+    {
+        const string path = PlayerFile("graphics-test.txt");
+        char name[64] = {}, value[32] = {};
+        bool read = false;
+        if (FILE* file = fopen(path.c_str(), "r")) { read = fscanf(file, "%63s %31s", name, value) == 2; fclose(file); }
+        ICVar* var = read ? gEnv->pConsole->GetCVar(name) : nullptr;
+        if (var)
+        {
+            DeleteFileA(path.c_str());
+            var->Set(value);
+            CryLogAlways("[SplitTest] GRAPHICS changed here: %s %s", name, var->GetString());
+        }
+    }
+    const string path = folder + "\\Player1\\graphics.cfg";
+    if (SplitScreen::Profile() == 1)
+    {
+        string text;
+        for (const string& name : GraphicsNames())
+            if (ICVar* var = gEnv->pConsole->GetCVar(name.c_str())) text += name + " " + var->GetString() + "\n";
+        // Written once it has stood still for a second: the menu changes several at once.
+        static string s_before, s_written;
+        if (text == s_before && text != s_written && SplitScreen::SaveText(path, text)) s_written = text;
+        s_before = text;
+    }
+    else
+    {
+        struct Level { string name, wanted, got; };   // got: what the engine made of it, so that a value it refuses is not set for ever
+        static std::vector<Level> s_levels;
+        static FILETIME s_time = {};
+        WIN32_FILE_ATTRIBUTE_DATA info = {};
+        if (GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &info) && CompareFileTime(&info.ftLastWriteTime, &s_time))
+            if (FILE* file = fopen(path.c_str(), "r"))
+            {
+                s_time = info.ftLastWriteTime;
+                std::vector<Level> levels;
+                char name[64], value[32];
+                while (fscanf(file, "%63s %31s", name, value) == 2)
+                {
+                    Level level;
+                    level.name = name;
+                    level.wanted = value;
+                    for (const string& known : GraphicsNames())
+                        // Level 0 = mixed by hand; that is no level to pass on.
+                        if (known == level.name && (strncmp(name, "sys_spec_", 9) || atoi(value) > 0)) { levels.push_back(level); break; }
+                }
+                fclose(file);
+                s_levels = levels;
+            }
+        for (Level& level : s_levels)
+        {
+            ICVar* var = gEnv->pConsole->GetCVar(level.name.c_str());
+            if (!var) continue;
+            const string is = var->GetString();
+            if (is == level.wanted || (!level.got.empty() && is == level.got)) continue;
+            var->Set(level.wanted.c_str());
+            level.got = var->GetString();
+            CryLogAlways("[SplitScreen] Graphics as player 1 has them: %s %s -> %s", level.name.c_str(), is.c_str(), level.got.c_str());
+        }
+    }
+    if (SplitTest::Enabled())
+    {
+        static string s_logged;
+        string all;
+        for (const string& name : GraphicsNames())
+            if (ICVar* var = gEnv->pConsole->GetCVar(name.c_str())) all += " " + name + "=" + var->GetString();
+        if (all != s_logged) CryLogAlways("[SplitTest] GRAPHICS now%s", all.c_str());
+        s_logged = all;
+    }
+}
+
 // The launcher's places are real pixels. Windows gives a program other numbers once the display scaling
 // changes under it (often together with the resolution), unless the thread asks for the real ones.
 struct RealPixels
@@ -1345,6 +1441,7 @@ void SplitScreen::Update()
     ApplyDevices();
     const float now = gEnv->pTimer ? SplitScreen::Seconds() : 0;
     UpdateSettings(now);
+    UpdateGraphics(now);
     SplitControls::Update();
     UpdateCover(now);
     RestBehind();

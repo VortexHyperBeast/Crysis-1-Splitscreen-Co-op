@@ -134,37 +134,76 @@ public partial class Driver
             if (before != null) File.WriteAllBytes(cfg, before);
         }
     }
-    // The textures of many windows: the player's own with enough memory, medium at most with little. Two players with a made-up need for
-    // each window (-WindowMemory): four windows with high textures may be too much for the test PC. About 5 minutes, two starts.
-    void TexturesGroup()
+    // Every window has player 1's graphics: at the start, when player 1 changes them while they play, and when another player changes
+    // theirs (that does not count). Two players, one start, about 4 minutes.
+    void GraphicsGroup()
     {
-        string cfg = Path.Combine(m_data, "Player1", "game.cfg"), own = Level(cfg, "Texture");
-        byte[] before = File.Exists(cfg) ? File.ReadAllBytes(cfg) : null;
-        try
+        string one = Path.Combine(m_data, "Player1"), two = Path.Combine(m_data, "Player2");
+        foreach (string what in new[] { "Shadows", "Water", "PostProcessing", "Texture" }) { SetLevel(Path.Combine(one, "game.cfg"), what, "2"); SetLevel(Path.Combine(two, "game.cfg"), what, "1"); }
+        foreach (string folder in new[] { one, two }) File.Delete(Path.Combine(folder, "graphics-test.txt"));
+        Together("graphics start", 2, () =>
         {
-            if (own == "1" || own == "2") throw new NotRun("player 1's own textures are low or medium already: nothing would be lowered");
-            foreach (bool each in new[] { true, false })
+            Func<int, string> now = p => { Match last = m_player[p].Last(@"\[SplitTest\] GRAPHICS now"); return last == null ? "player " + p + " says nothing" : last.Value; };
+            Action<string, string> same = (name, wanted) =>
             {
-                bool enough = each;
-                string name = enough ? "textures with enough memory" : "textures with little memory";
-                var log = new Log(m_launcher.FullName);
-                log.Mark();
-                m_more = " -WindowMemory " + (enough ? "1" : "4194304");
-                Together(name + " start", 2, () =>
-                {
-                    string got = string.Join(",", new[] { 1, 2 }.Select(p => Regex.Match(Line(m_player[p].Last(@"\[SplitTest\] SETTINGS scene=0 "), ""), @"sys_spec_Texture=(\d)").Groups[1].Value));
-                    Match said = log.Last(@"2 windows: [^\r\n]*");
-                    bool right = enough ? (own == "none" ? got == "3,3" || got == "4,4" : got == own + "," + own) : got == "2,2";
-                    Check(name, right && said != null && said.Value.Contains(enough ? "the own ones" : "medium at most"), "own " + own + ", in the two windows " + got + "; " + Line(said, "the launcher says nothing about it"));
-                });
-            }
-        }
-        finally
-        {
-            m_more = "";
-            CloseGame();
-            if (before != null) File.WriteAllBytes(cfg, before);
-        }
+                var watch = Stopwatch.StartNew();
+                while (!(now(1) == now(2) && wanted.Split(' ').All(w => (now(1) + " ").Contains(" " + w + " "))) && watch.Elapsed.TotalSeconds < 20) Thread.Sleep(500);
+                string a = now(1), b = now(2);
+                string other = string.Join(" ", b.Split(' ').Except(a.Split(' ')));
+                bool has = wanted.Split(' ').All(w => (a + " ").Contains(" " + w + " "));
+                Check(name, a == b && has, "wanted " + wanted + "; player 1" + (has ? " has it" : ": " + a) + "; player 2 " + (a == b ? "the same in all" : "differs: " + other) + "; after " + watch.Elapsed.TotalSeconds.ToString("0") + " s");
+            };
+            Point("graphics at the start", () => same("graphics at the start", "sys_spec_Shadows=2 sys_spec_Water=2 sys_spec_PostProcessing=2 sys_spec_Texture=2"));
+            Point("graphics player 1 changes water", () =>
+            {
+                WriteWhole(Path.Combine(one, "graphics-test.txt"), "sys_spec_Water 1\r\n");
+                same("graphics player 1 changes water", "sys_spec_Water=1 sys_spec_Shadows=2");
+            });
+            Point("graphics player 2 changes shadows", () =>
+            {
+                WriteWhole(Path.Combine(two, "graphics-test.txt"), "sys_spec_Shadows 1\r\n");
+                Match changed = m_player[2].Wait(@"\[SplitTest\] GRAPHICS changed here: sys_spec_Shadows 1", 15);
+                if (changed == null) throw new NotRun("player 2's window did not take the change");
+                Thread.Sleep(4000);
+                same("graphics player 2 changes shadows", "sys_spec_Shadows=2 sys_spec_Water=1");
+            });
+            Point("graphics player 1 switches antialiasing on", () =>
+            {
+                WriteWhole(Path.Combine(one, "graphics-test.txt"), "r_FSAA_samples 2\r\n");
+                Thread.Sleep(3000);
+                WriteWhole(Path.Combine(one, "graphics-test.txt"), "r_FSAA 1\r\n");
+                if (m_player[1].Wait(@"\[SplitTest\] GRAPHICS changed here: r_FSAA 1", 15) == null) throw new NotRun("player 1's window did not take the change");
+                same("graphics player 1 switches antialiasing on", "r_FSAA=1 r_FSAA_samples=2");
+                Thread.Sleep(5000);
+                Check("graphics both windows still run", Win.Player(1) != null && Win.Player(2) != null, "after all changes");
+                Result("graphics picture", "LOOK", Shot("graphics"));
+            });
+        });
+    }
+    // The saved level of a game.cfg; a file without that line gets one.
+    static void SetLevel(string cfg, string what, string level)
+    {
+        string text = File.Exists(cfg) ? File.ReadAllText(cfg) : "", line = @"(?im)^([ \t]*sys_spec_" + what + @"[ \t]*=[ \t]*""?)[0-9]+";
+        File.WriteAllText(cfg, Regex.IsMatch(text, line) ? Regex.Replace(text, line, "${1}" + level) : text + "\r\nsys_spec_" + what + " = " + level + "\r\n");
+    }
+    // The mod gives every window player 1's textures. Four windows with high ones do not fit into the test handheld's memory (12 GB), so
+    // our own runs use medium ones at most; the own level comes back at the end (PutBack), or at the next run if this one is cut off.
+    void MediumTextures(string data)
+    {
+        string folder = Path.Combine(data, "Player1"), cfg = Path.Combine(folder, "game.cfg"), own = Level(cfg, "Texture");
+        File.Delete(Path.Combine(folder, "textures.txt"));   // an old build's note would bring the own level back at the first start
+        if (own == "1" || own == "2") return;
+        File.WriteAllText(Path.Combine(folder, "drive-textures.txt"), own);
+        SetLevel(cfg, "Texture", "2");
+    }
+    void OwnTextures(string data)
+    {
+        string folder = Path.Combine(data, "Player1"), cfg = Path.Combine(folder, "game.cfg"), note = Path.Combine(folder, "drive-textures.txt");
+        if (!File.Exists(note)) return;
+        string own = File.ReadAllText(note).Trim();
+        if (own == "none") File.WriteAllText(cfg, Regex.Replace(File.ReadAllText(cfg), @"(?im)^[ \t]*sys_spec_Texture[ \t]*=.*\r?\n?", ""));
+        else if (Level(cfg, "Texture") == "2") SetLevel(cfg, "Texture", own);
+        File.Delete(note);
     }
     static string Level(string cfg, string what)
     {

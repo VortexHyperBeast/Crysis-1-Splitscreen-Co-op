@@ -100,11 +100,6 @@ class Launcher
     void Say(string text)
     {
         if (m_splash != null && DateTime.UtcNow >= m_noticeUntil) { m_splash.Title = null; m_splash.Text = text; }
-        Note(text);
-    }
-    // Only for the log.
-    void Note(string text)
-    {
         lock (m_sayLock) try { File.AppendAllText(m_log, DateTime.Now.ToString("HH:mm:ss ") + text + "\r\n"); } catch (Exception) { }
     }
     static bool Quiet { get { return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SPLIT_NOPAUSE")); } }
@@ -149,7 +144,6 @@ class Launcher
             case "keyboardplayer": m_keyboard = Number("KeyboardPlayer", value, 0, 4); break;
             case "freshstart": m_fresh = Number("FreshStart", value, 0, 2); break;
             case "freshlimit": m_freshLimit = Number("FreshLimit", value, 0, 4194304); break;
-            case "windowmemory": m_windowMemory = Number("WindowMemory", value, 1, 4194304); break;
             case "fourplayershadows": m_shadows = Number("FourPlayerShadows", value, 0, 2); break;
             case "save": m_save = Number("Save", value, 1, 4); break;
             case "subtitles": m_subtitles = Number("Subtitles", value, 0, 2); break;
@@ -457,12 +451,13 @@ class Launcher
         catch (Exception error) { Say("The saved screen size could not be changed: " + error.Message); }
     }
 
-    // Four windows on a PC with little memory get medium textures, and a window that is closed the normal way saves its settings. So the player's
-    // own level is written down before, and put back before the next start, unless they have chosen another one meanwhile.
-    // The same for the shadows, which only our own tests lower. The note holds the own level and the lowered one.
-    void KeepLevels(string profile, int textures, int shadows)
+    // The mod never lowers a player's graphics; only our own tests lower the shadows of four windows. A window that is closed the
+    // normal way saves its settings, so the own level is written down before, and put back before the next start, unless another one
+    // has been chosen meanwhile. The note holds the own level and the lowered one. Textures: builds up to test187 made them medium
+    // with four windows, and whoever played one of those gets the own level back.
+    void KeepLevels(string profile, int shadows)
     {
-        KeepLevel(profile, "Texture", "textures.txt", textures);
+        KeepLevel(profile, "Texture", "textures.txt", 0);
         KeepLevel(profile, "Shadows", "shadows.txt", shadows);
     }
     void KeepLevel(string profile, string what, string noteName, int lowered)
@@ -499,7 +494,7 @@ class Launcher
         string profile = Path.Combine(m_data, "Player1");
         Directory.CreateDirectory(profile);
         SetScreen(profile, screen.W, screen.H, true);
-        KeepLevels(profile, 0, 0);
+        KeepLevels(profile, 0);
         var arguments = new List<string> { "-root", "\"" + profile + "\"", "-mod", "CrysisCoop", "-dx10", "-userpath", "\"" + profile + "\"", "-logfile", "Menu.log", "-split_menu", "1",
             "+r_Fullscreen", "1", "+r_Width", "" + screen.W, "+r_Height", "" + screen.H, "+g_startFirstTime", "0" };
         if (m_test) arguments.Add("-split_test");
@@ -776,6 +771,7 @@ class Launcher
     }
 
     // The graphics levels chosen in the menu are saved in player 1's profile only; every window gets the same ones.
+    // What is changed while they play, and antialiasing, the windows pass on themselves (UpdateGraphics in SplitScreen.cpp).
     IEnumerable<string> MenuGraphics()
     {
         string cfg = DataFile("Player1\\game.cfg");
@@ -786,27 +782,11 @@ class Launcher
             if (!match.Groups[1].Value.Equals("sys_spec_Full", StringComparison.OrdinalIgnoreCase)) { yield return "+" + match.Groups[1].Value; yield return match.Groups[2].Value; }
     }
 
-    // The level for four windows, or 0 when the player has chosen one that is as low or lower.
+    // For our own tests: the level for four windows, or 0 when the player has chosen one that is as low or lower.
     int Lower(string what, int level)
     {
         Match own = Regex.Match(string.Join(" ", MenuGraphics()), @"\+sys_spec_" + what + " ([1-4])", RegexOptions.IgnoreCase);
         return own.Success && int.Parse(own.Groups[1].Value) <= level ? 0 : level;
-    }
-
-    // Four copies of the game with the player's own textures need more memory than many PCs have; medium ones save about 600 MB each
-    // (test179 and test182: 2.2 GB instead of 2.8 when a game begins, 2.8 instead of 3.5 after eight changes of chapter). So the
-    // textures are lowered only where the own ones would not fit for a long evening. Asked once before the windows open, so that all get
-    // the same; a fourth player who joins later is asked for alone, and medium stays medium until the next start of everybody.
-    const int WindowMemory = 3584;
-    int m_windowMemory;      // only with -TestHelpers: another figure, and it counts from two windows on
-    bool m_mediumTextures, m_opening;   // opening: everybody's window one after another, already asked for
-    int ManyWindows { get { return m_test && m_windowMemory > 0 ? 2 : 4; } }
-    void ChooseTextures(int all, int toOpen)
-    {
-        if (all < ManyWindows || m_mediumTextures) return;
-        long installed, free = Native.FreeRam(out installed), need = (long)toOpen * (m_test && m_windowMemory > 0 ? m_windowMemory : WindowMemory) + LowMemory;
-        m_mediumTextures = free < need;   // also when Windows does not say
-        Note(all + " windows: " + free + " of " + installed + " MB are free, the player's own textures need " + need + ": " + (m_mediumTextures ? "medium at most" : "the own ones") + ".");
     }
 
     // Opens one player's window.
@@ -820,10 +800,9 @@ class Launcher
         string profile = Path.Combine(m_data, "Player" + folder);
         Directory.CreateDirectory(profile);
         SetScreen(profile, view.W, view.H, false);
-        KeepLevels(profile, 0, 0);   // first: the levels below are read from player 1's settings
-        if (m_starting.Length == 0 && !m_opening) ChooseTextures(team.Length, 1);
-        int textures = m_mediumTextures && team.Length >= ManyWindows ? Lower("Texture", 2) : 0, shadows = m_test && team.Length >= 4 ? Lower("Shadows", m_shadows) : 0;
-        KeepLevels(profile, textures, shadows);
+        KeepLevels(profile, 0);   // first: the levels below are read from player 1's settings
+        int shadows = m_test && team.Length >= 4 ? Lower("Shadows", m_shadows) : 0;
+        KeepLevels(profile, shadows);
         KeepLog(Path.Combine(profile, "Player" + player + ".log"));
         // The r in front of a rectangle: a monitor left of the main one starts at a negative x, and the game
         // would take "-1440,..." for the next switch. -root puts the player's log and settings in their own folder.
@@ -834,6 +813,7 @@ class Launcher
         if (m_testData.Length > 0) arguments.Add("-split_data " + m_testData);
         arguments.Add("-split_subtitles " + m_subtitles);
         if (m_tags) arguments.Add("-split_tags 1");
+        if (folder == 1) File.Delete(Path.Combine(profile, "graphics.cfg"));   // their window writes what it has (UpdateGraphics in SplitScreen.cpp)
         foreach (string note in new[] { "rejoin.txt", "left.txt", "request.txt" }) File.Delete(Path.Combine(profile, note));
         View? cinema = Cinema(player, views);
         if (cinema != null) arguments.Add("-split_cinema r" + cinema.Value.Text(","));
@@ -841,8 +821,6 @@ class Launcher
         if (m_sound1 && player != team.Min()) arguments.Add("-split_mute 1");
         arguments.Add("+r_Fullscreen 0 +r_Width " + view.W + " +r_Height " + view.H + " +g_startFirstTime 0");
         if (folder != 1) arguments.AddRange(MenuGraphics());
-        // Little memory (ChooseTextures): medium ones, and each view is only a quarter of the screen.
-        if (textures > 0) arguments.Add("+sys_spec_Texture " + textures);
         // Shadows cost the most by far: with four views low ones gave about half as many frames again on the test handheld.
         if (shadows > 0) arguments.Add("+sys_spec_Shadows " + shadows);
         // A server in dev mode does not answer clients that are not.
@@ -1315,15 +1293,13 @@ class Launcher
         if (m_guest != null && !WaitForHost()) { m_again = true; return; }
         if (m_host != null) foreach (int player in everyone) m_host.Take(new[] { player });
         m_starting = everyone;
-        KeepLevels(DataFile("Player1"), 0, 0);   // every window takes its levels from there
+        KeepLevels(DataFile("Player1"), 0);   // every window takes its levels from there
         WriteSession(Views(everyone), 0);
         // From the lobby everybody comes along; without it the host presses START in the waiting screen.
         m_expected = m_players + (m_lobby ? Guests() : 0);
         if (m_guest == null) StartServer();
         Say("Server ready, starting the players...");
         ShowBackdrop(Views(everyone).Values);
-        m_mediumTextures = false;
-        ChooseTextures(everyone.Length, everyone.Length);
         foreach (int player in StartOrder(everyone))
         {
             m_clients[player] = StartPlayer(player);
@@ -1452,7 +1428,7 @@ class Launcher
         if (m_clients.Count == 0) { Say("The server closed."); return false; }
         int[] playing = StartOrder(m_clients.Keys);
         foreach (int player in playing) Kill(m_clients[player], true);
-        KeepLevels(DataFile("Player1"), 0, 0);
+        KeepLevels(DataFile("Player1"), 0);
         try
         {
             Match reached = Regex.Match(File.ReadAllText(DataFile(ProgressFile)), @"^chapter (\d+)", RegexOptions.Multiline);
@@ -1468,11 +1444,7 @@ class Launcher
         ChoosePort();
         StartServer();
         if (fresh) FreshWindows(playing);
-        m_mediumTextures = false;
-        ChooseTextures(playing.Length, playing.Length);
-        m_opening = true;
-        try { foreach (int player in playing) { m_returns[player] = 0; m_clients[player] = StartPlayer(player); Thread.Sleep(3000); } }
-        finally { m_opening = false; }
+        foreach (int player in playing) { m_returns[player] = 0; m_clients[player] = StartPlayer(player); Thread.Sleep(3000); }
         if (fresh) m_noticeUntil = DateTime.UtcNow.AddSeconds(60);   // the last windows are still opening
         return true;
     }

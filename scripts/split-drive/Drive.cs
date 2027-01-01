@@ -1654,6 +1654,7 @@ public partial class Driver
         // These folders are the test's own. What an earlier group had set must not stay: after freshonline player 2 jumped with X, and
         // sync (test185) said that their X does not arrive at a car.
         foreach (string folder in new[] { a, b, c }) for (int p = 1; p <= 4; ++p) foreach (string file in new[] { "name.cfg", "suit.cfg", "controls.cfg", "buttons.cfg", "pausemenu.cfg", "chat.cfg" }) File.Delete(Path.Combine(folder, "Player" + p, file));
+        foreach (string folder in new[] { a, b, c }) { OwnTextures(folder); MediumTextures(folder); }
         try
         {
             m_online = true;
@@ -2409,16 +2410,18 @@ public partial class Driver
         Directory.CreateDirectory(m_out);
         Directory.CreateDirectory(Path.Combine(m_data, "Player1"));
         Directory.CreateDirectory(Path.Combine(m_data, "Server"));
+        OwnTextures(m_data);   // after a run that was cut off
         var watcher = new Thread(() => Watch(main)) { IsBackground = true };
         string[] own = { "game.cfg", "name.cfg", "suit.cfg", "controls.cfg", "buttons.cfg", "pausemenu.cfg", "chat.cfg", "textures.txt", "shadows.txt" };
         foreach (string file in Kept.Concat(Enumerable.Range(1, 4).SelectMany(p => own.Select(o => "Player" + p + "\\" + o)))) { string path = Path.Combine(m_data, file); m_saved[path] = File.Exists(path) ? File.ReadAllBytes(path) : null; }
         try
         {
+            MediumTextures(m_data);
             Beat.Touch();
             watcher.Start();
             m_pads = new Pads();
             Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "front", FrontGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "starts", StartsGroup }, { "freshauto", FreshAutoGroup }, { "back", BackToMenuGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "squad", SquadGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "engine", EngineGroup }, { "speed", SpeedGroup }, { "light", LightGroup }, { "textures", TexturesGroup }, { "lightback", LightBackGroup }, { "edge", EdgeGroup }, { "edgeonline", EdgeOnlineGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "endurance", EnduranceGroup }, { "enduronline", EnduranceOnlineGroup }, { "chapters", ChaptersGroup }, { "chapters1", ChaptersOneGroup }, { "harbor", HarborGroup }, { "fresh", FreshGroup }, { "freshonline", FreshOnlineGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "chat", ChatGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "front", FrontGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "starts", StartsGroup }, { "freshauto", FreshAutoGroup }, { "back", BackToMenuGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "squad", SquadGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "engine", EngineGroup }, { "speed", SpeedGroup }, { "light", LightGroup }, { "lightback", LightBackGroup }, { "graphics", GraphicsGroup }, { "edge", EdgeGroup }, { "edgeonline", EdgeOnlineGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "endurance", EnduranceGroup }, { "enduronline", EnduranceOnlineGroup }, { "chapters", ChaptersGroup }, { "chapters1", ChaptersOneGroup }, { "harbor", HarborGroup }, { "fresh", FreshGroup }, { "freshonline", FreshOnlineGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "chat", ChatGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);
@@ -2436,6 +2439,7 @@ public partial class Driver
             CloseGame();
             if (m_pads != null) m_pads.Dispose();
             PutBack();
+            File.Delete(Path.Combine(m_data, "Player1", "drive-textures.txt"));
         }
         Console.WriteLine();
         Console.WriteLine("RESULTS (" + m_out + ")");

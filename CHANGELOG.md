@@ -15,8 +15,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 ## Smoother play (not in the game yet, compiled only)
 - A controller that is switched off or has an empty battery is asked for four times a second instead of several times a frame. Windows can be slow to answer for a missing one.
 - Less work every frame on the server and four times a second in every window (looking through all things of a chapter by name).
-- With four players on one PC the textures are lowered to medium to save memory. That level no longer stays in player 1's settings after the game, and somebody who plays with low textures keeps them (tested on test181).
-- Four players on one PC now keep the textures chosen in the menu if the PC has enough free memory for them (about 15 GB free when the game begins). With less they are still lowered to medium for that game (compiled only).
+- Every player on a PC has player 1's graphics, and the mod no longer lowers anything by itself: the medium textures with four players are gone, and whoever played an earlier test build gets their own level back at the next start. What player 1 changes while they play, antialiasing, vertical sync and brightness too, comes over to the other views within seconds; changes in another player's view don't count (compiled only). Four players with high textures need a lot of memory (about 15 GB free): with 16 GB or less choose medium ones in the menu.
 - test185 to test187 had a row LIGHTER GRAPHICS WITH 4 PLAYERS on the SPLITSCREEN CO-OP page. It is gone again: lowered shadows are only for our own tests. Who had switched it on gets their own shadow level back at the next start.
 - Measured on test179: no clear change in frames a second (with four players the graphics chip is the limit).
 
