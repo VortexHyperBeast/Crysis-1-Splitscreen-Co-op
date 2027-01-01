@@ -9,7 +9,7 @@
 # through all chapters, about 45 minutes), far (how long the other windows show somebody at an old place; about 15 minutes), farsplit (the same in splitscreen, four players), long (30 minutes of play: drop-outs, memory, frame rate, traffic),
 # back (four players started from the main menu, player 1 leaves by the game's Esc menu: the main menu comes back; about 4 minutes), light (four players, parts of the graphics lowered one after the other: what does each bring; about 25 minutes; light.txt),
 # chapters (only changes the chapter, 14 times with four players: does every change keep more memory; about 30 minutes),
-# chapters1 (the same with one player, 8 times; about 15 minutes), fresh (the fresh start between chapters; 10 minutes), harbor (one player standing in Harbor: processor or graphics card; 5 minutes),
+# chapters1 (the same with one player, 8 times; about 15 minutes), fresh, freshonline (the fresh start between chapters, 4 players; 12 minutes each), harbor (one player standing in Harbor: processor or graphics card; 5 minutes),
 # endurance (four players through all chapters and back to the first: who drops out, loading times, frame rate, memory at rest and in play,
 # per chapter; about 10 minutes each, -Levels chooses, -Minutes of play in each), enduronline (the same with two launchers, -Connection),
 # speed (frame rate, stutter, loading, load on processor and graphics card with 1, 2 and 4 players, to compare two builds: speed.txt; 20 minutes),
@@ -31,7 +31,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,
-    [ValidateSet('setup', 'front', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'back', 'names', 'suit', 'squad', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'engine', 'speed', 'light', 'edge', 'edgeonline', 'tour', 'long', 'endurance', 'enduronline', 'chapters', 'chapters1', 'harbor', 'fresh', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'count', 'onlinefaults', 'chat', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
+    [ValidateSet('setup', 'front', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'back', 'names', 'suit', 'squad', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'engine', 'speed', 'light', 'edge', 'edgeonline', 'tour', 'long', 'endurance', 'enduronline', 'chapters', 'chapters1', 'harbor', 'fresh', 'freshonline', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'count', 'onlinefaults', 'chat', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
     [string]$Out,
     [ValidateSet('village', 'rescue', 'harbor', 'tank', 'mine', 'core', 'ice', 'sphere', 'ascension', 'fleet')][string[]]$Levels = @(),
     [ValidateRange(1, 4)][int]$Players = 4,

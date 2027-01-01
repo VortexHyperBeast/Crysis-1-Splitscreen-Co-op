@@ -1,6 +1,7 @@
 // Groups endurance and enduronline: four players for hours, through the chapters and back to the first one. Per chapter: who ended or
 // dropped out, how long each window loads, frame rate, and the memory of every program, at rest and in play. C# 5.
 // Writes endurance.txt (the table), endurance.csv (every program every 10 seconds) and a line per point as the other groups do.
+using Nefarius.ViGEm.Client.Targets.Xbox360;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -215,53 +216,151 @@ public partial class Driver
     // The fresh start between two chapters, asked for every time (-FreshStart 2): new programs, the right chapter, everybody in, weapons kept.
     void FreshGroup()
     {
+        // What belongs to a player and has to be there again: name, suit, buttons, tags. Their files are put back at the end.
+        string[] own = { "name.cfg", "suit.cfg", "controls.cfg", "buttons.cfg", "pausemenu.cfg" };
+        string[] files = Enumerable.Range(1, 4).SelectMany(p => own.Select(f => Path.Combine(m_data, "Player" + p, f))).ToArray();
+        Dictionary<string, byte[]> kept = files.Where(File.Exists).ToDictionary(f => f, f => File.ReadAllBytes(f));
         m_more = " -FreshStart 2";
         try
         {
-            Together("fresh start", 2, () =>
+            foreach (string file in kept.Keys) File.Delete(file);
+            FreshFiles(Enumerable.Range(1, 4).Select(p => Path.Combine(m_data, "Player" + p)).ToArray());
+            if (m_pads.Most < 3) throw new NotRun("needs 3 free controller places");
+            Together("fresh start", 4, () =>
             {
-                string old = m_syncServer.Newest().Level, now = null;
-                foreach (string next in new[] { "rescue", "ice" })
+                // Player 3 lies on the ground when the chapter ends.
+                FreshChange("fresh one is down", "rescue", All.ToArray(), () => { Server("split_test safe 0\r\nsplit_test down 3"); m_server.Need("REVIVE down channel=", 8, "player 3 did not go down"); Thread.Sleep(1500); });
+                // Player 4 has left before it ends and comes back after it.
+                FreshChange("fresh one has left", "harbor", new[] { 1, 2, 3 }, () => { Leave(4); m_launcher.Need("Player 4 left", 30, "the launcher did not see player 4 leave"); Thread.Sleep(3000); });
+                Point("fresh the one who left comes back", () =>
                 {
-                    string chapter = next;
-                    Point("fresh " + chapter, () =>
-                    {
-                        Thread.Sleep(15000);   // the launcher looks every 10 seconds
-                        Func<int[]> programs = () => Mine().Where(p => p.ProcessName.StartsWith("CrysisSplit") || p.ProcessName.StartsWith("CrysisHeadless")).Select(p => p.Id).ToArray();
-                        int[] before = programs();
-                        string stored = Weapons("stored");
-                        m_launcher.Mark(); m_server.Mark();
-                        var watch = Stopwatch.StartNew();
-                        Server("split_test next " + chapter);
-                        m_launcher.Need("Loading the next chapter with a fresh start", 60, "the launcher did not start afresh");
-                        stored = Weapons("stored");
-                        m_scenes.Clear();
-                        // A new server does not know yet that it has to write down places.
-                        m_syncServer.Delete();
-                        foreach (SyncFile file in m_syncWindow) file.Delete();
-                        while (true)
-                        {
-                            Thread.Sleep(5000);
-                            if (watch.Elapsed.TotalSeconds > 420) throw new Fail("not everybody is in the next chapter after 7 minutes");
-                            if (watch.Elapsed.TotalSeconds > 40) Server("split_test sync 28800\r\nsplit_test safe 1");
-                            SyncFrame server = m_syncServer.Newest();
-                            if (server == null || server.Level == old || Sync.Now - server.At > 3000) continue;
-                            if (m_syncWindow.Select(w => w.Newest()).All(w => w != null && w.Level == server.Level && Sync.Now - w.At < 3000)) { now = server.Level; break; }
-                        }
-                        double took = watch.Elapsed.TotalSeconds;
-                        NoScene();
-                        int[] after = programs();
-                        string read = Weapons("read"), fault = Line(m_launcher.Last(@"(dropped out|Starting it again|ERROR)[^\r\n]*"), "");
-                        Spot[] spots = Spots();
-                        bool alive = spots[1] != null && spots[1].Alive && spots[2] != null && spots[2].Alive;
-                        bool right = now.IndexOf(chapter, StringComparison.OrdinalIgnoreCase) >= 0;
-                        old = now;
-                        Check("fresh " + chapter, right && alive && read != "" && (stored == "" || stored == read) && after.Length == 3 && !after.Intersect(before).Any() && fault == "", now + " after " + (int)took + " s, " + after.Length + " programs, " + after.Intersect(before).Count() + " of them old; " + (alive ? "both alive" : "NOT both alive") + "; " + (fault == "" ? "no fault in the launcher's log" : fault) + "; weapons stored: " + stored + " read: " + read);
-                    });
+                    m_players = 4;
+                    m_pads.Tap(Slot(4), Xbox360Button.Start, 200);
+                    m_launcher.Need("player 4 joins", 15, "START did not bring player 4 back");
+                    bool good;
+                    string back = FourAgain(240, out good);
+                    Thread.Sleep(5000);
+                    string wrong = good ? FreshOwn(new[] { 4 }) : "";
+                    Check("fresh the one who left comes back", good && wrong == "", back + "; " + (wrong == "" ? "name, suit and buttons are theirs" : wrong));
+                });
+                FreshChange("fresh all four", "ice", All.ToArray(), () => { });
+            });
+        }
+        finally
+        {
+            m_more = "";
+            foreach (string file in files) if (File.Exists(file)) File.Delete(file);
+            foreach (var old in kept) File.WriteAllBytes(old.Key, old.Value);
+        }
+    }
+    // The same with two launchers: the host starts afresh, the guest has to come back by itself.
+    void FreshOnlineGroup()
+    {
+        m_more = " -FreshStart 2";
+        try
+        {
+            TwoPcs("freshonline start", (a, b, c, guest) =>
+            {
+                string[] folders = { Path.Combine(a, "Player1"), Path.Combine(a, "Player2"), Path.Combine(b, "Player1"), Path.Combine(b, "Player2") };
+                FreshFiles(folders);
+                SyncStart(a, b, guest, "Recovery");
+                SetLink(Links[Connection]);
+                foreach (string chapter in new[] { "rescue", "ice" })
+                {
+                    guest.Mark();
+                    FreshChange("freshonline " + chapter, chapter, All.ToArray(), () => { });
+                    Result("freshonline " + chapter + " guest's launcher", guest.Last("ERROR") == null ? "PASS" : "FAIL", Line(guest.Last("ERROR"), "no error") + ", " + guest.All("dropped out").Length + " drop-outs (its windows lose the server: expected)");
                 }
             });
         }
         finally { m_more = ""; }
+    }
+    static readonly string[] FreshNames = { "", "ANNA", "BEN", "CARL", "DORA" }, FreshSuits = { "", "KOREAN", "PROPHET", "PSYCHO", "JESTER" };
+    void FreshFiles(string[] folders)
+    {
+        for (int p = 1; p <= 4; ++p)
+        {
+            Directory.CreateDirectory(folders[p - 1]);
+            File.WriteAllText(Path.Combine(folders[p - 1], "name.cfg"), FreshNames[p] + "\n");
+            File.WriteAllText(Path.Combine(folders[p - 1], "suit.cfg"), "suit " + FreshSuits[p].ToLowerInvariant() + "\n");
+            string buttons = Path.Combine(folders[p - 1], "controls.cfg");
+            if (File.Exists(buttons)) File.Delete(buttons);
+        }
+        File.WriteAllText(Path.Combine(folders[1], "controls.cfg"), "controls 1\njump X\nuse A\n");   // player 2 jumps with X
+    }
+    string WeaponsOf(string what, int[] players)
+    {
+        return string.Join(" ", players.Select(p => { Match line = m_server.Last(@"WEAPONS " + what + " Player" + p + @" ([^\r\n]*)"); return "Player" + p + " " + (line == null ? "none" : line.Groups[1].Value.Trim()); }));
+    }
+    // Names and suits in every window, player 2's own buttons. "" = all right. The logs are new: each is read from its beginning.
+    string FreshOwn(int[] players)
+    {
+        string wrong = "";
+        int[] windows = All.Where(w => m_syncWindow[w - 1].Newest() != null && Sync.Now - m_syncWindow[w - 1].Newest().At < 4000).ToArray();
+        foreach (int w in windows)
+        {
+            var log = new Log(m_player[w].FullName);
+            foreach (int p in players)
+            {
+                if (log.Wait("Players: (?:[^\r\n]*, )?" + p + "=" + FreshNames[p] + @"\b", 20) == null) wrong += "window " + w + " does not know " + FreshNames[p] + " (" + Line(log.Last(@"Players: [^\r\n]*"), "no list") + "); ";
+                if (log.Wait("Suit of Player" + p + ": " + FreshSuits[p] + " on", 15) == null) wrong += "window " + w + ": player " + p + " does not wear " + FreshSuits[p] + " (" + Line(log.Last("Suit of Player" + p + @": [^\r\n]*"), "no line") + "); ";
+            }
+        }
+        if (players.Contains(2) && !Brings(2, Button(Slot(2), Xbox360Button.X), 150, "pad 4000 0 0 game 1000 0 0")) wrong += "player 2's X is not JUMP any more (" + Line(m_player[2].Last(@"CONTROLS pad 4000[^\r\n]*"), "no line") + "); ";
+        return wrong;
+    }
+    void FreshChange(string name, string chapter, int[] staying, Action before)
+    {
+        Point(name, () =>
+        {
+            Thread.Sleep(15000);   // the launcher looks every 10 seconds
+            string old = m_syncServer.Newest().Level, now = null;
+            Func<int[]> programs = () => Mine().Where(p => p.ProcessName.StartsWith("CrysisSplit") || p.ProcessName.StartsWith("CrysisHeadless")).Select(p => p.Id).ToArray();
+            m_launcher.Mark(); m_server.Mark();
+            before();
+            m_players = staying.Length;
+            int[] had = programs();
+            m_launcher.Mark(); m_server.Mark();
+            var watch = Stopwatch.StartNew();
+            Server("split_test next " + chapter);
+            m_server.Wait("FRESH start for", 60);   // its log is a new one a moment later
+            string stored = WeaponsOf("stored", staying);
+            m_launcher.Need("Loading the next chapter with a fresh start", 60, "the launcher did not start afresh");
+            m_scenes.Clear();
+            // A new server does not know yet that it has to write down places.
+            m_syncServer.Delete();
+            foreach (SyncFile file in m_syncWindow) file.Delete();
+            while (now == null)
+            {
+                Thread.Sleep(5000);
+                if (watch.Elapsed.TotalSeconds > 420) throw new Fail("not everybody is in the next chapter after 7 minutes: " + string.Join(", ", staying.Where(p => m_syncWindow[p - 1].Newest() == null).Select(p => "player " + p)) + " missing");
+                SyncFrame server = m_syncServer.Newest();
+                if (server == null || Sync.Now - server.At > 4000) { if (watch.Elapsed.TotalSeconds > 40) Server("split_test sync 28800\r\nsplit_test safe 1"); continue; }
+                if (server.Level != old && staying.Select(p => m_syncWindow[p - 1].Newest()).All(w => w != null && w.Level == server.Level && Sync.Now - w.At < 4000)) now = server.Level;
+            }
+            double took = watch.Elapsed.TotalSeconds;
+            NoScene();
+            Thread.Sleep(3000);
+            int[] after = programs();
+            string read = WeaponsOf("read", staying), fault = Line(m_launcher.Last(@"(dropped out|Starting it again|ERROR)[^\r\n]*"), "");
+            string wrong = FreshOwn(staying), walks = "";
+            // Every pad and the keyboard move their own player, and nobody else.
+            Spot[] begin = Spots();
+            foreach (int p in staying)
+            {
+                Spot[] from = begin, to = begin;
+                double way = 0;
+                for (int side = 0; side < 4 && way < 1; ++side) { from = Spots(); Walk(p, side, 1500); Thread.Sleep(700); to = Spots(); way = Way(from[p], to[p]); }
+                double others = staying.Where(o => o != p).Max(o => Way(from[o], to[o]));
+                walks += "player " + p + " " + Text(way) + " m, others " + Text(others) + "; ";
+                if (way < 1 || others >= Math.Min(1, way / 2)) wrong += "player " + p + "'s own controls do not move them alone; ";
+            }
+            string dead = string.Join(", ", staying.Where(p => begin[p] == null || begin[p].Health <= 0).Select(p => "player " + p));
+            bool right = now.IndexOf(chapter, StringComparison.OrdinalIgnoreCase) >= 0, seen = !stored.Contains(" none"), same = !read.Contains(" none") && (!seen || stored == read);
+            Check(name, right && dead == "" && same && wrong == "" && fault == "" && after.Length == staying.Length + 1 && !after.Intersect(had).Any(),
+                now + " after " + (int)took + " s, " + after.Length + " programs, " + after.Intersect(had).Count() + " of them old; " + (dead == "" ? "all alive" : dead + " NOT alive") + "; " + (wrong == "" ? "names, suits and buttons are right" : wrong) + "; walk: " + walks +
+                (fault == "" ? "no fault in the launcher's log" : fault) + "; weapons " + (same ? seen ? "the same" : "there, but what was stored was not seen" : "DIFFERENT, stored: " + stored + " read: " + read) + "; picture " + Shot(name.Replace(" ", "-")));
+        });
     }
 
     // One player in Harbor, which has about 30 frames a second with one window and with four: processor or graphics card?

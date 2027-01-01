@@ -21,7 +21,8 @@
 ## What the next build measures (group chapters1 again, third and last try at a small repair)
 - `split_test memory trace` (Code/SplitTrace.cpp): notes every Direct3D object with its kind and callers and crosses it out when it is taken down. The lists then hold `d3dold` = made before the last visit and still there. If one place in the engine makes them and they belong to nobody, they can be given back at a chapter change; if not, the fresh start below is the answer.
 
-## The fallback, WRITTEN, never run (compiled only)
+## The fallback, OFF until it has passed with four players and online
+test182, group `fresh` with two players: two changes of two PASS, every program new, 45 s each, weapons and ammo the same. Since then the group has four players with own names, suits and one changed button, each one's controls tried, one player down and one gone at the chapter's end; `freshonline` = the same with a guest's launcher. Neither has run.
 When the PC runs out of memory, a chapter begins with a fresh start of the server and all windows, the way that a lost server takes already, with names, pads, places, suits and weapons (`team.cfg`). Players on other PCs come back by themselves.
 1. The launcher looks every 10 s at what Windows can still give (`GlobalMemoryStatusEx`, page file included). Below 1 GB three times in a row: `fresh.txt`.
 2. `CCoopRules::EndLevel` asks `SplitScreen::FreshStart`: chapter and weapons are written, then `fresh-go.txt`.
