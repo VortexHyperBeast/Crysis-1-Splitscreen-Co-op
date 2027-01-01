@@ -63,7 +63,7 @@ fed by its own pad.
 - New since test175, not seen in the game: files that are kept are never half written, a crashed guest PC gets its places back after 15 s, one clock for all holds and taps; driver groups `endurance` and `enduronline` (memory and frame rate over time).
 - Seen working on test178 (`edge`, `edgeonline`, 10 of 10): the mission's edge (`UpdateEdge`, `EdgeHurts` in CoopRules.cpp): our own countdown in the player's view, damage only after it, none while down; driver groups `edge`, `edgeonline`.
 
-- Frame rate (after test178, compiled only, no numbers from the game yet): `Code/SplitCost.h` = what our parts cost a frame, line `[SplitTest] COST` every 30 s with `-TestHelpers`; driver group `speed` (20 min) compares builds. A missing pad is asked for through `AskOwnPad` only, never `g_getState` directly.
+- Frame rate (test179 against test178: no clear change; with 4 players the graphics chip is the limit at 94-97 %, our parts take about 2 ms of a server frame and 0.6 ms of a window's): `Code/SplitCost.h` = what our parts cost a frame, line `[SplitTest] COST` every 30 s with `-TestHelpers`; driver group `speed` (20 min) compares builds. A missing pad is asked for through `AskOwnPad` only, never `g_getState` directly.
 
 - Memory: each window keeps 41-56 MB more per chapter change (test179), engine meshes that nobody frees; what is known, measured next and the fallback: `docs/memory-plan.md`.
 

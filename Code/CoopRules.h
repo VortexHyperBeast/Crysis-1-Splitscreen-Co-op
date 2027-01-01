@@ -354,6 +354,8 @@ private:
     std::map<int, CinematicViewReport> m_cinematicViews;
     string m_cinematicLevel;
     float m_nextCinematicView = 0;
+    float m_cinematicSearch = 0;
+    std::vector<EntityId> m_cinematics;
     float m_lastCinematicView = 0;
     void UpdateCinematicViews();
     // The last save point: where the team respawns, and what each player carried there.

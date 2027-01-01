@@ -6,7 +6,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - A controller that is switched off or has an empty battery is asked for four times a second instead of several times a frame. Windows can be slow to answer for a missing one.
 - Less work every frame on the server and four times a second in every window (looking through all things of a chapter by name).
 - With four players on one PC the textures are lowered to medium to save memory. That level no longer stays in player 1's settings after the game, and somebody who plays with low textures keeps them.
-- How much this gains is not measured yet.
+- Measured on test179: no clear change in frames a second (with four players the graphics chip is the limit).
 
 ## The mission's edge (tested on test178, split-screen and two launchers on one PC)
 - Whoever leaves the mission area now sees YOU ARE LEAVING THE MISSION with a countdown in their own view. Damage starts only after it. On test172 a player was hurt at once, without a word.
