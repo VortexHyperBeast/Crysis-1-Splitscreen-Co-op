@@ -49,16 +49,15 @@ public partial class Driver
         Say("Table: " + Path.Combine(m_out, "speed.txt"));
     }
 
-    // Group light: LIGHTER GRAPHICS WITH 4 PLAYERS, medium and low shadows against the player's own, one picture each; then other effects
-    // low instead. Afterwards the own level has to be back. About 15 minutes.
+    // Group light: LIGHTER GRAPHICS WITH 4 PLAYERS, low shadows against the player's own, one picture each. About 8 minutes, two starts.
+    // Medium was measured on test185: 15 % more frames while busy.
     void LightGroup()
     {
         m_speed.Clear();
         m_speed.Add("players | moment | who | frames a second | middle, 95 %, 99 % frame, worst, ms | frames over 50 ms | processor cores | graphics card % | log lines a minute, ms each | the mod's parts, mean/worst ms a frame");
         string folder = Path.Combine(m_data, "Player1"), cfg = Path.Combine(folder, "game.cfg");
         byte[] before = File.Exists(cfg) ? File.ReadAllBytes(cfg) : null;
-        const string Effects = " -ExtraArgs \"+sys_spec_Water 1 +sys_spec_VolumetricEffects 1 +sys_spec_PostProcessing 1 +sys_spec_MotionBlur 1\"";
-        var rounds = new[] { new[] { "own", "", "3" }, new[] { "shadows medium", " -FourPlayerShadows 2", "2" }, new[] { "shadows low", " -FourPlayerShadows 1", "1" }, new[] { "effects low", Effects, "3" } };
+        var rounds = new[] { new[] { "own", "", "3" }, new[] { "shadows low", " -FourPlayerShadows 1", "1" } };
         string own = Level(cfg, "Shadows");
         bool wide = m_wholePictures;
         try
@@ -83,7 +82,23 @@ public partial class Driver
                 });
                 File.WriteAllLines(Path.Combine(m_out, "light.txt"), m_speed);
             }
-            // A window that closes the normal way saves its settings, the lowered ones too. The next start puts the own level back.
+        }
+        finally
+        {
+            m_more = "";
+            m_wholePictures = wide;
+            CloseGame();
+            if (before != null) File.WriteAllBytes(cfg, before);
+        }
+        Say("Table: " + Path.Combine(m_out, "light.txt"));
+    }
+    // A window that closes the normal way saves its settings, the lowered ones too. The next start puts the own level back.
+    void LightBackGroup()
+    {
+        string cfg = Path.Combine(m_data, "Player1", "game.cfg"), own = Level(cfg, "Shadows");
+        byte[] before = File.Exists(cfg) ? File.ReadAllBytes(cfg) : null;
+        try
+        {
             m_more = " -FourPlayerShadows 1";
             string saved = "?";
             Together("light put back start", 4, () =>
@@ -121,11 +136,9 @@ public partial class Driver
         finally
         {
             m_more = "";
-            m_wholePictures = wide;
             CloseGame();
             if (before != null) File.WriteAllBytes(cfg, before);
         }
-        Say("Table: " + Path.Combine(m_out, "light.txt"));
     }
     static string Level(string cfg, string what)
     {

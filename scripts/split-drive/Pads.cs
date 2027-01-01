@@ -47,10 +47,15 @@ public class Pads : IDisposable
             Thread.Sleep(50);
         }
     }
+    // A pad that is taken out stays in memory, and its finalizer never runs: ViGEm's own code may still call it (rumble), and a call into
+    // something that is gone ends this program without a word. Likely why light ended at its third start (test182, test185), not proven.
+    static readonly List<IXbox360Controller> s_old = new List<IXbox360Controller>();
     public void Unplug(int slot)
     {
         if (m_pads[slot] == null) return;
         try { m_pads[slot].Disconnect(); } catch (Exception) { }
+        s_old.Add(m_pads[slot]);
+        GC.SuppressFinalize(m_pads[slot]);
         m_pads[slot] = null;
         for (int i = 0; i < 60 && Win.PadOn(m_places[slot]); ++i) Thread.Sleep(50);
     }
