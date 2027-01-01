@@ -210,14 +210,15 @@ public partial class Driver
     }
 
     // Only changing chapters, again and again: does every change keep more memory, or is it kept once and used again?
-    const int Rounds = 5;
-    void ChaptersGroup() { Together("chapters start", 4, () =>
+    void ChaptersGroup() { Chapters(4, 5); }
+    void ChaptersOneGroup() { Chapters(1, 3); }   // alone: do the others, their suits and the medium textures matter?
+    void Chapters(int players, int Rounds) { Together("chapters start", players, () =>
     {
         string[] tour = Levels.Length > 0 ? ChosenLevels : new[] { "village", "harbor", "ice" };
         if (tour.Length < 2) throw new NotRun("needs two chapters or more");
         string level = m_syncServer.Newest().Level, file = Path.Combine(m_out, "chapters.txt");
         var table = new List<string> { "change | chapter | seconds to load, slowest window | free memory of the PC, MB | who | MB at rest | last FRAMES line" };
-        var logs = new[] { new Log(m_server.FullName) }.Concat(Enumerable.Range(1, 4).Select(p => new Log(m_player[p].FullName))).ToArray();
+        var logs = new[] { new Log(m_server.FullName) }.Concat(Enumerable.Range(1, players).Select(p => new Log(m_player[p].FullName))).ToArray();
         int changes = 0, whole = 0;
         string stopped = "";
         DateTime from = DateTime.Now;
@@ -263,15 +264,19 @@ public partial class Driver
             string[] gone = recorder.TakeEvents();
             string crash = Crash(from);
             int windows = Process.GetProcessesByName("CrysisSplitScreen").Length;
-            Check("chapters nobody drops out", stopped == "" && gone.Length == 0 && crash == "" && windows == 4, changes + " changes, " + windows + " windows; " + stopped + " " + string.Join(" | ", gone) + " " + crash);
+            Check("chapters nobody drops out", stopped == "" && gone.Length == 0 && crash == "" && windows == players, changes + " changes, " + windows + " windows; " + stopped + " " + string.Join(" | ", gone) + " " + crash);
             // The first round fills what is kept anyway. After it the same chapter should always need the same.
             if (whole < 3) throw new NotRun("only " + whole + " whole rounds, 3 are needed to see whether it goes on growing");
             string first = tour[0] + " ";
             var more = recorder.Who(first + "2").Select(w => new { Who = w, All = Enumerable.Range(1, whole).Select(r => recorder.Megabytes(first + r, "rest", w)).ToArray() }).ToArray();
             // Megabytes for each change of the chapter, from the second time on.
             Func<double[], double> each = all => (all[all.Length - 1] - all[1]) / ((all.Length - 2) * tour.Length);
-            bool steady = more.Length == 5 && more.All(m => m.All.All(v => v > 0) && each(m.All) < 15);
+            bool steady = more.Length == players + 1 && more.All(m => m.All.All(v => v > 0) && each(m.All) < 15);
             if (whole >= 2) Grown(tour[0], whole);
+            foreach (Log log in logs) log.Mark();
+            Server("split_test memory free");
+            Thread.Sleep(15000);
+            Result("chapters tidied up", "LOOK", string.Join("; ", logs.Select((l, i) => (i == 0 ? "server" : "player " + i) + " " + Line(l.Last(@"\[SplitTest\] MEMORY free private"), "says nothing"))));
             Result("chapters memory", steady ? "PASS" : "LOOK", "in " + tour[0] + " at rest, every time: " + string.Join("; ", more.Select(m => m.Who + " " + string.Join(", ", m.All.Select(v => "" + (int)v)) + " MB (" + Number2(each(m.All)) + " a change)")));
         }
         Say("Table: " + file);
@@ -288,10 +293,12 @@ public partial class Driver
         }
         return all;
     }
+    // With what is there no more: many textures and meshes get a new name every time.
+    static double Held(Dictionary<string, double[]> all, string kind, int which) { return all.Where(a => a.Key.StartsWith(kind + ";")).Sum(a => a.Value[which]); }
     void Grown(string chapter, int last)
     {
         var text = new List<string> { "What is more in " + chapter + " at visit " + last + " than at visits 1 and 2: count and MB" };
-        foreach (string who in new[] { "Server" }.Concat(Enumerable.Range(1, 4).Select(p => "Player" + p)))
+        foreach (string who in new[] { "Server" }.Concat(Enumerable.Range(1, m_players).Select(p => "Player" + p)))
         {
             string[] files = new[] { 1, 2, last }.Select(r => Path.Combine(m_data, who, "memory-chapters" + r + ".txt")).ToArray();
             if (files.Any(f => !File.Exists(f) || File.GetLastWriteTime(f) < m_begin)) { text.Add(who + ": no lists (a build up to test178)"); continue; }
@@ -303,7 +310,7 @@ public partial class Driver
                 var more = held[2].Select(now => { double[] had; if (!held[early].TryGetValue(now.Key, out had)) had = new double[2]; return new { Kind = now.Key.Split(';')[0], Name = now.Key, Count = now.Value[0] - had[0], Bytes = now.Value[1] - had[1] }; }).ToArray();
                 foreach (var kind in more.GroupBy(m => m.Kind))
                 {
-                    text.Add(kind.Key + " together: " + kind.Sum(m => m.Count) + ", " + Number2(kind.Sum(m => m.Bytes) / 1048576) + " MB (only what grew or is new: " + Number2(kind.Where(m => m.Bytes > 0).Sum(m => m.Bytes) / 1048576) + ")");
+                    text.Add(kind.Key + " together: " + (Held(held[2], kind.Key, 0) - Held(held[early], kind.Key, 0)) + ", " + Number2((Held(held[2], kind.Key, 1) - Held(held[early], kind.Key, 1)) / 1048576) + " MB (only what grew or is new: " + Number2(kind.Where(m => m.Bytes > 0).Sum(m => m.Bytes) / 1048576) + ")");
                     foreach (var one in kind.Where(m => m.Bytes > 0 || m.Count > 0).OrderByDescending(m => m.Bytes).ThenByDescending(m => m.Count).Take(25)) text.Add("  " + one.Name + ": " + one.Count + ", " + Number2(one.Bytes / 1048576));
                 }
             }

@@ -65,6 +65,8 @@ fed by its own pad.
 
 - Frame rate (after test178, compiled only, no numbers from the game yet): `Code/SplitCost.h` = what our parts cost a frame, line `[SplitTest] COST` every 30 s with `-TestHelpers`; driver group `speed` (20 min) compares builds. A missing pad is asked for through `AskOwnPad` only, never `g_getState` directly.
 
+- Memory: each window keeps 41-56 MB more per chapter change (test179), engine meshes that nobody frees; what is known, measured next and the fallback: `docs/memory-plan.md`.
+
 ## Next steps
 1. test178: `vehdeath -Levels village,harbor,sphere`, `edge`, `edgeonline`, `online` (an enemy to shoot at), `suit` (all six looks by the menu), `squad` (Psycho in the seat).
 2. Second weapons sit on RB in vehicles; LT is the suit menu.

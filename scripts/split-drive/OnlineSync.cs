@@ -378,7 +378,7 @@ public partial class Driver
         while (quiet.Elapsed.TotalSeconds < 20 && all.Elapsed.TotalSeconds < 240)
         {
             SyncFrame server = m_syncServer.Newest();
-            if (server != null && server.Scene) { Thread.Sleep(1500); for (int p = 1; p <= 4; ++p) try { Vote(p, Xbox360Button.B); } catch (NotRun) { } Thread.Sleep(3000); quiet.Restart(); }
+            if (server != null && server.Scene) { Thread.Sleep(1500); for (int p = 1; p <= m_syncWindow.Length; ++p) try { Vote(p, Xbox360Button.B); } catch (NotRun) { } Thread.Sleep(3000); quiet.Restart(); }
             Thread.Sleep(500);
         }
     }
