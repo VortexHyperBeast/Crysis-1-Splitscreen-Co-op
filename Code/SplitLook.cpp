@@ -39,13 +39,14 @@ struct SFile { string key, from, to; };
 
 // The bodies of the squad as the campaign has them, for the key under which the body that others see stands.
 const char* const kBodyKey = "fileModel";
+// Not the ..._helmet.cdf files: all three are the same helmeted soldier, nobody could tell them apart.
 const char* Body(int suit)
 {
     switch (suit)
     {
-    case SplitLook::Suit_Prophet: return "objects/characters/human/story/laurence_barnes/laurence_barnes_helmet.cdf";
-    case SplitLook::Suit_Psycho: return "objects/characters/human/story/michael_sykes/michael_sykes_helmet.cdf";
-    case SplitLook::Suit_Jester: return "objects/characters/human/story/martin_hawker/martin_hawker_helmet.cdf";
+    case SplitLook::Suit_Prophet: return "objects/characters/human/story/laurence_barnes/laurence_barnes.cdf";
+    case SplitLook::Suit_Psycho: return "objects/characters/human/story/michael_sykes/michael_sykes.cdf";
+    case SplitLook::Suit_Jester: return "objects/characters/human/story/martin_hawker/martin_hawker.cdf";
     case SplitLook::Suit_Aztec: return "objects/characters/human/story/harry_cortez/harry_cortez.cdf";
     }
     return nullptr;

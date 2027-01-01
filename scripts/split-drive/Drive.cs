@@ -1441,17 +1441,19 @@ public partial class Driver
     // Puts a player beside the car that "flat" named and lets them get in.
     Place[] Beside(Match car, int rider)
     {
-        double x = Number(car.Groups[2].Value), y = Number(car.Groups[3].Value), z = Number(car.Groups[4].Value), ax = Number(car.Groups[5].Value), ay = Number(car.Groups[6].Value);
-        // Beside the car, looking at it: to its right first, then a little further off (never nearer: it may push them), then to its left.
+        // Beside the car where it is at that moment, looking at it. Up to test175 this went by the place "flat" had put it: a car that had
+        // rolled or turned since then stood somewhere else, and the player looked past it.
         Place[] before = null;
-        foreach (double side in new[] { 2.8, 3.4, -2.8, -3.4 })
+        foreach (string side in new[] { "0 0.9", "1 0.9", "0 1.5", "1 1.5" })
         {
-            Server("split_test goto " + rider + " " + Text(x + ay * side) + " " + Text(y - ax * side) + " " + Text(z) + " " + Text(Math.Atan2(side > 0 ? ay : -ay, side > 0 ? ax : -ax) * 180 / Math.PI));
+            Log log = ServerNow();
+            Server("split_test beside " + rider + " " + car.Groups[1].Value + " " + side);
             Thread.Sleep(3000);
             if (rider == 1) KeyOne(0x21, 200, false); else m_pads.Tap(Slot(rider), Xbox360Button.X, 200);
             Thread.Sleep(2500);
             before = Places();
             if (before[rider].Vehicle != "none") break;
+            Say("Player " + rider + " beside " + car.Groups[1].Value + " (side and gap " + side + "), not in: " + Line(m_player[rider].Last("VEHICLE use on foot[^\\r\\n]*"), "no press seen in their window") + "; " + Line(log.Last(@"\[SplitTest\] beside[^\r\n]*"), "no answer from the server"));
         }
         return before;
     }

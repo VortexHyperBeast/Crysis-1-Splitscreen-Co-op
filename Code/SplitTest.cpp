@@ -848,22 +848,24 @@ void Shoot(CActor* target, float seconds, const char* name)
 {
     IActor* best = nullptr;
     float nearest = 1e9f;
+    int dead = 0, hidden = 0, unarmed = 0;
     IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
     while (IActor* actor = actors->Next())
     {
         IEntity* entity = actor->GetEntity();
+        if (!actor->IsPlayer()) { if (actor->GetHealth() <= 0) ++dead; else if (entity->IsHidden()) ++hidden; }
         if (actor->IsPlayer() || actor->GetHealth() <= 0 || entity->IsHidden() || !entity->GetAI() || actor->GetLinkedVehicle() ||
             CoopCombat::IsFriendlyNpc(entity, target)) continue;
         if (name && *name) { if (stricmp(entity->GetName(), name)) continue; }
         else
         {
             IItem* item = actor->GetCurrentItem();
-            if (!item || !item->GetIWeapon()) continue;
+            if (!item || !item->GetIWeapon()) { ++unarmed; continue; }
         }
         const float distance = entity->GetWorldPos().GetDistance(target->GetEntity()->GetWorldPos());
         if (distance < nearest) { nearest = distance; best = actor; }
     }
-    if (!best) { CryLogAlways("[SplitTest] shoot: no living armed enemy in the level right now"); return; }
+    if (!best) { CryLogAlways("[SplitTest] shoot: no living armed enemy in the level right now (dead %d, hidden %d, nothing in the hands %d)", dead, hidden, unarmed); return; }
     g_shooter = best->GetEntityId();
     g_shootAt = target->GetEntityId();
     const float now = gEnv->pTimer->GetCurrTime();
