@@ -278,7 +278,7 @@ public partial class Driver
     }); }
 
     // The lists of "split_test memory": kind;name;count;bytes. What the last visit holds more than the first and the second.
-    static Dictionary<string, double[]> Holds(string path)
+    static Dictionary<string, double[]> MemoryList(string path)
     {
         var all = new Dictionary<string, double[]>();
         foreach (string line in File.ReadAllLines(path))
@@ -295,7 +295,7 @@ public partial class Driver
         {
             string[] files = new[] { 1, 2, last }.Select(r => Path.Combine(m_data, who, "memory-chapters" + r + ".txt")).ToArray();
             if (files.Any(f => !File.Exists(f) || File.GetLastWriteTime(f) < m_begin)) { text.Add(who + ": no lists (a build up to test178)"); continue; }
-            Dictionary<string, double[]>[] held = files.Select(f => Holds(f)).ToArray();
+            Dictionary<string, double[]>[] held = files.Select(f => MemoryList(f)).ToArray();
             for (int i = 0; i < 3; ++i) File.Copy(files[i], Path.Combine(m_out, who + "-memory-" + new[] { "1", "2", "" + last }[i] + ".txt"), true);
             foreach (int early in new[] { 0, 1 })
             {
