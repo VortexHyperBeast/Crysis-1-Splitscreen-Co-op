@@ -432,6 +432,80 @@ public partial class Driver
             Result("stuck: what lets them in", "LOOK", "nothing of it; " + where());
         });
     }
+    // Which chapters let a guest in, and is a chapter that does not closed to every window that comes later, or only to a guest's?
+    // First through the chapters no guest has entered yet, then a game that begins in the mine. Answers, no checks.
+    void GatesGroup()
+    {
+        TwoPcs("gates start", (a, b, c, guest) =>
+        {
+            SyncStart(a, b, guest, "Recovery");
+            SetLink(Links[Connection]);
+            NetValues();
+            foreach (string chapter in new[] { "core", "sphere", "ascension", "fleet", "mine", "ice" })
+            {
+                string old = Level(m_syncServer);
+                guest.Mark();
+                Server("split_test next " + chapter);
+                if (!GateOpens("gates " + chapter, old, 240)) LateHost("gates " + chapter);
+                Thread.Sleep(8000);
+                m_scenes.Clear();
+            }
+        });
+        // The guest joins a server that has just begun in the mine: no chapter before it, nothing left over.
+        TwoPcs("gates mine from the start", (a, b, c, guest) =>
+        {
+            m_guest = guest; m_guestData = b;
+            try { SyncStart(a, b, guest, "Awakening"); Result("gates mine from the start", "LOOK", "everybody gets in"); }
+            catch (Fail fail) { Result("gates mine from the start", "LOOK", fail.Message); }
+            Server("split_test sync 14400");
+            Thread.Sleep(3000);
+            if (!GateOpens("gates mine from the start, after the start", "", 100)) LateHost("gates mine from the start");
+        });
+    }
+    string Where() { return "server " + Level(m_syncServer) + ", windows " + string.Join(",", m_syncWindow.Select(Level)); }
+    bool GateOpens(string name, string old, int seconds)
+    {
+        long host = 0;
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed.TotalSeconds < seconds)
+        {
+            Beat.Touch();
+            Thread.Sleep(1000);
+            string level = Level(m_syncServer);
+            if (level == old || level == "silent") continue;
+            if (m_syncWindow.All(w => Level(w) == level)) { Result(name, "LOOK", "OPEN: everybody in after " + (int)watch.Elapsed.TotalSeconds + " s"); return true; }
+            if (!m_syncWindow.Take(2).All(w => Level(w) == level)) host = 0; else if (host == 0) host = Sync.Now;
+            if (host > 0 && Sync.Now - host > 45000) break;
+        }
+        Result(name, "LOOK", "CLOSED: " + Where());
+        return false;
+    }
+    // A window of the host ends and is brought back by its launcher: it talks to the server without the connection between the launchers.
+    void LateHost(string name)
+    {
+        string level = Level(m_syncServer);
+        Server("net_log 1");
+        Win.Player(2).Kill();
+        var watch = Stopwatch.StartNew();
+        bool gone = false, back = false;
+        while (watch.Elapsed.TotalSeconds < 100 && !back)
+        {
+            Beat.Touch();
+            Thread.Sleep(1000);
+            if (Level(m_syncWindow[1]) != level) gone = true; else back = gone;
+        }
+        Server("net_log 0");
+        Result(name + ", a host's window comes later", "LOOK", (back ? "it gets in after " + (int)watch.Elapsed.TotalSeconds + " s: only the guest's do not" : "it does NOT get in either: closed to everybody who comes later") + "; " + Where());
+    }
+    void NetValues()
+    {
+        foreach (string name in new[] { "net_backofftimeout", "net_inactivitytimeout", "net_highlatencytimelimit", "net_enable_tfrc", "net_bw_aggressiveness", "sv_timeout_disconnect", "net_log" })
+        {
+            Server(name);
+            Thread.Sleep(2000);
+            Say("gates: " + Line(m_server.Last(name + @"\s*=[^\r\n]*"), name + ": no answer"));
+        }
+    }
     static string Level(SyncFile file) { SyncFrame now = file.Newest(); return now == null || Sync.Now - now.At > 4000 ? "silent" : now.Level; }
     // The names of the engine's own network settings, for choosing what to try next. Only the names.
     void NetNames()
