@@ -8,7 +8,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - With four players on one PC the textures are lowered to medium to save memory. That level no longer stays in player 1's settings after the game, and somebody who plays with low textures keeps them.
 - How much this gains is not measured yet.
 
-## The mission's edge (not in the game yet, compiled only)
+## The mission's edge (tested on test178, split-screen and two launchers on one PC)
 - Whoever leaves the mission area now sees YOU ARE LEAVING THE MISSION with a countdown in their own view. Damage starts only after it. On test172 a player was hurt at once, without a word.
 - No damage out there while down or in a scene, so a teammate can revive there; after getting up the countdown starts again.
 

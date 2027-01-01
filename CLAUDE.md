@@ -61,7 +61,7 @@ fed by its own pad.
 
 - Open: Asian_helicopter's gun silent now and then (`GUN silent` names who refuses), First_Jeep's engine at 1.00 once, unseen (`CAR ... engine damage set`, `cmake/PatchVehicleMovement.cmake`); neither came back on test176. Getting into a car that is looked at: `BoardableVehicle` now also takes the game's own look-at, the line `VEHICLE use on foot` tells frozen, down, place.
 - New since test175, not seen in the game: files that are kept are never half written, a crashed guest PC gets its places back after 15 s, one clock for all holds and taps; driver groups `endurance` and `enduronline` (memory and frame rate over time).
-- Also test175, not run: the mission's edge (`UpdateEdge`, `EdgeHurts` in CoopRules.cpp): our own countdown in the player's view, damage only after it, none while down; driver groups `edge`, `edgeonline`.
+- Seen working on test178 (`edge`, `edgeonline`, 10 of 10): the mission's edge (`UpdateEdge`, `EdgeHurts` in CoopRules.cpp): our own countdown in the player's view, damage only after it, none while down; driver groups `edge`, `edgeonline`.
 
 - Frame rate (after test178, compiled only, no numbers from the game yet): `Code/SplitCost.h` = what our parts cost a frame, line `[SplitTest] COST` every 30 s with `-TestHelpers`; driver group `speed` (20 min) compares builds. A missing pad is asked for through `AskOwnPad` only, never `g_getState` directly.
 
