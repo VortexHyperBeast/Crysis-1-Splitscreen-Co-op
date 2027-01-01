@@ -269,7 +269,12 @@ class Launcher
         try { if (process != null && !process.HasExited) { process.Kill(); if (wait) process.WaitForExit(10000); } } catch (Exception) { }
     }
 
-    void ShowSplash() { m_noticeUntil = DateTime.MinValue; if (m_splash == null) m_splash = new Splash(m_fromGame && m_menu, m_hosting || m_join.Length > 0 ? "ONLINE CO-OP" : "SPLITSCREEN CO-OP"); }
+    void ShowSplash()
+    {
+        m_noticeUntil = DateTime.MinValue;
+        if (m_splash == null) m_splash = new Splash(m_fromGame && m_menu, m_hosting || m_join.Length > 0 ? "ONLINE CO-OP" : "SPLITSCREEN CO-OP");
+        m_splash.Views = null; m_splash.Over = false;   // after a fresh start that failed: not over the menu
+    }
     // What the players read while their windows are closed for a fresh start. The launcher's own steps go only into its log then.
     DateTime m_noticeUntil;
     void FreshNotice()
@@ -277,7 +282,6 @@ class Launcher
         ShowSplash();
         m_splash.Title = "Starting the next chapter";
         m_splash.Text = m_guest != null ? "The host is restarting the game to free up memory" : "Restarting the game to free up memory";
-        m_splash.Views = null;
         m_splash.Over = true;   // over the taskbar and other programs, until the first window comes back
         m_noticeUntil = DateTime.MaxValue;
     }
