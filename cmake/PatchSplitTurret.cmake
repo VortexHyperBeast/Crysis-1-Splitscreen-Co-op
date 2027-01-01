@@ -46,6 +46,9 @@ coop_turret_patch(PlayerView "${coop_mod}/PlayerView.cpp"
 coop_turret_patch(PlayerMovementController "${coop_mod}/PlayerMovementController.cpp"
     "			pVehicleMovementController->GetMovementState(state)<semicolon>\n"
     "			pVehicleMovementController->GetMovementState(state)<semicolon>\n		SplitTurret::Movement(m_pPlayer->GetEntityId(), state)<semicolon>\n")
+# A fixed gun holds whoever owns it beside itself. Not the guns of vehicles: their owner sits in it, or is just getting out.
+coop_turret_patch(ItemView "${coop_mod}/ItemView.cpp"
+    "if (pActor->GetLinkedVehicle()==0)" "if (pActor->GetLinkedVehicle()==0 && !m_hostId)")
 coop_turret_patch(NetPlayerInput "${coop_mod}/NetPlayerInput.cpp"
     "m_curInput.lookDirection" "SplitTurret::AimReceived(m_pPlayer->GetEntityId(), m_curInput.lookDirection)")
 coop_turret_patch(HUDVehicleInterface "${coop_mod}/HUD/HUDVehicleInterface.cpp"

@@ -244,20 +244,6 @@ void WriteAngles(IVehicle* vehicle, const Turret& turret)
     }
 }
 
-// Whoever uses a gun does not move on their own, until they let go of it. The driver lets go before they get out; here the guns are
-// given back a frame after that, and the gunner was held where they sat: in or under the vehicle (test194). So they stay an ordinary passenger.
-void LeaveFree(EntityId player)
-{
-    CActor* actor = static_cast<CActor*>(ActorOf(player));
-    IAnimatedCharacter* body = actor ? actor->GetAnimatedCharacter() : nullptr;
-    if (!body) return;
-    body->SetNoMovementOverride(false);
-    SAnimatedCharacterParams params = body->GetParams();
-    if (params.flags & eACF_EnableMovementProcessing) return;
-    params.flags |= eACF_EnableMovementProcessing;
-    body->SetParams(params);
-}
-
 // The guns of the driver's seat go to the gunner. Said again each frame: somebody who sits down at the wheel takes the sights back.
 void Claim(IVehicle* vehicle, Turret& turret, float now)
 {
@@ -282,7 +268,6 @@ void Claim(IVehicle* vehicle, Turret& turret, float now)
         if (!turret.drives)
             if (IVehiclePart* part = vehicle->GetWeaponParentPart(gun.id)) weapon->GetEntity()->SetWorldTM(part->GetWorldTM());
     }
-    LeaveFree(turret.aims);   // every frame: the server tells the windows of each gun that is taken, and they take it once more
 }
 void GiveBack(IVehicle* vehicle, Turret& turret)
 {
@@ -507,6 +492,23 @@ void SplitTurret::Update()
         const float ease = min(1.0f, 2.5f * time);
         g_mine.yaw -= g_mine.yaw * ease;
         g_mine.pitch -= g_mine.pitch * ease;
+    }
+}
+
+// The engine puts whoever owns a fixed gun and sits in no vehicle right beside the gun (CItem::UpdateMounted): in one frame the gunner
+// who had just got out was back in or under the tank (test194, test196). So the guns go back before they are out.
+void SplitTurret::Left(EntityId player)
+{
+    for (auto it = g_turrets.begin(); it != g_turrets.end(); ++it)
+    {
+        if (!player || it->second.aims != player) continue;
+        if (IVehicle* vehicle = VehicleOf(it->first))
+        {
+            GiveBack(vehicle, it->second);
+            CryLogAlways("[SplitScreen] TURRET of %s is given back, %s gets out", vehicle->GetEntity()->GetName(), ActorOf(player) ? ActorOf(player)->GetEntity()->GetName() : "?");
+        }
+        g_turrets.erase(it);
+        return;
     }
 }
 

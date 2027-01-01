@@ -132,6 +132,8 @@ public partial class Driver
         {
             Ready(vehicle);
             Empty(vehicle, one);
+            // On test196 they were hundreds of metres away: a window does not keep a vehicle up to date that far off.
+            Server("split_test beside " + two + " " + vehicle.Id + " 2 32");
             Sit(vehicle, one, wheel);
             TurretTry tried = TurretUse(vehicle, one, true, "");
             string bad = TurretAgree(vehicle, 0, 0, one);
