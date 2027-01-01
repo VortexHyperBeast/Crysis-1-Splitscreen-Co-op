@@ -59,6 +59,8 @@ fed by its own pad.
 - Built, not seen in the game yet (test172): out of boats and helicopters (`CCoopPlayer::LinkToVehicle`), a nearly standing car hurts nobody beside it (`OnCollision`), a standing car with a driver is corrected in all windows (`SendParkChecks`), test clicks.
 - Never run: two real PCs, a real VPN, Windows' firewall question, 4K screen, a full playthrough by people.
 
+- Written and compiled, for the next build: files that are kept are never half written, a crashed guest PC gets its places back after 15 s, one clock for all holds and taps, driver groups `endurance` and `enduronline` (memory and frame rate over time).
+
 ## Next steps
 1. Results of the test172 round: real cause, fix, one build. Broken car engines (test171): group `engine` passed, so neither moving a car nor a 196 m drive breaks it; cause open, the `[SplitTest] CAR` lines of vehicles, farsplit and sync should name it (First_Jeep, civilian_SUV10, from 1605,190 towards 1500,100).
 2. Squad models (Psycho, Prophet) for SUIT: `SplitLook.cpp`; needs the names of the model files; offer only what works in the game.
