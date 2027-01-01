@@ -6,7 +6,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - Whoever leaves the mission area now sees YOU ARE LEAVING THE MISSION with a countdown in their own view. Damage starts only after it. On test172 a player was hurt at once, without a word.
 - No damage out there while down or in a scene, so a teammate can revive there; after getting up the countdown starts again.
 
-## Text chat for online co-op (own branch, not in the game yet)
+## Text chat for online co-op (tested on test177, two launchers on one PC)
 - Players with a keyboard press **Y** (the game's own chat key) to write, ENTER sends, ESC cancels. Everybody sees the messages, with the sender's name in their colour, also in the lobby, in scenes and while down.
 - While typing the game hears no key; whatever was held is let go. The line closes by itself after a level change, a checkpoint, a lost connection or ALT+TAB. What was typed is there again when the chat is opened within a minute.
 - Page CHAT in the pause menu of online games: key, corner, opacity, fading out after 6 seconds, with a picture that shows every change. Saved per player.
