@@ -9,6 +9,7 @@
 # through all chapters, about 45 minutes), far (how long the other windows show somebody at an old place; about 15 minutes), farsplit (the same in splitscreen, four players), long (30 minutes of play: drop-outs, memory, frame rate, traffic),
 # endurance (four players through all chapters and back to the first: who drops out, loading times, frame rate, memory at rest and in play,
 # per chapter; about 10 minutes each, -Levels chooses, -Minutes of play in each), enduronline (the same with two launchers, -Connection),
+# speed (frame rate, stutter, loading, load on processor and graphics card with 1, 2 and 4 players, to compare two builds: speed.txt; 20 minutes),
 # edge (the mission's edge on foot and by car: warning, time to turn round, damage, revive out there; 6 minutes, 2 controllers), edgeonline (the same
 # by a guest with two launchers, -Connection),
 # engine (what breaks a car: the ground, the test's moving, or the mod; 5 minutes, 2 controllers),
@@ -27,7 +28,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,
-    [ValidateSet('setup', 'front', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'names', 'suit', 'squad', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'engine', 'edge', 'edgeonline', 'tour', 'long', 'endurance', 'enduronline', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'count', 'onlinefaults', 'chat', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
+    [ValidateSet('setup', 'front', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'names', 'suit', 'squad', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'engine', 'speed', 'edge', 'edgeonline', 'tour', 'long', 'endurance', 'enduronline', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'count', 'onlinefaults', 'chat', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
     [string]$Out,
     [ValidateSet('village', 'rescue', 'harbor', 'tank', 'mine', 'core', 'ice', 'sphere', 'ascension', 'fleet')][string[]]$Levels = @(),
     [ValidateRange(1, 4)][int]$Players = 4,

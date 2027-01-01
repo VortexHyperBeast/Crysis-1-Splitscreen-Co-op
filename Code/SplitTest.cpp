@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "SplitTest.h"
 #include "SplitScreen.h"
+#include "SplitCost.h"
 #include "SplitLook.h"
 #include "Actor.h"
 #include "CoopCombat.h"
@@ -2251,7 +2252,55 @@ void SplitTest::HoldBack(const char* player, const char* times)
     CryLogAlways("[SplitTest] BACK will be held in %.1f s for %.1f s", after, hold);
 }
 
-namespace { long long PcClock(); }
+namespace
+{
+long long PcClock();
+struct Cost { long long sum = 0, frame = 0, worst = 0; } g_cost[SplitCost::P_Count];
+std::vector<float> g_frameTimes;
+double Milliseconds(long long ticks)
+{
+    static const double s_perMillisecond = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f.QuadPart / 1000.0; }();
+    return ticks / s_perMillisecond;
+}
+long long Ticks()
+{
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    return now.QuadPart;
+}
+
+void CostLine(float seconds)
+{
+    static const char* const names[SplitCost::P_Count] = { "game", "rules", "seen", "views", "vehicles", "test", "draw", "pad" };
+    if (g_frameTimes.empty()) return;
+    std::sort(g_frameTimes.begin(), g_frameTimes.end());
+    const size_t count = g_frameTimes.size();
+    string parts;
+    for (int i = 0; i < SplitCost::P_Count; ++i)
+    {
+        string one;
+        one.Format(" %s=%.3f/%.1f", names[i], Milliseconds(g_cost[i].sum) / count, Milliseconds(g_cost[i].worst));
+        parts += one;
+        g_cost[i] = Cost();
+    }
+    // What one line in the log takes: this one's predecessor.
+    static double s_line = 0;
+    const long long before = Ticks();
+    CryLogAlways("[SplitTest] COST seconds=%.0f frames=%u middle=%.1fms p95=%.1fms p99=%.1fms logline=%.3fms%s", seconds, unsigned(count), g_frameTimes[count / 2] * 1000,
+        g_frameTimes[count * 95 / 100] * 1000, g_frameTimes[count * 99 / 100] * 1000, s_line, parts.c_str());
+    s_line = Milliseconds(Ticks() - before);
+    g_frameTimes.clear();
+}
+}
+
+long long SplitCost::Clock() { return SplitTest::Enabled() ? Ticks() : 0; }
+void SplitCost::Add(Part part, long long since)
+{
+    const long long took = Ticks() - since;
+    g_cost[part].sum += took;
+    g_cost[part].frame += took;
+}
+
 void SplitTest::UpdateFrames()
 {
     if (!Enabled()) return;
@@ -2295,6 +2344,8 @@ void SplitTest::UpdateFrames()
     s_last = now;
     ++s_frames;
     s_slowest = max(s_slowest, took);
+    if (g_frameTimes.size() < 60000) g_frameTimes.push_back(took);
+    for (Cost& cost : g_cost) { if (cost.frame > cost.worst) cost.worst = cost.frame; cost.frame = 0; }
     if (took > 0.05f) ++s_slow;
     // At every new drawing size (a scene, somebody joins or leaves, another layout), 2 s after the change.
     static int s_width = 0, s_height = 0;
@@ -2336,6 +2387,7 @@ void SplitTest::UpdateFrames()
     CryLogAlways("[SplitTest] FRAMES fps=%.1f slowest=%.0fms over50ms=%d entities=%u lua=%.1fMB private=%.0fMB%s sound=%dMB clock=%.0f pc=%.0f", s_frames / (now - s_since), s_slowest * 1000, s_slow,
         unsigned(gEnv->pEntitySystem->GetNumEntities()), gEnv->pScriptSystem->GetScriptAllocSize() / mega, memory.PrivateUsage / mega, drawn.c_str(),
         gEnv->pSoundSystem ? gEnv->pSoundSystem->GetMemoryUsageInMB() : 0, gEnv->pTimer->GetAsyncTime().GetSeconds(), PcClock() / 1000.0);
+    CostLine(now - s_since);
     s_since = now;
     s_frames = s_slow = 0;
     s_slowest = 0;

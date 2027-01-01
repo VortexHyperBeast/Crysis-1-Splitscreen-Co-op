@@ -2,6 +2,11 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## Smoother play (not in the game yet, compiled only)
+- A controller that is switched off or has an empty battery is asked for four times a second instead of several times a frame. Windows can be slow to answer for a missing one.
+- Less work every frame on the server and four times a second in every window (looking through all things of a chapter by name).
+- How much this gains is not measured yet.
+
 ## The mission's edge (not in the game yet, compiled only)
 - Whoever leaves the mission area now sees YOU ARE LEAVING THE MISSION with a countdown in their own view. Damage starts only after it. On test172 a player was hurt at once, without a word.
 - No damage out there while down or in a scene, so a teammate can revive there; after getting up the countdown starts again.

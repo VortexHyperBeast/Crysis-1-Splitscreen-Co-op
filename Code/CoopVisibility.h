@@ -50,7 +50,7 @@ private:
     struct Pending { EntityId id; bool hidden; float due; };
     std::vector<Pending> m_pending;
     void Track(const string& level);
-    struct Known { EntityId id; EntityGUID guid; bool hidden, destroyed; };
+    struct Known { EntityId id; EntityGUID guid; bool hidden, destroyed, breaks; };   // breaks: of the one class that can be destroyed
     std::vector<Known> m_known;
     string m_level;
     std::vector<EntityGUID> m_snapshot;

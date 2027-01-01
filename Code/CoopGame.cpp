@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
 #include "SplitTest.h"
+#include "SplitCost.h"
 #include "EffectsProbe.h"
 #include "TerrainSprites.h"
 #include "CoopMaster.h"
@@ -227,12 +228,16 @@ bool CCoopGame::CompleteInit()
 
 int CCoopGame::Update(bool haveFocus, unsigned int updateFlags)
 {
-    ApplyDifficulty();
-    ApplyVehicleRules();
-    m_intro.UpdateFlightPath();
-    m_intro.UpdateCamera();
-    SplitScreen::Update();
+    {
+        const SplitCost::Scope cost(SplitCost::P_Game);
+        ApplyDifficulty();
+        ApplyVehicleRules();
+        m_intro.UpdateFlightPath();
+        m_intro.UpdateCamera();
+        SplitScreen::Update();
+    }
     const int keepRunning = CGame::Update(haveFocus, updateFlags);
+    const SplitCost::Scope cost(SplitCost::P_Game);
     if (keepRunning && m_performanceProbe) UpdatePerformance();
     if (keepRunning) m_intro.UpdateCamera();
     if (keepRunning && m_ready)

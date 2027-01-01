@@ -36,7 +36,7 @@ class Recorder : IDisposable
     public void Now(string chapter, string phase) { lock (m_samples) { m_chapter = chapter; m_phase = phase; } }
 
     // By the arguments that the launcher gave it: the windows all have the same name.
-    static string Name(Process process)
+    internal static string Name(Process process)
     {
         string name = process.ProcessName;
         if (name.Equals("CrysisHeadlessServer", StringComparison.OrdinalIgnoreCase)) return "server";

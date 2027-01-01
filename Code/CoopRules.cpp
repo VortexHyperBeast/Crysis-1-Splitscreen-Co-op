@@ -5,6 +5,7 @@
 #include "SplitPlayers.h"
 #include "SplitChatGame.h"
 #include "SplitTest.h"
+#include "SplitCost.h"
 #include "CoopRules.h"
 #include "CoopEntityUpdate.h"
 #include "CoopGrunt.h"
@@ -545,6 +546,9 @@ void CCoopRules::UpdateCinematicViews()
     m_lastCinematicView = now;
     if (now < m_nextCinematicView) return;
     m_nextCinematicView = now + 0.25f;
+    const SplitCost::Scope cost(SplitCost::P_Views);
+    // Few levels have any. Asked by the class itself: a name for each of thousands of entities, four times a second, is work.
+    IEntityClass* const cinematic = gEnv->pEntitySystem->GetClassRegistry()->FindClass("CinematicTrigger");
     if (gEnv->bClient)
     {
         auto* actor = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetClientActor());
@@ -555,7 +559,7 @@ void CCoopRules::UpdateCinematicViews()
             while (!it->IsEnd() && params.visible.size() < 64)
             {
                 IEntity* entity = it->Next();
-                if (!entity || !entity->GetGuid() || strcmp(entity->GetClass()->GetName(), "CinematicTrigger") != 0) continue;
+                if (!entity || entity->GetClass() != cinematic || !entity->GetGuid()) continue;
                 IScriptTable* script = entity->GetScriptTable();
                 if (!script) continue;
                 bool passed = true;
@@ -586,7 +590,7 @@ void CCoopRules::UpdateCinematicViews()
         while (!it->IsEnd())
         {
             IEntity* entity = it->Next();
-            if (!entity || !entity->GetGuid() || strcmp(entity->GetClass()->GetName(), "CinematicTrigger") != 0) continue;
+            if (!entity || entity->GetClass() != cinematic || !entity->GetGuid()) continue;
             IScriptTable* script = entity->GetScriptTable();
             if (!script) continue;
             bool visible = false;
@@ -784,6 +788,7 @@ void CCoopRules::UpdateVehicleSweep()
     const float now = gEnv->pTimer->GetCurrTime();
     if (now < m_nextVehicleSweep && m_nextVehicleSweep - now < 2) return;
     m_nextVehicleSweep = now + 1;
+    const SplitCost::Scope cost(SplitCost::P_Vehicles);
     IVehicleSystem* vehicles = g_pGame->GetIGameFramework()->GetIVehicleSystem();
     IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
     while (vehicles && !entities->IsEnd())
@@ -6173,17 +6178,21 @@ void CCoopRules::ApplyRetiredCorpses()
 void CCoopRules::PostUpdate(float frameTime)
 {
     CGameRules::PostUpdate(frameTime);
+    const SplitCost::Scope cost(SplitCost::P_Rules);
     // Every peer: the HUD's Update never runs on a headless server.
     UpdateSeatFreeze();
     UpdateVehicleLockFilter();
     UpdateVehicleUse();
-    SplitTest::UpdateSpeed();
-    SplitTest::UpdateCars();
-    SplitTest::UpdateGun();
-    SplitTest::UpdateLook();
-    SplitTest::UpdateKeys();
-    SplitTest::UpdateFrames();
-    SplitTest::UpdateSync(*this);
+    {
+        const SplitCost::Scope test(SplitCost::P_Test);
+        SplitTest::UpdateSpeed();
+        SplitTest::UpdateCars();
+        SplitTest::UpdateGun();
+        SplitTest::UpdateLook();
+        SplitTest::UpdateKeys();
+        SplitTest::UpdateSync(*this);
+    }
+    SplitTest::UpdateFrames();   // writes the costs down: in none of them
     // Reapply after native actor/item updates, even while the HUD is hidden.
     // This also restores presentation after a normal end, abort or skip.
     UpdateSceneTeam();
@@ -6266,7 +6275,10 @@ void CCoopRules::PostUpdate(float frameTime)
         UpdateStartHold();
         UpdateJoins();
         if (SyncServerPhysics()) CGameRules::ProcessQueuedExplosions();
-        m_visibility.UpdateServer(*this);
+        {
+            const SplitCost::Scope seen(SplitCost::P_Seen);
+            m_visibility.UpdateServer(*this);
+        }
         m_radar.UpdateServer(*this);
         if (gEnv->pTimer->GetCurrTime() >= m_nextTransform)
         {
@@ -6410,6 +6422,7 @@ void CCoopRules::PostUpdate(float frameTime)
         {
             UpdateIsland();
             UpdateRespawn(frameTime);
+            const SplitCost::Scope test(SplitCost::P_Test);
             SplitTest::Update(*this);
         }
     }
@@ -6829,6 +6842,7 @@ static bool OnlyBlackBarsPlaying()
 
 void CCoopRules::Update(float frameTime)
 {
+    const SplitCost::Scope cost(SplitCost::P_Draw);
     DrawFade(frameTime);
     SplitLook::Update();
     if (gEnv->bClient && m_creditsStart > 0)

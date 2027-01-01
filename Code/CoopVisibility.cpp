@@ -103,7 +103,7 @@ void CCoopVisibility::Track(const string& level)
         if (IEntity* entity = entities->Next())
             if (Tracked(entity))
             {
-                m_known.push_back({ entity->GetId(), entity->GetGuid(), entity->IsHidden(), Destroyed(entity) });
+                m_known.push_back({ entity->GetId(), entity->GetGuid(), entity->IsHidden(), Destroyed(entity), strcmp(entity->GetClass()->GetName(), "DestroyableObject") == 0 });
                 hidden += entity->IsHidden() ? 1 : 0;
             }
     CryLogAlways("[CrysisCoop] VISIBILITY tracking level=%s entities=%u hidden=%d", level.c_str(), unsigned(m_known.size()), hidden);
@@ -119,7 +119,7 @@ void CCoopVisibility::UpdateServer(CCoopRules& rules)
     {
         IEntity* entity = gEnv->pEntitySystem->GetEntity(known.id);
         if (!entity || entity->GetGuid() != known.guid) continue;
-        const bool destroyed = Destroyed(entity);
+        const bool destroyed = known.breaks && Destroyed(entity);   // thousands of entities, every frame
         if (entity->IsHidden() == known.hidden && destroyed == known.destroyed) continue;
         known.hidden = entity->IsHidden();
         known.destroyed = destroyed;

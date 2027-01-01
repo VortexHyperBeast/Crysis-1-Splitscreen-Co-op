@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
+#include "SplitCost.h"
 #include "SplitChatGame.h"
 #include "SplitLook.h"
 #include "SplitButtons.h"
@@ -236,6 +237,22 @@ DWORD g_skipTakeUntil = 0, g_skipCountsFrom = 0;
 bool SkipTakes() { return g_skipTakeUntil && int(g_skipTakeUntil - GetTickCount()) > 0; }
 bool TestBackDown() { return g_testBackFor && int(GetTickCount() - g_testBackAt) >= 0 && GetTickCount() - g_testBackAt < g_testBackFor; }
 
+// Asking for a pad that is not there is slow (Windows looks for the device each time), and several places ask every frame:
+// with a flat battery the player's whole view would stutter until it is back. Gone for a second: four times a second is enough.
+DWORD AskOwnPad(void* state)
+{
+    static int s_pad = -1;
+    static DWORD s_goneSince = 0, s_asked = 0;
+    const DWORD now = GetTickCount();
+    if (s_pad != g_pad) { s_pad = g_pad; s_goneSince = 0; }
+    if (s_goneSince && now - s_goneSince > 1000 && now - s_asked < 250) return ERROR_DEVICE_NOT_CONNECTED;
+    s_asked = now;
+    const DWORD result = g_getState(DWORD(g_pad), state);
+    if (result == ERROR_SUCCESS) s_goneSince = 0;
+    else if (!s_goneSince) s_goneSince = now ? now : 1;
+    return result;
+}
+
 // The player's own pad as the rest of this file makes it: at rest in the pause menu, without the buttons of a vote.
 DWORD ReadOwnPad(DWORD user, void* state)
 {
@@ -254,7 +271,7 @@ DWORD ReadOwnPad(DWORD user, void* state)
     static PadState s_last = {};
     static DWORD s_lostAt = 0;
     static bool s_present = false;
-    const DWORD result = g_getState(DWORD(g_pad), state);
+    const DWORD result = AskOwnPad(state);
     if (result == ERROR_SUCCESS)
     {
         // X (use) leaves a trace: whether a press reached this window at all.
@@ -348,6 +365,7 @@ DWORD ReadOwnPad(DWORD user, void* state)
 // What the game gets: the last step puts the player's own buttons in the place of the game's (SplitControls.cpp).
 DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
 {
+    const SplitCost::Scope cost(SplitCost::P_Pad);
     if (g_padSwitched || g_padPaused || g_pad < 0) SplitControls::RestPad();
     const DWORD result = ReadOwnPad(user, state);
     if (result != ERROR_SUCCESS) { SplitControls::RestPad(); return result; }
@@ -1569,7 +1587,7 @@ bool SplitScreen::PadPaused() { return g_padPaused; }
 bool SplitScreen::ReadPad(unsigned short& buttons, float& lx, float& ly)
 {
     PadState state = {};
-    const bool there = g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS;
+    const bool there = g_pad >= 0 && g_getState && AskOwnPad(&state) == ERROR_SUCCESS;
     buttons = state.buttons;
     lx = state.lx / 32767.0f;
     ly = state.ly / 32767.0f;
@@ -1578,7 +1596,7 @@ bool SplitScreen::ReadPad(unsigned short& buttons, float& lx, float& ly)
 bool SplitScreen::ReadPad(SplitPads::Raw& pad)
 {
     PadState state = {};
-    const bool there = g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS;
+    const bool there = g_pad >= 0 && g_getState && AskOwnPad(&state) == ERROR_SUCCESS;
     pad.buttons = state.buttons; pad.lt = state.lt; pad.rt = state.rt;
     pad.lx = state.lx; pad.ly = state.ly; pad.rx = state.rx; pad.ry = state.ry;
     return there;
@@ -1619,7 +1637,7 @@ void SplitScreen::UpdateBackHold()
 {
     const float now = gEnv->pTimer ? SplitScreen::Seconds() : 0;
     struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
-    const bool held = g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && ((state.buttons & 0x0020) || TestBackDown());
+    const bool held = g_pad >= 0 && g_getState && AskOwnPad(&state) == ERROR_SUCCESS && ((state.buttons & 0x0020) || TestBackDown());
     // The full-screen view stays a few seconds longer than the vote: the scene is not over for the players.
     if (CinemaOn()) NoteSkipVote();
     if (held && now - g_skipVoteSeen < 0.5f) g_backHeldSinceVote = true;
@@ -1629,7 +1647,7 @@ void SplitScreen::UpdateBackHold()
 bool SplitScreen::PadButtonDown(unsigned short mask)
 {
     struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
-    return !g_padPaused && g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && (state.buttons & mask) == mask;
+    return !g_padPaused && g_pad >= 0 && g_getState && AskOwnPad(&state) == ERROR_SUCCESS && (state.buttons & mask) == mask;
 }
 // Asking for a pad that is not there is slow: twice a second is enough.
 static bool PadPresent()
@@ -1642,7 +1660,7 @@ static bool PadPresent()
     s_next = now + 0.5f;
     s_pad = g_pad;
     PadState state = {};
-    return s_present = g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS;
+    return s_present = AskOwnPad(&state) == ERROR_SUCCESS;
 }
 bool SplitScreen::NoInput()
 {
