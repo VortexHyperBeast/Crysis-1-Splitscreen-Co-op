@@ -1651,6 +1651,9 @@ public partial class Driver
         var guest = new Log(Path.Combine(b, "Launcher.log"));
         foreach (string folder in new[] { a, b, c }) for (int p = 1; p <= 4; ++p) Directory.CreateDirectory(Path.Combine(folder, "Player" + p));
         Directory.CreateDirectory(Path.Combine(a, "Server"));
+        // These folders are the test's own. What an earlier group had set must not stay: after freshonline player 2 jumped with X, and
+        // sync (test185) said that their X does not arrive at a car.
+        foreach (string folder in new[] { a, b, c }) for (int p = 1; p <= 4; ++p) foreach (string file in new[] { "name.cfg", "suit.cfg", "controls.cfg", "buttons.cfg", "pausemenu.cfg", "chat.cfg" }) File.Delete(Path.Combine(folder, "Player" + p, file));
         try
         {
             m_online = true;
