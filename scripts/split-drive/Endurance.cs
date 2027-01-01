@@ -254,6 +254,9 @@ public partial class Driver
                         table.Add(string.Join(" | ", "" + changes, visit, slowest < 0 ? "-" : Number2(slowest), "" + (int)free.NextValue(), who, "" + (int)recorder.Megabytes(visit, "rest", who), frames == null ? "-" : frames.Value));
                     }
                     File.WriteAllLines(file, table);
+                    if (next != tour[0]) continue;
+                    Server("split_test memory chapters" + round);   // what each program holds, by name; older builds don't know it
+                    Thread.Sleep(10000);
                 }
                 if (stopped == "") whole = round;
             }
@@ -268,10 +271,45 @@ public partial class Driver
             // Megabytes for each change of the chapter, from the second time on.
             Func<double[], double> each = all => (all[all.Length - 1] - all[1]) / ((all.Length - 2) * tour.Length);
             bool steady = more.Length == 5 && more.All(m => m.All.All(v => v > 0) && each(m.All) < 15);
+            if (whole >= 2) Grown(tour[0], whole);
             Result("chapters memory", steady ? "PASS" : "LOOK", "in " + tour[0] + " at rest, every time: " + string.Join("; ", more.Select(m => m.Who + " " + string.Join(", ", m.All.Select(v => "" + (int)v)) + " MB (" + Number2(each(m.All)) + " a change)")));
         }
         Say("Table: " + file);
     }); }
+
+    // The lists of "split_test memory": kind;name;count;bytes. What the last visit holds more than the first and the second.
+    static Dictionary<string, double[]> Holds(string path)
+    {
+        var all = new Dictionary<string, double[]>();
+        foreach (string line in File.ReadAllLines(path))
+        {
+            string[] part = line.Split(';');
+            if (part.Length >= 4) all[part[0] + ";" + string.Join(";", part.Skip(1).Take(part.Length - 3))] = new[] { Number(part[part.Length - 2]), Number(part[part.Length - 1]) };
+        }
+        return all;
+    }
+    void Grown(string chapter, int last)
+    {
+        var text = new List<string> { "What is more in " + chapter + " at visit " + last + " than at visits 1 and 2: count and MB" };
+        foreach (string who in new[] { "Server" }.Concat(Enumerable.Range(1, 4).Select(p => "Player" + p)))
+        {
+            string[] files = new[] { 1, 2, last }.Select(r => Path.Combine(m_data, who, "memory-chapters" + r + ".txt")).ToArray();
+            if (files.Any(f => !File.Exists(f) || File.GetLastWriteTime(f) < m_begin)) { text.Add(who + ": no lists (a build up to test178)"); continue; }
+            Dictionary<string, double[]>[] held = files.Select(f => Holds(f)).ToArray();
+            for (int i = 0; i < 3; ++i) File.Copy(files[i], Path.Combine(m_out, who + "-memory-" + new[] { "1", "2", "" + last }[i] + ".txt"), true);
+            foreach (int early in new[] { 0, 1 })
+            {
+                text.Add("-- " + who + ", visit " + (early + 1) + " -> " + last);
+                var more = held[2].Select(now => { double[] had; if (!held[early].TryGetValue(now.Key, out had)) had = new double[2]; return new { Kind = now.Key.Split(';')[0], Name = now.Key, Count = now.Value[0] - had[0], Bytes = now.Value[1] - had[1] }; }).ToArray();
+                foreach (var kind in more.GroupBy(m => m.Kind))
+                {
+                    text.Add(kind.Key + " together: " + kind.Sum(m => m.Count) + ", " + Number2(kind.Sum(m => m.Bytes) / 1048576) + " MB (only what grew or is new: " + Number2(kind.Where(m => m.Bytes > 0).Sum(m => m.Bytes) / 1048576) + ")");
+                    foreach (var one in kind.Where(m => m.Bytes > 0 || m.Count > 0).OrderByDescending(m => m.Bytes).ThenByDescending(m => m.Count).Take(25)) text.Add("  " + one.Name + ": " + one.Count + ", " + Number2(one.Bytes / 1048576));
+                }
+            }
+        }
+        File.WriteAllLines(Path.Combine(m_out, "chapters-grown.txt"), text);
+    }
 
     void Judge(Recorder recorder, string name, string chapter, double slowest, Log[] logs, Log[] said, DateTime from, List<string> table)
     {

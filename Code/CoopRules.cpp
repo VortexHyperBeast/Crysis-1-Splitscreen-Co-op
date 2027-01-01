@@ -3021,7 +3021,8 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
     }
     else if (params.kind == eFlow_TestSync)
     {
-        SplitTest::Sync(float(atof(params.arg.c_str())));
+        if (params.text == "memory") SplitTest::Memory(params.arg.c_str());
+        else SplitTest::Sync(float(atof(params.arg.c_str())));
         return true;
     }
     else if (params.kind == eFlow_TestLook)

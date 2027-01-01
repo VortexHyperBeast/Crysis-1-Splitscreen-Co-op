@@ -108,6 +108,7 @@ void HoldBack(const char* player, const char* times);
 // The first time also "[SplitTest] SETTINGS" = what this window draws and plays, to compare the players' windows.
 void UpdateFrames();
 void Sync(float seconds);
+void Memory(const char* name);   // SplitMemory.cpp
 void JoinSync(CCoopRules& rules, int channel);
 void UpdateSync(CCoopRules& rules);
 }

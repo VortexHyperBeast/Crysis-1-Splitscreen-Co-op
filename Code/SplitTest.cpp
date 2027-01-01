@@ -1701,6 +1701,11 @@ void Command(IConsoleCmdArgs* args)
         Rules()->SendFlowEvent(CCoopRules::eFlow_TestSync, "", text);
         SplitTest::Sync(seconds);
     }
+    else if (!stricmp(verb, "memory") && *arg(2))
+    {
+        Rules()->SendFlowEvent(CCoopRules::eFlow_TestSync, "memory", arg(2));
+        SplitTest::Memory(arg(2));
+    }
     else if (!stricmp(verb, "ride") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) Ride(actor); }
     else if (!stricmp(verb, "front") && *arg(2) && *arg(3))
     {
