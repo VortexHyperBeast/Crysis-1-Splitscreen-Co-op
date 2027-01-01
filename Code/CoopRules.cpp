@@ -7,6 +7,7 @@
 #include "SplitChatGame.h"
 #include "SplitTest.h"
 #include "SplitCost.h"
+#include "CoopPlayer.h"
 #include "CoopRules.h"
 #include "CoopEntityUpdate.h"
 #include "CoopGrunt.h"
@@ -2149,6 +2150,54 @@ void CCoopRules::UpdateEdge()
             SendFlowEvent(eFlow_Edge, actor->GetEntity()->GetName(), text, actor->GetChannelId());
         }
         ++it;
+    }
+}
+
+void CCoopRules::GotOut(EntityId player, EntityId vehicle)
+{
+    JustOut& out = m_justOut[player];
+    out = JustOut();
+    out.vehicle = vehicle;
+    out.until = SplitScreen::Seconds() + 3;
+}
+
+// The server puts whoever gets out beside the vehicle, but the player's own window has the say over their place, and for a gunner it
+// said "in it" a moment later: crushed (test194, test196). So for 3 s after getting out, whoever is in or under that vehicle is put
+// beside it, in their own window as well; the other windows hear it from SendStandChecks. Nobody walks back under it on purpose so soon.
+// Not the roof, and not boats: people swim right beside those.
+void CCoopRules::UpdateGotOut()
+{
+    const float now = SplitScreen::Seconds();
+    for (auto it = m_justOut.begin(); it != m_justOut.end(); )
+    {
+        JustOut& out = it->second;
+        CCoopPlayer* player = static_cast<CCoopPlayer*>(GetActorByEntityId(it->first));
+        IVehicle* vehicle = g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle(out.vehicle);
+        if (now > out.until || !player || !vehicle || player->GetHealth() <= 0 || player->GetLinkedVehicle() || player->GetSpectatorMode()) { it = m_justOut.erase(it); continue; }
+        ++it;
+        if (now < out.next || SceneHolding() || CCoopRevive::Downed(player->GetEntityId()) || player->GetEntity()->GetParent() || Afloat(*vehicle)) continue;
+        IEntity* entity = vehicle->GetEntity();
+        AABB box;
+        entity->GetLocalBounds(box);
+        const Vec3 at = entity->GetWorldTM().GetInverted().TransformPoint(player->GetEntity()->GetWorldPos());
+        if (at.x < box.min.x + 0.15f || at.x > box.max.x - 0.15f || at.y < box.min.y + 0.15f || at.y > box.max.y - 0.15f || at.z > box.max.z - 0.5f || at.z < box.min.z - 2) continue;
+        // A helicopter's box holds the rotor and the wings: what counts is something of the vehicle right at the body.
+        IPhysicalEntity* hull = entity->GetPhysics();
+        const Vec3 feet = player->GetEntity()->GetWorldPos(), chest = feet + Vec3(0, 0, 1);
+        bool close = false;
+        for (const Vec3& way : { Vec3(0, 0, 3), Vec3(1, 0, 0), Vec3(-1, 0, 0), Vec3(0, 1, 0), Vec3(0, -1, 0) })
+        {
+            ray_hit hit;
+            close = close || (hull && (gEnv->pPhysicalWorld->RayTraceEntity(hull, chest, way, &hit) || gEnv->pPhysicalWorld->RayTraceEntity(hull, chest + way, -way, &hit)));
+        }
+        Vec3 beside;
+        if (!close || !player->PlaceBeside(entity, beside)) continue;
+        out.next = now + 0.4f;   // the window's answer takes its time; should it put them back, once more
+        out.until = now + 3;
+        if (++out.moved > 6) { out.until = 0; continue; }
+        CryLogAlways("[CrysisCoop] VEHICLE exit: %s is in or under %s (%.1f,%.1f,%.1f from its middle), put beside it at %.1f,%.1f,%.1f, time %d", player->GetEntity()->GetName(), entity->GetName(),
+            at.x, at.y, at.z, beside.x, beside.y, beside.z, out.moved);
+        MovePlayer(player, beside, Ang3(player->GetEntity()->GetWorldRotation()));
     }
 }
 
@@ -5997,6 +6046,9 @@ bool CCoopRules::OnCollision(const SGameCollision& event)
         CActor* player = source ? source : target;
         IVehicle* vehicle = !source != !target && player->IsPlayer() ?
             g_pGame->GetIGameFramework()->GetIVehicleSystem()->GetVehicle((source ? event.pTrgEntity : event.pSrcEntity)->GetId()) : nullptr;
+        // Just out of it and still in it or under it: UpdateGotOut puts them beside it, and until then it does not crush them.
+        const auto out = vehicle ? m_justOut.find(player->GetEntityId()) : m_justOut.end();
+        if (out != m_justOut.end() && out->second.vehicle == vehicle->GetEntityId() && vehicle->GetStatus().speed < 6) return false;
         pe_status_dynamics car, body;
         // vloc = at the moment of contact: a car that has just been stopped by the hit still counts.
         const Vec3* contact = event.pCollision->vloc;
@@ -6362,6 +6414,7 @@ void CCoopRules::PostUpdate(float frameTime)
             UpdateSeatReturns();
             SendSeatChecks();
             SendParkChecks();
+            UpdateGotOut();
             SendStandChecks();
             SendPlaceChecks();
             UpdateEdge();

@@ -255,6 +255,7 @@ public:
     bool IsSeatReservedByTransfer(EntityId vehicleId, TVehicleSeatId seatId) const;
     void SetVehicleLockFilter(bool enable, int channel = 0);
     void SendFlowEvent(EFlowEvent kind, const string& text, const string& arg = "", int channel = 0);
+    void GotOut(EntityId player, EntityId vehicle);
     // Coop:PlayDialog. Each client plays the script itself and, as the dialog system does,
     // times its next line by its own voice: a line waits for neither the network nor a
     // voice still loading, and a language's own lengths keep its lines apart. actors:
@@ -470,6 +471,10 @@ private:
     // The same for players on foot who stand still.
     struct Standing { Vec3 pos; float since = 0, next = 0; int sent = 0; float quick = 0; };   // quick: until then just out of a vehicle, or moved by the game
     std::map<EntityId, Standing> m_standing;
+    // Who has just got out of which vehicle (server), see UpdateGotOut.
+    struct JustOut { EntityId vehicle = 0; float until = 0, next = 0; int moved = 0; };
+    std::map<EntityId, JustOut> m_justOut;
+    void UpdateGotOut();
     // Players outside the mission (server). until: no damage before; hit: the last one ForbiddenArea.lua wanted to give.
     struct AtEdge { float since = 0, until = 0, hit = 0, sent = 0; int shown = -1; bool hurt = false; };
     std::map<EntityId, AtEdge> m_atEdge;
