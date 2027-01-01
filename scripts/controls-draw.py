@@ -14,7 +14,7 @@ for line in sys.stdin:
         if x1 > x0 and y1 > y0: im.alpha_composite(Image.new('RGBA', (x1 - x0, y1 - y0), tuple(int(min(1, max(0, v)) * 255) for v in (r, g, b, a))), (max(0, x0), max(0, y0)))
     elif f[0] == 'P':
         x, y, w, h = map(float, f[2:6])
-        pad = Image.open(os.path.join(here, ('controller-xbox.dds', 'controller-playstation.dds')[int(f[1])])).convert('RGBA').resize((round(w * sx), round(h * sy)), Image.LANCZOS)
+        pad = Image.open(os.path.join(here, ('controller-xbox.dds', 'controller-playstation.dds', 'chat-preview.dds')[int(f[1])])).convert('RGBA').resize((round(w * sx), round(h * sy)), Image.LANCZOS)
         im.alpha_composite(pad, (round(x * sx), round(y * sy)))
     elif f[0] == 'L':
         x, y, size, r, g, b, a = map(float, f[1:8])

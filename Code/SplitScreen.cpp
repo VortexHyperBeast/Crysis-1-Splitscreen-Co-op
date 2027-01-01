@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
+#include "SplitChatGame.h"
 #include "SplitLook.h"
 #include "SplitButtons.h"
 #include "SplitControls.h"
@@ -1675,7 +1676,7 @@ static bool SameGameProcess(DWORD pid)
 // game is in front (the covering cutscene window may be another player's).
 bool SplitScreen::KbmSkip()
 {
-    if (!g_kbm) return false;
+    if (!g_kbm || SplitChat::Typing()) return false;
     if (!((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_SPACE) | GetAsyncKeyState(VK_RETURN)) & 0x8000)) return false;
     HWND front = GetForegroundWindow();
     if (!front) return false;
@@ -1685,7 +1686,7 @@ bool SplitScreen::KbmSkip()
 }
 bool SplitScreen::KbmFire()
 {
-    return g_kbm && g_window && GetForegroundWindow() == g_window && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    return g_kbm && !SplitChat::Typing() && g_window && GetForegroundWindow() == g_window && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
 }
 // Called every frame with whether the player's control is taken for a scene. Waits a moment
 // both ways so the views do not flicker between shots.
@@ -1703,6 +1704,7 @@ void SplitScreen::SetCinema(bool scene)
     CryLogAlways("[SplitScreen] Cutscene view %s (%s)", scene ? "on" : "off", g_hasCinema ? "covers the monitor" : "behind");
 }
 bool SplitScreen::CinemaOn() { return g_cinemaOn; }
+bool SplitScreen::Behind() { return g_behind != nullptr; }
 bool SplitScreen::InSkipScene() { return g_player > 0 && g_skipVote; }
 bool SplitScreen::TakeSkipPress(bool vote)
 {

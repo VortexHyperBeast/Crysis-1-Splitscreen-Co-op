@@ -3,6 +3,7 @@
 #include "SplitLook.h"
 #include "SplitButtons.h"
 #include "SplitPlayers.h"
+#include "SplitChatGame.h"
 #include "SplitTest.h"
 #include "CoopRules.h"
 #include "CoopEntityUpdate.h"
@@ -2431,8 +2432,51 @@ IMPLEMENT_RMI(CCoopRules, SvAirstrike)
         CryLogAlways("[SplitScreen] Name of %s: %s", actor ? actor->GetEntity()->GetName() : "somebody", name.empty() ? "(none)" : name.c_str());
         return true;
     }
+    if (params.kind == eFlow_Chat)
+    {
+        ChatFrom(g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel), params.arg);
+        return true;
+    }
     CoopAirstrikeServer(g_pGame->GetIGameFramework()->GetGameChannelId(pNetChannel), params.text);
     return true;
+}
+
+void CCoopRules::SendChat(const char* coded)
+{
+    FlowEventParams params;
+    params.kind = eFlow_Chat;
+    params.arg = coded;
+    GetGameObject()->InvokeRMI(SvAirstrike(), params, eRMI_ToServer);
+}
+
+// Whatever a window sends is only text: who it is from comes from the connection, and it is cleaned and counted here again.
+void CCoopRules::ChatFrom(int channel, const string& coded)
+{
+    if (!m_coop || !gEnv->bServer || !SplitScreen::CurrentTeam().online) return;
+    IActor* actor = GetActorByChannelId(channel);
+    const char* name = actor ? actor->GetEntity()->GetName() : "";
+    if (strnicmp(name, "Player", 6) || name[6] < '1' || name[6] > '4' || name[7]) return;
+    const SplitChat::Text text = SplitChat::Decode(coded.c_str());
+    if (!text.text[0]) return;
+    if (!m_chatLimits[channel].Take(SplitScreen::Seconds()))
+    {
+        if (SplitTest::Enabled()) CryLogAlways("[SplitTest] CHAT TOO MANY from %s", name);
+        return;
+    }
+    char again[SplitChat::kCoded];
+    SplitChat::Encode(text, again);
+    SendFlowEvent(eFlow_Chat, string(name + 6), again);
+}
+
+void CCoopRules::TestForgeChat(EntityId other)
+{
+    GetGameObject()->InvokeRMI(SvRequestChatMessage(), ChatMessageParams(eChatToAll, other, 0, "forged", false), eRMI_ToServer);
+}
+
+void CCoopRules::SendChatMessage(EChatMessageType type, EntityId sourceId, EntityId targetId, const char* msg)
+{
+    if (!m_coop) CGameRules::SendChatMessage(type, sourceId, targetId, msg);
+    else if (SplitTest::Enabled()) CryLogAlways("[SplitTest] CHAT the game's own message is not passed on");
 }
 
 int CCoopRules::s_receivedFlowEvents = 0;
@@ -2471,6 +2515,11 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
             answer.arg.Format("%d", SplitLook::Own());
             GetGameObject()->InvokeRMI(SvAirstrike(), answer, eRMI_ToServer);
         }
+        return true;
+    }
+    if (params.kind == eFlow_Chat)
+    {
+        SplitChat::Receive(params.text.c_str(), params.arg.c_str());
         return true;
     }
     ++s_receivedFlowEvents;
@@ -3931,6 +3980,7 @@ IMPLEMENT_RMI(CCoopRules, ClIntroState)
 
 CCoopRules::~CCoopRules()
 {
+    SplitChat::Close("the game rules end");
     if (m_appliedVehicleLockFilter)
         if (IActionFilter* filter = g_pGame->Actions().FilterVehicleNoSeatChangeAndExit())
             filter->Enable(false);
@@ -5657,6 +5707,7 @@ void CCoopRules::UpdateRespawn(float frameTime)
     if (m_retryChannels.empty())
     {
         CryLogAlways("[CrysisCoop] COOP wipe complete checkpoint=%d killed=%d elapsed=%.3f", m_checkpoint, m_progress, m_wipeTimer);
+        if (SplitScreen::CurrentTeam().online) SendFlowEvent(eFlow_Chat, "0");   // a line that is being typed closes
         if (m_failRepairHud)
         {
             m_failRepairHud = false;

@@ -29,6 +29,11 @@ class T {
   // the lobby
   string who; int took; Is(!a.Gathering,"no lobby yet"); host.Lobby="chapter 3\np1 -1 HOST\n"; host.Gathering=true; a.Names="3 bo  <b>!\n4 NOT MINE\n"; Thread.Sleep(3300); host.Of(3,out who,out took);
   Is(a.Gathering&&a.Lobby.StartsWith("chapter 3")&&who=="BO  B"&&took>=0&&took<500,"lobby: guest sees it, host has name '"+who+"' and "+took+" ms"); host.Of(4,out who,out took); Is(who=="","nobody names another PC's player");
+  // its chat: what anybody writes is cleaned, counted, and only from their own place
+  Is(Wire.Words("  a  b~0A$4c~E4 ~7E ~zz~00")=="a b4c~E4 ~7E zz"&&Wire.Words(new string('x',300)).Length==96&&Wire.Words("~0A $ ")=="","chat: cleaned as in the game: '"+Wire.Words("  a  b~0A$4c~E4 ~7E ~zz~00")+"'");
+  host.Say(1,"hello ~FCber all"); a.Say(3,"hi"); a.Say(4,"as somebody else"); a.Say(1,"as the host"); Thread.Sleep(1500);
+  Is(host.Chat=="1 1 hello ~FCber all\n2 3 hi\n"&&a.Chat==host.Chat&&g.Chat==host.Chat,"chat: everybody has both messages, none in another's name: "+a.Chat.Replace("\n"," | "));
+  for(int i=0;i<8;i++) g.Say(4,"burst "+i); Thread.Sleep(1500); Is(host.Chat.Split('\n').Count(x=>x.Contains(" 4 burst"))==4,"chat: 4 of 8 at once are let through");
   host.Gathering=false; Thread.Sleep(1300); Is(!a.Gathering,"the host has begun");
   Func<Socket,OnlineGuest,int,int,int> trip=(w,q,place,size)=>{ var m=new byte[size]; rnd.NextBytes(m); w.SendTo(m,new IPEndPoint(IPAddress.Loopback,q.DoorOf(place))); var r=new byte[70000]; int n; try{n=w.Receive(r);}catch(SocketException){return -1;} return n==size+2&&r.Take(size).SequenceEqual(m)?r[size]|r[size+1]<<8:-2; };
   var w3=Udp(); var w4=Udp(); int p3=trip(w3,a,3,1200),p4=trip(w4,g,4,40);
@@ -44,6 +49,8 @@ class T {
   host.Free(3); string link=System.IO.Path.GetTempFileName(); System.IO.File.WriteAllText(link,"80 0 0"); var l=new OnlineGuest(777,me,build,say); l.Link=new TestLink(link,say); Thread.Sleep(400); l.Connect(3);
   Is(l.Take(0)==3,"place over a slow connection"); var w5=Udp(); watch.Restart(); int far=0; for(int i=0;i<10;i++) if(trip(w5,l,3,300)>0) far++; double each=watch.Elapsed.TotalMilliseconds/10; Is(far==10&&each>=78&&each<130,"round trip "+each.ToString("0")+" ms of 80");
   System.IO.File.WriteAllText(link,"0 0 20"); Thread.Sleep(500); w5.ReceiveTimeout=60; far=0; for(int i=0;i<300;i++) if(trip(w5,l,3,300)>0) far++; Is(far>150&&far<230,far+" of 300 round trips with 20 % lost each way (about 192)");
+  host.ClearChat(); host.Lobby="x\n"; host.Gathering=true; Thread.Sleep(1500); System.IO.File.WriteAllText(link,"100 20 30"); Thread.Sleep(500); for(int i=0;i<4;i++) l.Say(3,"lossy "+i); for(int i=0;i<60&&host.Chat.Split('\n').Length<5;i++) Thread.Sleep(200);
+  Is(string.Concat(host.Chat.Split('\n').Where(x=>x.Length>0).Select(x=>x.Substring(x.Length-1)))=="0123","chat: each once and in order with 30 % lost: "+host.Chat.Replace("\n"," | ")); host.Gathering=false; Thread.Sleep(1500);
   System.IO.File.WriteAllText(link,"break 5"); Thread.Sleep(500); l.Free(3); Is(host.Take(new[]{3})==0,"left during a break: the host does not know yet"); Thread.Sleep(5500); Is(host.Take(new[]{3})==3,"it knows after the break"); l.Close(); System.IO.File.Delete(link);
   // a guest's PC that crashed: silent, without a goodbye; its new launcher gets the places at once
   host.Free(3); link=System.IO.Path.GetTempFileName(); System.IO.File.WriteAllText(link,"0 0 0"); var dead=new OnlineGuest(777,me,build,say); dead.Link=new TestLink(link,say); Thread.Sleep(400); dead.Connect(3); bool had=dead.Take(0)==3&&dead.Take(0)==4;

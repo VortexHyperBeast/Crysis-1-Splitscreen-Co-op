@@ -4,9 +4,11 @@
 #include <IInput.h>
 #include <IHardwareMouse.h>
 #include "SplitArt.h"
+#include "SplitChatGame.h"
 #include "SplitControls.h"
 #include "SplitOnline.h"
 #include "SplitPlayers.h"
+#include <vector>
 
 // In-game split-screen setup ("SPLITSCREEN CO-OP" screen), like the Far Cry
 // and Area 51 co-op mods: opens from the main menu with its button on the right, F2 or
@@ -193,7 +195,31 @@ private:
     SplitPads::Controls m_controlsEdit;            // setup screen: of the player who is shown
     int m_controlsPad = -1;                        // setup screen: the pad that moves the page
     int m_activePad = -1;                          // setup screen: the pad whose press is being handled, -1 = keyboard or mouse
-    enum EPauseRow { Pause_Resume, Pause_Team, Pause_Name, Pause_Suit, Pause_Controls, Pause_LookSpeed, Pause_Invert, Pause_Buttons, Pause_Tags, Pause_Leave, Pause_Count };
+    // The page CHAT of the pause menu (SplitChat.h), and the chat of the lobby.
+    void OpenChat();
+    void UpdateChat(const SPad& pad);
+    void ChatKey(const SInputEvent& event);
+    SplitChat::Page m_chat;
+    SplitChat::Input m_chatInput;                  // from the keyboard and mouse, until the next frame
+    string m_chatKey;
+    bool LobbyChatKey(const SInputEvent& event);   // true = taken
+    void UpdateLobbyChat();
+    void DrawLobbyChat();
+    SplitChat::Settings m_lobbyChat;               // of the player with the keyboard
+    SplitChat::Log m_lobbyLog;
+    SplitChat::Typist m_lobbyTypist;
+    SplitChat::Limit m_lobbyLimit;
+    bool m_lobbyTyping = false;
+    int m_lobbyTypingKey = -1;                     // the key that opened it, until it was let go
+    unsigned m_lobbyLast = 0;                      // the newest message that was read
+    int m_lobbySent = 0;                           // messages from here
+    std::vector<string> m_lobbySaid;               // the last of them, for the launcher
+    float m_lobbyNote = 0;
+    enum EPauseRow { Pause_Resume, Pause_Team, Pause_Name, Pause_Suit, Pause_Controls, Pause_LookSpeed, Pause_Invert, Pause_Buttons, Pause_Tags, Pause_Chat, Pause_Leave, Pause_Count };
+    // CHAT is there in online games only. Rows are counted as they are seen; the last one is always LEAVE GAME.
+    static int PauseRows();
+    static int PauseRowAt(int seen);               // which row stands there
+    static int PauseSeen(int row);                 // where that row stands
     bool m_paused = false;
     bool m_leaveAsked = false;   // LEAVE GAME was chosen: asks once more
     int m_pauseRow = Pause_Resume;
@@ -242,6 +268,7 @@ private:
     bool Dragged(int pad) const;
     void DrawRect(float x, float y, float w, float h, float r, float g, float b, float a) const;
     void DrawLabel(float x, float y, const char* text, float size, float r, float g, float b, float a, bool center = false) const;
+    void DrawLatin(float x, float y, const char* text, float size, float sx, float r, float g, float b, float a) const;   // one byte a letter, ISO 8859-1
     void DrawLabelWide(float x, float y, const char* text, float size, float sx, float r, float g, float b, float a, bool center) const;
     friend struct SMenuCanvas;
     void RowRect(int row, float& x, float& y, float& w, float& h) const;

@@ -3942,6 +3942,7 @@ const wchar_t* const ModFiles[] = {
     L"Scripts\\Entities\\Triggers\\AreaTrigger.lua",
     L"Textures\\SplitScreen\\controller-xbox.dds",
     L"Textures\\SplitScreen\\controller-playstation.dds",
+    L"Textures\\SplitScreen\\chat-preview.dds",
     L"Scripts\\AI\\Behaviors\\Personalities\\Cover2\\Cover2CallReinforcements.lua",
     L"Scripts\\Entities\\Others\\InteractiveEntity.lua",
     L"Scripts\\Entities\\Others\\Mine.lua",

@@ -931,12 +931,30 @@ class Launcher
 
     int[] m_team;             // who plays on this PC; null = not known yet
     bool m_gathering, m_again;
-    string m_lobbyWritten = "";
+    string m_lobbyWritten = "", m_chatWritten = "";
+    int m_chatAsked;          // the newest message of the menu that was sent on
 
     void WriteLobby(string text)
     {
         if (text == m_lobbyWritten) return;
         try { File.WriteAllText(DataFile("lobby.cfg"), "launcher " + m_pid + "\n" + text + "end\n"); m_lobbyWritten = text; } catch (IOException) { }   // the next round tries again
+    }
+    // The chat of the lobby: lobby-chat-ask.txt ("<number> <text>" lines, then "end") from the menu, lobby-chat.cfg back to it.
+    void PassChat()
+    {
+        string ask = "";
+        try { if (File.Exists(DataFile("lobby-chat-ask.txt"))) ask = ReadShared(DataFile("lobby-chat-ask.txt")); } catch (IOException) { }
+        if (ask.TrimEnd().EndsWith("end") && m_keyboard > 0 && m_team.Contains(m_keyboard))
+            foreach (Match line in Regex.Matches(ask, @"^(\d{1,6}) ([^\r\n]{1,400})\r?$", RegexOptions.Multiline))
+            {
+                int number = int.Parse(line.Groups[1].Value);
+                if (number <= m_chatAsked) continue;
+                m_chatAsked = number;
+                if (m_host != null) m_host.Say(m_keyboard, line.Groups[2].Value); else m_guest.Say(m_keyboard, line.Groups[2].Value);
+            }
+        string text = m_host != null ? m_host.Chat : m_guest.Chat;
+        if (text == m_chatWritten) return;
+        try { File.WriteAllText(DataFile("lobby-chat.cfg"), text + "end\n"); m_chatWritten = text; } catch (IOException) { }   // the next round tries again
     }
     static int Asked(string text, string what, int otherwise)
     {
@@ -1013,6 +1031,7 @@ class Launcher
             }
             int bits = m_team.Aggregate(0, (all, p) => all | 1 << (p - 1));
             WriteLobby("state " + (begin ? "begin" : "open") + "\nhost " + (m_host != null ? 1 : 0) + "\nhere " + bits + "\nquiet " + (m_guest != null && m_guest.Silent > 4 ? (int)m_guest.Silent : 0) + "\n" + text);
+            PassChat();
             Thread.Sleep(200);
         }
         m_chapter = Chapters[m_start].Name;
@@ -1048,8 +1067,10 @@ class Launcher
         m_toMenu = m_playing = m_again = false;
         m_lastSignature = "";
         m_players = m_team.Length;
-        foreach (string file in new[] { "lobby.cfg", "lobby-ask.txt" }) try { File.Delete(DataFile(file)); } catch (IOException) { }
-        m_lobbyWritten = "";
+        foreach (string file in new[] { "lobby.cfg", "lobby-ask.txt", "lobby-chat.cfg", "lobby-chat-ask.txt" }) try { File.Delete(DataFile(file)); } catch (IOException) { }
+        m_lobbyWritten = m_chatWritten = "";
+        m_chatAsked = 0;
+        if (m_host != null) m_host.ClearChat(); else m_guest.Chat = "";
         if (m_backdrop != null) { m_backdrop.Close(); m_backdrop = null; }
         m_splash.Front = true;
         Thread.Sleep(300);

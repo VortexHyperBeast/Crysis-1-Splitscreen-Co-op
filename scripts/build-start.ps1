@@ -190,6 +190,12 @@ int main(int count, char** args) {
         Set-Content "$a\lobby-ask.txt" "chapter 1`ndifficulty 3`nsave 2`nbegin 0`nend"
         Wait-Text "$b\lobby.cfg" '^chapter 1' 10 'the guest does not see the chapter'
         if (Get-Process CrysisHeadlessServer -ErrorAction SilentlyContinue) { throw 'Lobby: a server runs already.' }
+        # Its chat, both ways. The guest's keyboard player is its second one: player 3.
+        Set-Content "$a\lobby-chat-ask.txt" "1 hello ~FCber all`nend"
+        Wait-Text "$b\lobby-chat.cfg" '^\d+ 1 hello ~FCber all' 10 'the guest does not see what the host writes'
+        Set-Content "$b\lobby-chat-ask.txt" "1 hi there`nend"
+        Wait-Text "$a\lobby-chat.cfg" '^\d+ 3 hi there' 10 'the host does not see what the guest writes'
+        Wait-Text "$b\lobby-chat.cfg" '^\d+ 3 hi there' 10 'the guest does not see its own message'
         Set-Content "$a\lobby-ask.txt" "chapter 1`ndifficulty 3`nsave 2`nbegin 1`nend"
         Wait-Text "$a\lobby.cfg" '^state begin' 10 'the host does not begin'
         Wait-Text "$b\lobby.cfg" '^state begin' 10 'the guest does not begin'

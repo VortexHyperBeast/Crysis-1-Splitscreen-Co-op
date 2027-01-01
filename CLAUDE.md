@@ -59,12 +59,12 @@ fed by its own pad.
 - Built, not seen in the game yet (test172): out of boats and helicopters (`CCoopPlayer::LinkToVehicle`), a nearly standing car hurts nobody beside it (`OnCollision`), a standing car with a driver is corrected in all windows (`SendParkChecks`), test clicks.
 - Never run: two real PCs, a real VPN, Windows' firewall question, 4K screen, a full playthrough by people.
 
-- Written and compiled, for the next build: files that are kept are never half written, a crashed guest PC gets its places back after 15 s, one clock for all holds and taps, driver groups `endurance` and `enduronline` (memory and frame rate over time).
+- test173 (building): the merged text chat, files that are kept are never half written, a crashed guest PC gets its places back after 15 s, one clock for all holds and taps, driver groups `endurance` and `enduronline` (memory and frame rate over time).
 
 ## Next steps
 1. Results of the test172 round: real cause, fix, one build. Broken car engines (test171): group `engine` passed, so neither moving a car nor a 196 m drive breaks it; cause open, the `[SplitTest] CAR` lines of vehicles, farsplit and sync should name it (First_Jeep, civilian_SUV10, from 1605,190 towards 1500,100).
 2. Squad models (Psycho, Prophet) for SUIT: `SplitLook.cpp`; needs the names of the model files; offer only what works in the game.
-3. Merge the text chat (`claude/project-thread-hljlvx`) when it comes.
+3. test173: groups `chat`, `engine` point 3, `endurance`, `enduronline`, `vehdeath`.
 4. `docs/two-pc-test.md` with the final build's link, for the owner.
 - The owner is away from 2027-01-01 for about a day: no questions, the last build must be a stable one.
 
@@ -82,6 +82,11 @@ fed by its own pad.
 - `min` and `max` are macros in our C++: never a call with side effects inside (test171: every test click lost).
 - The level builder moves files it does not know out of `Game`: new ones go into its `ModFiles`.
 - Virus scans: Windows Defender and ClamAV in every build. Keep the programs plain: no downloads, no removing of download marks, no hidden windows by switches.
+
+## Text chat (online games only; compiled, not run in the game yet)
+- `Code/SplitChat.h` (rules, line, places, page; no engine types), `Code/SplitChat.cpp`, `SplitChatGame.h` (keyboard, sending, settings), lobby part in SplitMenu.cpp and `ChatLog` in Online.cs. Opens on the key of the game's `hud_openchat` (Y); the game's Flash chat is blocked in PatchObjectives.cmake (no player colours, and it believes the sender). Every way out of typing goes through `GiveBack`.
+- Messages: `eFlow_Chat` up by SvAirstrike, the server takes the sender from the channel, cleans and counts, back by ClFlowEvent. Kept in `PlayerN/chat.cfg`. `eKI_Escape` is 0: "no key" is -1.
+- Driver group `chat`, `docs/chat-check.md`; test keys by `PlayerN/chat.txt`. Limits: Latin letters, no IME.
 
 ## Known bugs (unfixed)
 - Server thinks a bare-handed player holds a pistol; spare ammo can differ server vs client.

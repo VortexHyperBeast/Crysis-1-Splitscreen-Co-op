@@ -52,6 +52,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'controls-test does not compile.' }
           & build\controls-test.exe
           if ($LASTEXITCODE -ne 0) { throw 'controls-test failed.' }
+          # The chat: what a message may hold, limits, places on the screen, settings page.
+          cl /nologo /std:c++17 /EHsc /W3 /WX /D_CRT_SECURE_NO_WARNINGS /ICode scripts/chat-test.cpp /Fo:build\ /Fe:build\chat-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'chat-test does not compile.' }
+          & build\chat-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'chat-test failed.' }
           & $cmake --build build/x64-Release --parallel 4
           if ($LASTEXITCODE -ne 0) { throw 'CMake build failed.' }
 
