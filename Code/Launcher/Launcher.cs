@@ -1366,7 +1366,7 @@ class Launcher
         // Windows makes its page file larger when it gets tight: only what stays low counts.
         m_lowFor = free >= 0 && free < LowMemory ? m_lowFor + 1 : 0;
         bool low = m_fresh == 2 || (m_fresh == 1 && m_lowFor >= 3), said = File.Exists(ask);
-        if (low && !said) Say("Memory is running out (" + free + " MB left). The next chapter begins with a fresh start of the game.");
+        if (low && !said) Say((m_fresh == 2 ? "-FreshStart 2: asked for every time (" : "Memory is running out (") + free + " MB left). The next chapter begins with a fresh start of the game.");
         try { if (low) File.WriteAllText(ask, free + "\n"); else if (said) File.Delete(ask); } catch (Exception) { }
     }
 

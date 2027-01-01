@@ -326,6 +326,9 @@ public partial class Driver
             m_server.Wait("FRESH start for", 60);   // its log is a new one a moment later
             string stored = WeaponsOf("stored", staying);
             m_launcher.Need("Loading the next chapter with a fresh start", 60, "the launcher did not start afresh");
+            // The old server has ended. Its log's length is no place in the new one: on test184 the new log was already longer, and what it
+            // said about the weapons in its first seconds was passed over ("read: none").
+            m_server.Fresh(DateTime.UtcNow);
             m_scenes.Clear();
             // A new server does not know yet that it has to write down places.
             m_syncServer.Delete();
@@ -360,6 +363,52 @@ public partial class Driver
             Check(name, right && dead == "" && same && wrong == "" && fault == "" && after.Length == staying.Length + 1 && !after.Intersect(had).Any(),
                 now + " after " + (int)took + " s, " + after.Length + " programs, " + after.Intersect(had).Count() + " of them old; " + (dead == "" ? "all alive" : dead + " NOT alive") + "; " + (wrong == "" ? "names, suits and buttons are right" : wrong) + "; walk: " + walks +
                 (fault == "" ? "no fault in the launcher's log" : fault) + "; weapons " + (same ? seen ? "the same" : "there, but what was stored was not seen" : "DIFFERENT, stored: " + stored + " read: " + read) + "; picture " + Shot(name.Replace(" ", "-")));
+        });
+    }
+
+    // Every chapter as it begins for four players: nobody touches a button, so nobody may slide, fall, get hurt or go down.
+    // Paradise twice, its opening skipped and watched to the end. About 20 minutes; -Levels for some chapters only.
+    void StartsGroup()
+    {
+        Together("starts start", 4, () =>
+        {
+            string level = m_syncServer.Newest().Level;
+            string[] tour = Levels.Length > 0 ? ChosenLevels : new[] { "ice", "rescue", "harbor", "tank", "mine", "core", "ice watched", "sphere", "ascension", "fleet", "village" };
+            foreach (string each in tour)
+            {
+                string visit = each, next = each.Split(' ')[0];
+                Point("starts " + visit, () =>
+                {
+                    string now;
+                    m_server.Mark();
+                    double slowest = LoadNext(next, level, out now).Max();
+                    level = now;
+                    m_scenes.Clear();
+                    Server("split_test sync 28800\r\nsplit_test safe 1");   // enemies do nothing, falls still hurt and are written down
+                    if (visit.EndsWith(" watched"))
+                    {
+                        var quiet = Stopwatch.StartNew();
+                        for (var all = Stopwatch.StartNew(); quiet.Elapsed.TotalSeconds < 20 && all.Elapsed.TotalSeconds < 300; Thread.Sleep(500)) { SyncFrame frame = m_syncServer.Newest(); if (frame != null && frame.Scene) quiet.Restart(); }
+                    }
+                    else NoScene();
+                    Spot[] begin = Spots();
+                    string picture = Shot("starts-" + visit.Replace(' ', '-'));
+                    Thread.Sleep(10000);
+                    Spot[] end = Spots();
+                    string places = "";
+                    bool good = true;
+                    foreach (int p in All)
+                    {
+                        bool riding = end[p].Vehicle != "" && end[p].Vehicle != "none";
+                        double slid = riding ? 0 : Way(begin[p], end[p]), down = riding ? 0 : Math.Abs(begin[p].Z - end[p].Z), away = Way(end[1], end[p]), lower = end[1].Z - end[p].Z;
+                        if (slid > 0.5 || down > 0.5 || end[p].Health < begin[p].Health || end[p].Health <= 5) good = false;
+                        places += "player " + p + " health " + end[p].Health + ", slid " + Text(slid) + " m, " + Text(away) + " m from player 1, " + Text(lower) + " m lower; ";
+                    }
+                    Match[] hits = m_server.All(@"\[SplitTest\] hit player=Player\d shooter=\S+ type=(?:collision|fall)[^\r\n]*");
+                    Match[] beams = m_server.All(@"FLOW (?:beam|place) channel=[^\r\n]*");
+                    Check("starts " + visit, good && hits.Length == 0, places + hits.Length + " falls or knocks" + (hits.Length == 0 ? "" : " (" + Line(hits[0], "") + ")") + "; places by the scene: " + (beams.Length == 0 ? "none" : string.Join(" / ", beams.Skip(Math.Max(0, beams.Length - 4)).Select(b => b.Value.Trim()))) + "; loaded in " + (int)slowest + " s; picture " + picture);
+                });
+            }
         });
     }
 

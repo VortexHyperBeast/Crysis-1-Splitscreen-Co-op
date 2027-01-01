@@ -279,6 +279,8 @@ public:
     // A scene the server's graphs started and has not ended.
     bool ScenePlaying() const { return !m_sequenceStarts.empty(); }
     void MovePlayer(CActor* actor, const Vec3& pos, const Ang3& angles) override;
+    // Where somebody can stand beside a point that a scene has for one player: wanted, or the nearest ground that holds them.
+    static Vec3 StandBeside(const Vec3& point, const Vec3& wanted, const std::vector<Vec3>& taken);
     // Game:PlayerStaging for every client: view limits in world space and the position lock.
     void SendStaging(const string& staging, int channel = 0, bool active = true);
     // AnimatedCharacter:ColliderMode for every player on every peer.

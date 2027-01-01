@@ -5339,6 +5339,42 @@ std::vector<EntityId> AreasAt(const Vec3& pos)
 }
 }
 
+Vec3 CCoopRules::StandBeside(const Vec3& point, const Vec3& wanted, const std::vector<Vec3>& taken)
+{
+    // No ground under the point itself (a seat, water, a machine that moves): as the scene wants it.
+    if (!HasFloor(point)) return wanted;
+    auto stands = [&](Vec3& pos, bool level)
+    {
+        ray_hit hit;
+        if (!gEnv->pPhysicalWorld->RayWorldIntersection(pos + Vec3(0, 0, 1), Vec3(0, 0, -2.2f), ent_static | ent_terrain,
+            rwi_stop_at_pierceable | (geom_colltype_player << rwi_colltype_bit), &hit, 1) || hit.n.z < 0.7f) return false;
+        pos.z = hit.pt.z + 0.15f;
+        if ((level && !StandsLevel(pos)) || !InView(point, pos)) return false;
+        for (const Vec3& other : taken)
+            if (other.GetSquaredDistance(pos) < 0.9f * 0.9f) return false;
+        // Room for a standing player.
+        return !gEnv->pPhysicalWorld->RayWorldIntersection(pos + Vec3(0, 0, 0.1f), Vec3(0, 0, 1.8f), ent_static | ent_terrain,
+            rwi_stop_at_pierceable | (geom_colltype_player << rwi_colltype_bit), &hit, 1);
+    };
+    static const float Radii[] = { 1.0f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f };
+    const Vec3 way = wanted - point;
+    const float ahead = atan2f(way.y, way.x);
+    for (int level = 1; level >= 0; --level)
+    {
+        Vec3 pos = wanted;
+        if (stands(pos, level != 0)) return pos;
+        for (float radius : Radii)
+            for (int i = 0; i < 12; ++i)
+            {
+                // To both sides in turn, away from where it was wanted.
+                const float angle = ahead + float((i + 1) / 2) * (i % 2 ? 1.0f : -1.0f) * gf_PI / 6;
+                pos = point + Vec3(cosf(angle) * radius, sinf(angle) * radius, 0);
+                if (stands(pos, level != 0)) return pos;
+            }
+    }
+    return wanted;
+}
+
 bool CCoopRules::PlaceSpawn(EntityId playerId, IEntity* spawn, const Vec3& home, SpawnSearch search) const
 {
     switch (search)
