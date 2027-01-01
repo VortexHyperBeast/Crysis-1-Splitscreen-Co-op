@@ -1,4 +1,4 @@
-# Text chat: check list for ROG-ALLY-1
+# Text chat: check list for the test PC
 
 ```
 powershell -ExecutionPolicy Bypass -File scripts\split-drive.ps1 -Crysis <folder> -ViGEm <folder> -Group chat

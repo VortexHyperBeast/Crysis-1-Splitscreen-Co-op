@@ -32,6 +32,8 @@ const float kTrayY = 356, kChipW = 92, kChipH = 30, kChipStep = 102;
 
 // Which monitors stand upright, in the order Regions in Code/Launcher/Launcher.cs fills them.
 struct MonitorShape { bool primary; bool upright; LONG x; };
+// The rows of the pause menu stand closer in a tall narrow view.
+float PauseLetters(float step) { return SplitArt::Lesser(22, step - 7); }
 BOOL CALLBACK AddMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM param)
 {
     MONITORINFO info = {};
@@ -1876,7 +1878,7 @@ bool CSplitMenu::TestPoint(const char* name, float& x, float& y) const
         {
             const SplitPlayers::Places place = SplitPlayers::Place(square, PauseRows());
             text = PauseText(PauseRowAt(row));
-            size = SplitArt::Fit(text.c_str(), 22, place.w - 36 * square, square);
+            size = SplitArt::Fit(text.c_str(), PauseLetters(place.step), place.w - 36 * square, square);
             wide = square;
             left = place.x + place.w * 0.5f - SplitArt::TextWidth(text.c_str(), size, square) * 0.5f;
             y = place.y + place.top + row * place.step + (place.step - 8) * 0.5f;
@@ -2982,7 +2984,7 @@ void CSplitMenu::PauseKey(const SInputEvent& event)
         m_pauseRow = row;
         // Left of the value's middle is "<".
         const string text = PauseText(row);
-        const float size = SplitArt::Fit(text.c_str(), 22, place.w - 36 * square, square);
+        const float size = SplitArt::Fit(text.c_str(), PauseLetters(place.step), place.w - 36 * square, square);
         const float middle = SplitArt::ArrowMiddle(text.c_str(), center - SplitArt::TextWidth(text.c_str(), size, square) * 0.5f, size, square);
         const bool value = row == Pause_LookSpeed || row == Pause_Suit || row == Pause_Invert || row == Pause_Buttons || row == Pause_Tags;
         m_pauseKeys |= !value ? Pad_A : x < middle ? Pad_Left : Pad_Right;
@@ -3049,7 +3051,8 @@ void CSplitMenu::DrawPause()
         DrawRect(x + 14 * square, y, w - 28 * square, step - 8, selected ? kAccent[0] * 0.35f : 0.08f, selected ? kAccent[1] * 0.35f : 0.1f, selected ? kAccent[2] * 0.35f : 0.1f, 0.9f);
         if (selected) DrawRect(x + 14 * square, y, 4 * square, step - 8, kAccent[0], kAccent[1], kAccent[2], 1);
         const string text = PauseText(row);
-        DrawLabel(center, y + (step - 8) * 0.5f - 11, text.c_str(), SplitArt::Fit(text.c_str(), 22, w - 36 * square, square), 1, 1, 1, 1, true);
+        const float letters = PauseLetters(step);
+        DrawLabel(center, y + (step - 8) * 0.5f - letters * 0.5f, text.c_str(), SplitArt::Fit(text.c_str(), letters, w - 36 * square, square), 1, 1, 1, 1, true);
     }
     const bool value = m_pauseRow == Pause_LookSpeed || m_pauseRow == Pause_Suit || m_pauseRow == Pause_Invert || m_pauseRow == Pause_Buttons || m_pauseRow == Pause_Tags;
     DrawLabel(center, hint, SplitButtons::Hint(keys ? value ? "LEFT / RIGHT  CHANGE      ESC  BACK" : "ARROWS + ENTER, OR CLICK      ESC  BACK" : value ? "LEFT / RIGHT  CHANGE      {B}  BACK" : "{A}  SELECT      {B}  BACK"), 19, 0.6f, 0.65f, 0.62f, 1, true);
