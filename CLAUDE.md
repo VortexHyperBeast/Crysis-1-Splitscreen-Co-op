@@ -59,7 +59,7 @@ fed by its own pad.
 - Never run: two real PCs, a real VPN, Windows' firewall question, 4K screen, a full playthrough by people.
 
 ## Next steps
-1. Results of the test172 round: real cause, fix, one build. Group `engine` decides why some cars did not start (ground, the test's moving of cars, or the mod).
+1. Results of the test172 round: real cause, fix, one build. Broken car engines (test171): group `engine` passed, so neither moving a car nor a 196 m drive breaks it; cause open, the `[SplitTest] CAR` lines of vehicles, farsplit and sync should name it (First_Jeep, civilian_SUV10, from 1605,190 towards 1500,100).
 2. Squad models (Psycho, Prophet) for SUIT: `SplitLook.cpp`; needs the names of the model files; offer only what works in the game.
 3. Merge the text chat (`claude/project-thread-hljlvx`) when it comes.
 4. `docs/two-pc-test.md` with the final build's link, for the owner.
@@ -87,6 +87,7 @@ fed by its own pad.
 - Ally built-in pad sometimes not detected after Ally restart.
 
 ## Licences
+- `Mod/Game/Scripts/**/AreaTrigger.lua` and `FollowerNPCIdle.lua` are Crytek's SDK scripts, adapted by CrysisCoop (said in their headers and THIRD_PARTY.md). The SDK licence lets us spread changed SDK parts free of charge, non-commercially, by download, with the licence file in the zip; no donations. To do without them: the same changes as patches at run time (Lua from our DLL); not needed.
 CrysisCoop own code MIT; SDK-derived code under CryENGINE 2 Mod SDK licence (non-commercial, ship
 LICENSE-CryENGINE2-SDK.txt). c1-launcher has no licence: ship its two files unchanged with the author's permission and credits; don't copy its code.
 - Menu crash (heap corruption 0xc0000374 ~5 s after start) when Player1\game.cfg holds r_Fullscreen = 0 (saved by windowed players) and the menu starts fullscreen. Launcher now resets it to 1 before every menu start (SetScreen in Launcher.cs, r_Width/r_Height too since test143).

@@ -89,10 +89,13 @@ public partial class Driver
         Point("engine 3 the same car after a short drive, out and in again", () =>
         {
             Log log = ServerNow();
+            string name = Spots()[1].Vehicle;
+            Thing vehicle = Vehicles().FirstOrDefault(v => v.Name == name);
+            if (vehicle == null) throw new NotRun("player 1 sits in no car: " + name);
             OutOfCar();
-            Use(1);
-            Thread.Sleep(4000);
-            if (Spots()[1].Vehicle == "none") throw new NotRun("player 1 did not get in again: " + Line(m_player[1].Last("VEHICLE use on foot"), "X did not arrive"));
+            // The car stays where it is; the player is put beside its driver's door, as somebody who turned round would stand.
+            string how;
+            if (!GetIn(1, vehicle, 1, out how)) throw new Fail(how);
             CarPoint("engine 3 the same car after a short drive, out and in again", log, false, 2000, 4);
         });
         // Only put somewhere, four times, never driven.
