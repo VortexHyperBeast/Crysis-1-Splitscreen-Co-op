@@ -64,7 +64,7 @@ fed by its own pad.
 
 ## Next steps
 1. Results of the test172 round: real cause, fix, one build. Broken car engines (test171): group `engine` passed, so neither moving a car nor a 196 m drive breaks it; cause open, the `[SplitTest] CAR` lines of vehicles, farsplit and sync should name it (First_Jeep, civilian_SUV10, from 1605,190 towards 1500,100).
-2. Squad models (Psycho, Prophet) for SUIT: `SplitLook.cpp`; needs the names of the model files; offer only what works in the game.
+2. Squad looks for SUIT (`Body` in `SplitLook.cpp`: the story bodies as `fileModel`, seen by the others only): written and compiled, for the build after test175. Not in the menu until driver group `squad` has passed; then raise `kOffered` in `SplitLook.h`.
 3. test175: groups `edge`, `edgeonline`, `chat`, `engine` point 3, `endurance`, `enduronline`, `vehdeath`.
 4. `docs/two-pc-test.md` with the final build's link, for the owner.
 - The owner is away from 2027-01-01 for about a day: no questions, the last build must be a stable one.

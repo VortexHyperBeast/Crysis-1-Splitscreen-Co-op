@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "SplitTest.h"
 #include "SplitScreen.h"
+#include "SplitLook.h"
 #include "Actor.h"
 #include "CoopCombat.h"
 #include "CoopRules.h"
@@ -1679,7 +1680,7 @@ void Command(IConsoleCmdArgs* args)
     // "split_test suit 2 korean": as if that player had chosen it; until their window says something else.
     else if (!stricmp(verb, "suit") && *arg(3))
     {
-        if (CActor* actor = PlayerArg(arg(2))) Rules()->SetPlayerSuit(actor->GetChannelId(), !stricmp(arg(3), "korean"));
+        if (CActor* actor = PlayerArg(arg(2))) Rules()->SetPlayerSuit(actor->GetChannelId(), SplitLook::Named(arg(3)));
     }
     else if (!stricmp(verb, "gun") && *arg(2))
     {

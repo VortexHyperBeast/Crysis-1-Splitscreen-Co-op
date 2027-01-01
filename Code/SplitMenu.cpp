@@ -2419,7 +2419,7 @@ void CSplitMenu::ChangePause(int direction, bool wrap)
     {
         if (ICVar* invert = gEnv->pConsole->GetCVar("cl_invertController")) invert->Set(invert->GetIVal() ? 0 : 1);
     }
-    else if (m_pauseRow == Pause_Suit) { SplitLook::SetOwn(SplitLook::Own() ? 0 : 1); return; }
+    else if (m_pauseRow == Pause_Suit) { SplitLook::SetOwn((SplitLook::Own() + (direction < 0 ? SplitLook::kOffered - 1 : 1)) % SplitLook::kOffered); return; }
     else if (m_pauseRow == Pause_Buttons) { SplitScreen::SetButtons(SplitButtons::Current() ? 0 : 1); return; }
     else if (m_pauseRow == Pause_Tags) SplitScreen::SetTeammateTags(!SplitScreen::TeammateTags());
     else return;

@@ -89,7 +89,7 @@ inline void Write(const List& list, char (&text)[160])
         if (list.players[p].in)
         {
             const Entry& entry = list.players[p];
-            length += snprintf(text + length, sizeof(text) - length, "%d,%d,%d,%s;", p + 1, entry.ping < 0 ? -1 : entry.ping > 9999 ? 9999 : entry.ping, (entry.quiet ? 1 : 0) | (entry.known ? 2 : 0) | (entry.suit & 3) << 2, entry.name.text);
+            length += snprintf(text + length, sizeof(text) - length, "%d,%d,%d,%s;", p + 1, entry.ping < 0 ? -1 : entry.ping > 9999 ? 9999 : entry.ping, (entry.quiet ? 1 : 0) | (entry.known ? 2 : 0) | (entry.suit & 7) << 2, entry.name.text);
         }
 }
 inline List Read(const char* text)
@@ -104,7 +104,7 @@ inline List Read(const char* text)
         entry.ping = ping;
         entry.quiet = (flags & 1) != 0;
         entry.known = (flags & 2) != 0;
-        entry.suit = flags >> 2 & 3;
+        entry.suit = flags >> 2 & 7;
         text += used;
         const char* end = strchr(text, ';');
         char name[32] = {};
