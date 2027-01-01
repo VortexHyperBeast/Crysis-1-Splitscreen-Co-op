@@ -6270,6 +6270,35 @@ void CCoopRules::PostUpdate(float frameTime)
     UpdateUse();
     if (m_coop) UpdateVehicleSweep();
     if (m_coop && gEnv->bServer) UpdateHealthSync();
+    // Both were in Update until test192, which never runs on a headless server.
+    if (m_coop && gEnv->bServer) UpdateGonePlayers();
+    // Onslaught: a tank with a player at the wheel never goes to sleep (a resting tank whose physics sleeps
+    // did not wake for the driver's input, on the server and the driver's client).
+    if (m_coop && CoopMode::Tank())
+    {
+        static float s_wakeAt = 0;
+        const float t = SplitScreen::Seconds();
+        if (t - s_wakeAt > 0.5f)
+        {
+            s_wakeAt = t;
+            IVehicleIteratorPtr vehicles = g_pGame->GetIGameFramework()->GetIVehicleSystem()->CreateVehicleIterator();
+            while (IVehicle* vehicle = vehicles->Next())
+            {
+                IVehicleSeat* seat = vehicle->GetSeatById(1);
+                IActor* driver = seat ? g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(seat->GetPassenger()) : nullptr;
+                IPhysicalEntity* body = vehicle->GetEntity()->GetPhysics();
+                if (!driver || !driver->IsPlayer() || !body) continue;
+                pe_status_awake awake;
+                if (body->GetStatus(&awake)) continue;   // awake already
+                pe_action_awake wake;
+                wake.bAwake = 1;
+                body->Action(&wake);
+                static int s_logged = 0;
+                if (s_logged++ < 20)
+                    CryLogAlways("[CrysisCoop] TANK physics woken for the driver of %s", vehicle->GetEntity()->GetName());
+            }
+        }
+    }
     // Split windows draw their own teammate tags: the engine's name labels stay off.
     if (gEnv->bClient && SplitScreen::Enabled())
     {
@@ -6905,34 +6934,6 @@ void CCoopRules::Update(float frameTime)
     if (gEnv->bClient && m_creditsStart > 0) static_cast<CCoopGame*>(g_pGame)->SplitMenu().ClosePause();
     // Split-screen overlays: drawn here, as the fade, so they land in this frame's scene.
     if (gEnv->bClient && m_creditsStart <= 0) static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawInGame();
-    if (m_coop && gEnv->bServer) UpdateGonePlayers();
-    // Onslaught: a tank with a player at the wheel never goes to sleep (a resting tank whose physics sleeps
-    // did not wake for the driver's input, on the server and the driver's client).
-    if (m_coop && CoopMode::Tank())
-    {
-        static float s_wakeAt = 0;
-        const float t = SplitScreen::Seconds();
-        if (t - s_wakeAt > 0.5f)
-        {
-            s_wakeAt = t;
-            IVehicleIteratorPtr vehicles = g_pGame->GetIGameFramework()->GetIVehicleSystem()->CreateVehicleIterator();
-            while (IVehicle* vehicle = vehicles->Next())
-            {
-                IVehicleSeat* seat = vehicle->GetSeatById(1);
-                IActor* driver = seat ? g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(seat->GetPassenger()) : nullptr;
-                IPhysicalEntity* body = vehicle->GetEntity()->GetPhysics();
-                if (!driver || !driver->IsPlayer() || !body) continue;
-                pe_status_awake awake;
-                if (body->GetStatus(&awake)) continue;   // awake already
-                pe_action_awake wake;
-                wake.bAwake = 1;
-                body->Action(&wake);
-                static int s_logged = 0;
-                if (s_logged++ < 20)
-                    CryLogAlways("[CrysisCoop] TANK physics woken for the driver of %s", vehicle->GetEntity()->GetName());
-            }
-        }
-    }
     if (gEnv->bClient && !gEnv->bServer && m_coop && CoopMode::Tank())
     {
         static float s_tankLogged = 0;

@@ -19,6 +19,8 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <cstdio>
+#include <map>
+#include <vector>
 #include <io.h>
 #include <cstring>
 
@@ -1310,6 +1312,34 @@ void UpdateLeave()
     gEnv->pConsole->ExecuteString("quit");
 }
 
+// Tests: every step of every connection, on the server and in the windows. A window that does not get into a chapter stops at one of them.
+void LogSteps()
+{
+    if (!SplitTest::Enabled() || !g_pGame) return;
+    IGameFramework* framework = g_pGame->GetIGameFramework();
+    static std::map<int, std::vector<int>> s_known;
+    for (int channel = 0; channel <= 32; ++channel)   // 0: a window's own, to the server
+    {
+        if (channel > 0 && !gEnv->bServer) break;
+        INetChannel* net = channel ? framework->GetNetChannel(channel) : gEnv->bServer ? nullptr : framework->GetClientChannel();
+        std::vector<int> now;
+        if (net)
+        {
+            now.push_back(net->GetContextViewState());
+            now.push_back(net->GetChannelConnectionState());
+            now.push_back(net->GetContextViewStateDebugCode());
+            now.push_back(net->IsInTransition() ? 1 : 0);
+        }
+        std::vector<int>& known = s_known[channel];
+        if (now == known) continue;
+        known = now;
+        static int s_lines = 0;
+        if (++s_lines > 3000) return;
+        if (now.empty()) CryLogAlways("[SplitTest] STEP channel=%d gone at %.1f", channel, SplitScreen::Seconds());
+        else CryLogAlways("[SplitTest] STEP channel=%d view=%d connection=%d code=%d (0x%08x) transition=%d loading=%d at %.1f", channel, now[0], now[1], now[2], unsigned(now[2]), now[3], framework->IsInLevelLoad() ? 1 : 0, SplitScreen::Seconds());
+    }
+}
+
 // On test187 both windows of a guest stayed for ever between two chapters: still connected, the old chapter gone, the new one never
 // begun (the engine had told them the new game rules and then nothing more). The connection lives, so nothing else notices. Such a
 // window closes and asks to be brought back, and then joins the new chapter as somebody who comes back.
@@ -1516,6 +1546,7 @@ void SplitScreen::Update()
     UpdateServerLoads();
     UpdateServerCommands();
     UpdateTeam();
+    LogSteps();
     if (!g_player) { KeepMenuBorderless(); FocusMenu(); return; }
     UpdateLeave();
     UpdateBetween();
