@@ -2,6 +2,7 @@
 # Checks our C++ files for compile errors on Linux in seconds, instead of waiting for the build: clang against the game SDK
 # and Microsoft's own headers (their NuGet packages, about 830 MB once, into $TOOLS). Finds no linker errors.
 #   scripts/syntax-check.sh Code/SplitMenu.cpp ...        needs: clang-18 (clang-cl-18), cmake, curl, unzip, git
+# Patched game files too, after one run: /tmp/ms/gen/generated/SplitTurret/*.cpp
 set -e
 TOOLS=${TOOLS:-/tmp/ms}; SDK=${SDK:-/tmp/sdk}
 R=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,7 +19,8 @@ if [ ! -d "$SDK/Code" ]; then
     git -C "$SDK" checkout -q "$(grep -o 'CRYSIS_SDK_COMMIT[^0-9a-f]*[0-9a-f]\{40\}' "$R/CMakeLists.txt" | head -1 | grep -o '[0-9a-f]\{40\}$')"
 fi
 mkdir -p "$TOOLS/names" "$TOOLS/gen"
-printf 'set(crysis_sdk_SOURCE_DIR %s)\nset(CMAKE_BINARY_DIR %s)\ninclude(%s/cmake/PatchObjectives.cmake)\n' "$SDK" "$TOOLS/gen" "$R" > "$TOOLS/gen.cmake"
+printf 'set(crysis_sdk_SOURCE_DIR %s)\nset(CMAKE_BINARY_DIR %s)\nset(CMAKE_CURRENT_SOURCE_DIR %s)\n' "$SDK" "$TOOLS/gen" "$R" > "$TOOLS/gen.cmake"
+for patch in Objectives Combat Actor SplitScreen SplitTurret; do echo "include($R/cmake/Patch$patch.cmake)"; done >> "$TOOLS/gen.cmake"
 cmake -P "$TOOLS/gen.cmake"
 check() { (cd "$R"; clang-cl-18 /Zs /std:c++17 /EHsc /W0 -Wno-everything -ferror-limit=0 -fmsc-version=1911 --target=x86_64-pc-windows-msvc -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH \
     -D_CRT_SECURE_NO_WARNINGS -DNDEBUG -I"$TOOLS/names" -ICode -I"$TOOLS/gen/generated" -I"$SDK/Code/CryEngine/CryAction" -I"$SDK/Code/CryEngine/CryCommon" -I"$SDK/Code/Mod" -I"$SDK/Code/Mod/Menus" -I"$SDK/Code/Mod/HUD" \

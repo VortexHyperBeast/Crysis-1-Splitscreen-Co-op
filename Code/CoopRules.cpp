@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "SplitScreen.h"
 #include "SplitLook.h"
+#include "SplitTurret.h"
 #include "SplitButtons.h"
 #include "SplitPlayers.h"
 #include "SplitChatGame.h"
@@ -4100,6 +4101,7 @@ IMPLEMENT_RMI(CCoopRules, ClIntroState)
 CCoopRules::~CCoopRules()
 {
     SplitChat::Close("the game rules end");
+    SplitTurret::Reset();
     if (m_appliedVehicleLockFilter)
         if (IActionFilter* filter = g_pGame->Actions().FilterVehicleNoSeatChangeAndExit())
             filter->Enable(false);
@@ -4120,6 +4122,7 @@ void CCoopRules::VTOLCheckpoint(Vec3& position, Quat& rotation) const
 bool CCoopRules::Init(IGameObject* object)
 {
     if (!CGameRules::Init(object)) return false;
+    SplitTurret::Reset();
     m_aliens.Init(*this);
     m_warrior.Init(*this);
     if (gEnv->pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "coop_scriptprobe"))
@@ -6868,6 +6871,7 @@ void CCoopRules::Update(float frameTime)
     const SplitCost::Scope cost(SplitCost::P_Draw);
     DrawFade(frameTime);
     SplitLook::Update();
+    SplitTurret::Update();
     if (gEnv->bClient && m_creditsStart > 0)
     {
         const float since = SplitScreen::Seconds() - m_creditsStart;

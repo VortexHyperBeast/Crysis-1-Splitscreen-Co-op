@@ -2,6 +2,12 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## One drives, the other shoots (compiled only)
+- Tanks, APCs and the hovercraft: with two players in it, the one at the wheel drives and looks around freely, and the first player in another seat has the turret: aims it and fires both of its weapons. A line on the screen says who has what and the buttons.
+- Alone you have both, as before. Getting in or out, changing seats, dying or dropping out hands the turret over at once.
+- In a tank the second player has the big turret instead of the machine gun on its roof.
+- Nothing changes where the gun already has its own seat (jeeps, trucks, boats, helicopter, VTOL) or where there is only one seat (anti-air tank).
+
 ## When the PC runs out of memory (tested on test185 and test187, with a raised limit)
 - The engine keeps about 50 MB more in every window for each chapter. If Windows has less than 1 GB left to give, the next chapter now begins with a fresh start of the whole game: same players, pads and weapons, a longer loading time. Never inside a chapter. `-FreshStart 0` switches it off. Tested on test185 by asking for the restart every time: four players on one PC, and two launchers on one PC.
 - While the windows are closed for it, the screen says "Starting the next chapter" and "Restarting the game to free up memory". Players on other PCs read it too; their windows close at once and no longer stand still first (compiled only).

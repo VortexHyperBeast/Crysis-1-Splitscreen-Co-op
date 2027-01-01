@@ -15,6 +15,7 @@
 #include <IVehicleSystem.h>
 #include "CoopRules.h"
 #include "SplitScreen.h"
+#include "SplitTurret.h"
 
 namespace
 {
@@ -22,7 +23,7 @@ bool VehicleWeaponSeat(CActor& actor)
 {
     IVehicle* vehicle = actor.GetLinkedVehicle();
     IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(actor.GetEntityId()) : nullptr;
-    return seat && (seat->IsDriver() || seat->IsGunner());
+    return seat && (seat->IsDriver() || seat->IsGunner() || SplitTurret::RoleOf(actor.GetEntityId()) == SplitTurret::Role_Aims);
 }
 
 bool PersonalItem(CActor& actor, EntityId item)

@@ -33,6 +33,7 @@ float VehicleStick(const char* action, float value);
 // key: the game's name of the key, pad: this player has no keyboard.
 const char* HintWord(const char* action, const char* key, bool pad);
 const char* FireWord();
+const char* VehicleWord(int function);     // F_VFire ...: the button that this player has it on
 
 unsigned Vibration();                      // percent
 void Rumble(int pad, int percent);         // a short try

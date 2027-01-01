@@ -2,6 +2,7 @@
 #include "SplitMenu.h"
 #include "Actor.h"
 #include "CoopText.h"
+#include "SplitTurret.h"
 #include "SplitScreen.h"
 #include "SplitLook.h"
 #include "SplitOnline.h"
@@ -3429,6 +3430,16 @@ void CSplitMenu::DrawOverlays()
         DrawLabel(400, 438, status.c_str(), 21, 0.95f, 0.75f, 0.3f, 1, true);
         m_deadSince = 0;
         return;
+    }
+    // Two players in a tank: who drives, who has the turret and with which buttons.
+    float turretAlpha = 0;
+    const char* turret = SplitTurret::Hint(turretAlpha);
+    if (turretAlpha > 0 && !SplitScreen::CinemaOn() && local && local->GetHealth() > 0)
+    {
+        const float size = SplitArt::Fit(turret, 19, 740, square), w = SplitArt::TextWidth(turret, size, square) + 40 * square;
+        DrawRect(400 - w * 0.5f, 160, w, 30, 0, 0, 0, 0.6f * turretAlpha);
+        DrawRect(400 - w * 0.5f, 160, w, 2, 0.95f, 0.75f, 0.3f, 0.9f * turretAlpha);
+        DrawLabel(400, 165, turret, size, 0.95f, 0.95f, 0.9f, turretAlpha, true);
     }
     // Outside the mission: the server counts down, then it hurts.
     SplitScreen::EdgePanel& edgeOf = SplitScreen::Edge();
