@@ -4592,6 +4592,7 @@ void CCoopRules::EndLevel(const string& next)
         KeepTeamInventory(map);
         // The launcher ends this server; if it does not, the server ends itself and the launcher starts it again as after a fault.
         if (SplitScreen::FreshStart(map)) { framework->ExecuteCommandNextFrame("quit"); return; }
+        SplitScreen::ServerLoads(map);
         string command;
         command.Format("map %s%s", map, framework->IsImmersiveMPEnabled() ? " x" : "");
         framework->ExecuteCommandNextFrame(command.c_str());

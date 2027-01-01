@@ -1287,7 +1287,7 @@ class Launcher
     void RunGame()
     {
         Prepare();
-        foreach (string old in new[] { "fresh.txt", "fresh-go.txt" }) try { File.Delete(DataFile(old)); } catch (Exception) { }
+        foreach (string old in new[] { "fresh.txt", "fresh-go.txt", "between.txt" }) try { File.Delete(DataFile(old)); } catch (Exception) { }
         Pads.Start();
         int[] everyone = m_team ?? (m_join.Length > 0 ? JoinHost() : Enumerable.Range(1, m_players).ToArray());
         if (m_guest != null && !WaitForHost()) { m_again = true; return; }
@@ -1327,6 +1327,9 @@ class Launcher
             {
                 if (m_guest.Complete && m_guest.Ended) break;
                 CheckHost();
+                // between.txt: see UpdateServerLoads in SplitScreen.cpp; here for this PC's windows.
+                string loads = DataFile("between.txt");
+                if (m_guest.HostLoads != File.Exists(loads)) try { if (m_guest.HostLoads) File.WriteAllText(loads, "host\n"); else File.Delete(loads); } catch (Exception) { }
                 FollowFreshStart();
             }
             else if (m_server.HasExited || File.Exists(DataFile("fresh-go.txt")))
@@ -1340,7 +1343,7 @@ class Launcher
                 if (m_clients.ContainsKey(player) && !LookAfter(player)) break;
             if (m_clients.Count == 0) break;
             FreePlaces();
-            if (m_host != null) m_host.Complete = CampaignComplete();
+            if (m_host != null) { m_host.Complete = CampaignComplete(); m_host.Loads = File.Exists(DataFile("between.txt")); }
             // Drop in while the others play on: START on a free pad, F2 for a keyboard player who left.
             if (Pads.Watching)
             {
@@ -1408,7 +1411,7 @@ class Launcher
         // Asked for by the server at a chapter's end: no fault.
         string go = DataFile("fresh-go.txt");
         bool fresh = File.Exists(go);
-        foreach (string file in new[] { go, DataFile("fresh.txt") }) try { File.Delete(file); } catch (Exception) { }
+        foreach (string file in new[] { go, DataFile("fresh.txt"), DataFile("between.txt") }) try { File.Delete(file); } catch (Exception) { }
         m_memoryAt = DateTime.UtcNow;   // not while everything loads
         m_lowFor = 0;
         fresh = fresh && !File.Exists(go);   // cannot be deleted: counted as a fault, so that this ends

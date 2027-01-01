@@ -1204,6 +1204,23 @@ void UpdateProgress()
     written = KeepChapter(name) ? name : "";   // again in five seconds
 }
 
+// between.txt is there while the server loads the next chapter. A window that waits then is no fault, however slow the PC is.
+// The launcher takes it over to the PCs of the guests (Launcher.cs).
+string g_loads;          // server: the level that is on its way
+float g_loadsSince = 0;
+void UpdateServerLoads()
+{
+    if (!gEnv->bServer || g_loads.empty() || !gEnv->pTimer) return;
+    ILevel* level = g_pGame->GetIGameFramework()->GetILevelSystem()->GetCurrentLevel();
+    const char* name = level && level->GetLevelInfo() ? level->GetLevelInfo()->GetName() : nullptr;
+    const float since = SplitScreen::Seconds() - g_loadsSince;
+    const bool there = name && !stricmp(name, g_loads.c_str()) && !g_pGame->GetIGameFramework()->IsInLevelLoad();
+    if (!there && since < 600) return;
+    CryLogAlways("[SplitScreen] The server %s %s after %.1f s", there ? "is in" : "does NOT get into", g_loads.c_str(), since);
+    DeleteFileA((SplitScreen::DataFolder() + "\\between.txt").c_str());
+    g_loads = "";
+}
+
 // Server test hook: lines written to Documents\My Games\Crysis SplitScreen\Server\commands.txt
 // run in the hidden server's console (god mode, Lua teleports, killing enemies for test runs).
 void UpdateServerCommands()
@@ -1320,6 +1337,13 @@ void UpdateBetween()
     }
     if (s_gone < 0) { s_gone = now; s_waited = 0; }
     if (!framework->GetClientChannel() || framework->IsInLevelLoad()) { s_waited = 0; return; }
+    static float s_look = 0;
+    static bool s_serverLoads = false;
+    if (now >= s_look)
+    {
+        s_look = now + 0.5f;
+        s_serverLoads = GetFileAttributesA((SplitScreen::DataFolder() + "\\between.txt").c_str()) != INVALID_FILE_ATTRIBUTES;
+    }
     s_waited += min(passed, 0.5f);   // a level that loads holds everything up: that is no waiting
     float limit = s_played ? min(240.0f, max(90.0f, 2 * s_longest)) : 300.0f;
     // Our tests: as if it had stayed.
@@ -1328,6 +1352,7 @@ void UpdateBetween()
         DeleteFileA(PlayerFile("stay.txt").c_str());
         limit = 0;
     }
+    if (limit > 0 && s_serverLoads) { s_waited = 0; return; }   // the wait counts from when the server is in the new chapter
     if (s_waited < limit) return;
     s_leaving = true;
     NoteExit("rejoin.txt", g_disconnectCause, true, false);
@@ -1472,6 +1497,7 @@ void SplitScreen::Update()
 {
     UpdateServerAlone();
     UpdateProgress();
+    UpdateServerLoads();
     UpdateServerCommands();
     UpdateTeam();
     if (!g_player) { KeepMenuBorderless(); FocusMenu(); return; }
@@ -2016,6 +2042,14 @@ void SplitScreen::SetTeammateTags(bool on) { g_tags = on; }
 
 // The launcher keeps fresh.txt up to date while Windows is short of memory. The next chapter then begins with new programs, which
 // gives everything back: the launcher sees fresh-go.txt, ends the server and starts all of it again at the chapter written down here.
+void SplitScreen::ServerLoads(const char* map)
+{
+    const string folder = DataFolder();
+    if (g_autoStart <= 0 || folder.empty()) return;
+    g_loads = map;
+    g_loadsSince = Seconds();
+    SaveText(folder + "\\between.txt", string(map) + "\n");
+}
 bool SplitScreen::FreshStart(const char* map)
 {
     // The island belongs to the same chapter as the opening before it: a new start would play the opening again, and again.
