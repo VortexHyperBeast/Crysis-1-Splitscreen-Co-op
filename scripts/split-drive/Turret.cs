@@ -194,15 +194,21 @@ public partial class Driver
             string bad = TurretAgree(vehicle, two, 0, two);
             TurretTry tried = TurretUse(vehicle, two, true, "");
             Check(name + "nobody at the wheel", bad == "" && TurretWorks(vehicle, tried), tried.Text + "; " + bad);
+            string where;
+            bool beside = Stands(two, vehicle, out where) == "";
+            Check(name + "the last one gets out from behind the gun", beside, where);
         });
         Point(name + "the second player gets out", () =>
         {
             crew();
-            Use(two);
-            Thread.Sleep(4000);
-            string bad = TurretAgree(vehicle, 0, 0, one);
+            string where, bad = Stands(two, vehicle, out where);
+            if (bad != "") bad = "player " + two + " " + bad + "; ";
+            Thread.Sleep(1000);
+            bad += TurretAgree(vehicle, 0, 0, one);
             TurretTry tried = TurretUse(vehicle, one, false, "");
-            Check(name + "the second player gets out", bad == "" && TurretWorks(vehicle, tried), MuteNote + tried.Text + "; " + bad);
+            Check(name + "the second player gets out", bad == "" && TurretWorks(vehicle, tried), MuteNote + "player " + two + " " + where + "; " + tried.Text + "; " + bad);
+            bool beside = Stands(one, vehicle, out where) == "";
+            Check(name + "then the driver gets out", beside, where);
         });
         Point(name + "the second player dies", () =>
         {
