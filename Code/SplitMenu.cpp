@@ -896,6 +896,7 @@ void CSplitMenu::Update()
 {
     if (!m_framework) return;
     if (SplitTest::Enabled()) UpdateTestMouse();
+    if (!m_inGame) SplitChat::KeepConsoleShut(m_open && m_page == Page_Lobby && m_lobbyTyping);
     if (m_inGame) { UpdateInGame(); return; }
     if (SplitTest::Enabled()) SplitChat::TestMenu();
     if (!m_open) m_windowsClickAt = -1;

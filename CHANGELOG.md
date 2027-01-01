@@ -8,7 +8,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 
 ## Text chat for online co-op (own branch, not in the game yet)
 - Players with a keyboard press **Y** (the game's own chat key) to write, ENTER sends, ESC cancels. Everybody sees the messages, with the sender's name in their colour, also in the lobby, in scenes and while down.
-- While typing the game hears no key; whatever was held is let go. The line closes by itself after a level change, a checkpoint, a lost connection or ALT+TAB.
+- While typing the game hears no key; whatever was held is let go. The line closes by itself after a level change, a checkpoint, a lost connection or ALT+TAB. What was typed is there again when the chat is opened within a minute.
 - Page CHAT in the pause menu of online games: key, corner, opacity, fading out after 6 seconds, with a picture that shows every change. Saved per player.
 - 96 letters a message, 4 messages in 5 seconds. The host says who wrote it; colour codes and control characters are removed.
 

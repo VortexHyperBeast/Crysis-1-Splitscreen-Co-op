@@ -1182,6 +1182,15 @@ void SplitScreen::OnClosing()
 }
 
 static bool SameGameProcess(DWORD pid);
+// Every window says which launcher's game it belongs to, by the folder of its settings.
+static const char* const kGroup = "CrysisCoopGame";
+static HANDLE WindowGroup()
+{
+    size_t sum = 5381;
+    const string folder = SplitScreen::DataFolder();
+    for (const char* c = folder.c_str(); *c; ++c) sum = (sum * 33 + static_cast<unsigned char>(*c)) & 0x3FFFFFFF;
+    return reinterpret_cast<HANDLE>(sum | 0x40000000);
+}
 
 // Behind a scene nobody sees this window: it draws the world only now and then (so that animations and
 // streaming keep up) and runs at 20 frames a second, which leaves the graphics card to the scene.
@@ -1302,6 +1311,7 @@ void SplitScreen::Update()
     if (!g_window && gEnv->pRenderer)
     {
         g_window = static_cast<HWND>(gEnv->pRenderer->GetHWND());
+        if (g_window) SetPropA(g_window, kGroup, WindowGroup());
         if (g_window) SubclassWindow();
     }
     ApplyDevices();
@@ -1365,10 +1375,7 @@ void SplitScreen::Update()
         // Not in a scene, where another player's window may have to stay on top.
         else if (g_kbm && g_window && g_foregroundDone && !g_cinemaOn)
         {
-            HWND front = GetForegroundWindow();
-            DWORD pid = 0;
-            if (front && front != g_window) GetWindowThreadProcessId(front, &pid);
-            if (pid && pid != GetCurrentProcessId() && SameGameProcess(pid))
+            if (OwnGameInFront())
             {
                 CryLogAlways("[SplitScreen] Keyboard focus taken back from another player's window");
                 g_foregroundDone = false;
@@ -1684,6 +1691,16 @@ bool SplitScreen::KbmSkip()
     DWORD pid = 0;
     GetWindowThreadProcessId(front, &pid);
     return pid == GetCurrentProcessId() || SameGameProcess(pid);
+}
+bool SplitScreen::OwnGameInFront()
+{
+    HWND front = GetForegroundWindow();
+    DWORD pid = 0;
+    if (front && front != g_window) GetWindowThreadProcessId(front, &pid);
+    if (!pid || pid == GetCurrentProcessId() || !SameGameProcess(pid)) return false;
+    // The windows of a second launcher on this PC (tests) have their own keyboard player: never fight them for the focus.
+    const HANDLE group = GetPropA(front, kGroup);
+    return !group || group == WindowGroup();
 }
 bool SplitScreen::KbmFire()
 {

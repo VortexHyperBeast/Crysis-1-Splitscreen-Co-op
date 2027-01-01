@@ -70,6 +70,10 @@ unsigned Accented(unsigned accent, unsigned letter)
 void SplitChat::Typist::Begin()
 {
     line = Line();
+    Modifiers();
+}
+void SplitChat::Typist::Modifiers()
+{
     m_dead = 0;
     m_held = -1;
     const int keys[] = {VK_LSHIFT, VK_RSHIFT, VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU};
@@ -306,6 +310,9 @@ int g_ownKey = -1;                                 // the key that opened it, un
 int g_endKey = -1;                                 // the key that closed it
 float g_endAt = 0, g_noteUntil = 0;
 bool g_wasFront = false;
+float g_awayAt = -1;                               // since when another window of this game is in front
+SplitChat::Line g_kept;                                  // what was typed when something closed the line
+float g_keptAt = -1000;
 EntityId g_actor = 0;
 
 bool Front() { return gEnv->pRenderer && GetForegroundWindow() == static_cast<HWND>(gEnv->pRenderer->GetHWND()); }
@@ -359,6 +366,7 @@ void GiveBack()
     g_ownKey = g_endKey = -1;
     if (!g_exclusive) return;
     g_exclusive = false;
+    SplitChat::KeepConsoleShut(false);
     if (!gEnv->pInput) return;
     if (gEnv->pInput->GetExclusiveListener() == &g_listener) gEnv->pInput->SetExclusiveListener(g_before);
     g_before = nullptr;
@@ -372,7 +380,9 @@ void Take()
     ReleaseVehicle();
     g_before = gEnv->pInput->GetExclusiveListener();
     gEnv->pInput->SetExclusiveListener(&g_listener);
+    SplitChat::KeepConsoleShut(true);
     g_exclusive = true;
+    g_awayAt = -1;
     g_wasFront = Front();
     g_actor = Framework()->GetClientActorId();
 }
@@ -562,6 +572,8 @@ bool SplitChat::OnKey(const SInputEvent& event)
     g_ownKey = event.keyId;
     g_noteUntil = 0;
     g_typist.Begin();
+    if (Now() - g_keptAt < 60) g_typist.line = g_kept;
+    g_keptAt = -1000;
     return true;
 }
 
@@ -569,7 +581,17 @@ void SplitChat::Close(const char* why)
 {
     if (g_state == Closed) return;
     CryLogAlways("[SplitScreen] Chat closed: %s", why);
+    if (g_state == Open && g_typist.line.text.Length()) { g_kept = g_typist.line; g_keptAt = Now(); }
     GiveBack();
+}
+
+// The console hears every key, whoever has the keyboard: test175 opened it with the ~ of a message.
+void SplitChat::KeepConsoleShut(bool on)
+{
+    static bool s_on = false;
+    if (on == s_on || !gEnv->pConsole) return;
+    s_on = on;
+    gEnv->pConsole->EnableActivationKey(!on);
 }
 
 void SplitChat::TestMenu()
@@ -583,13 +605,26 @@ void SplitChat::Update()
     if (!gEnv->pInput) return;
     if (SplitTest::Enabled() && g_pGame) UpdateTest();
     if (g_state == Closed) return;
+    if (g_exclusive && gEnv->pConsole->GetStatus())
+    {
+        CryLogAlways("[SplitScreen] The console opened while somebody typed: shut again");
+        gEnv->pConsole->ShowConsole(false);
+    }
     const char* why = Hindered();
     if (!why && g_exclusive && gEnv->pInput->GetExclusiveListener() != &g_listener) why = "something else took the keyboard";
     if (!why && g_state == Open)
     {
         // Another window in front (ALT+TAB). A test's window may never have been there.
         const bool front = Front();
-        if (g_wasFront && !front) why = "the window is not in front any more";
+        // A window of this very game that came to the front (somebody drops in) loses the keyboard again in a moment:
+        // the line waits for that.
+        if (g_wasFront && !front)
+        {
+            if (!SplitScreen::OwnGameInFront()) why = "the window is not in front any more";
+            else if (g_awayAt < 0) g_awayAt = Now();
+            else if (Now() - g_awayAt > 3) why = "another player's window is in front";
+        }
+        else if (g_awayAt >= 0) { g_awayAt = -1; g_typist.Modifiers(); }
         g_wasFront = g_wasFront || front;
         const EntityId actor = Framework()->GetClientActorId();
         if (!g_actor) g_actor = actor; else if (actor != g_actor) why = "another player entity";
