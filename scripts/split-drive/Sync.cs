@@ -152,6 +152,16 @@ public static class Sync
             };
             var limits = new Dictionary<string, double>();
             Action<long, char, string, string, double, bool, Func<string>> check = (at, kind, key, what, limit, bad, example) => { limits[kind + key + "\t" + what] = limit; note(at, kind, key, what, limit, bad, bad ? example() : ""); };
+            // What is not compared for a while ends there. test172: on foot for a moment between two seats, and the whole time in the
+            // new seat counted as "somewhere else".
+            Action<long, char, string> unseen = (at, kind, key) =>
+            {
+                foreach (string id in open.Keys.Where(k => k.StartsWith(kind + key + "\t")).ToList())
+                {
+                    string what = id.Substring(id.IndexOf('\t') + 1);
+                    if (what != "is missing" && !what.EndsWith("on one side")) note(at, kind, key, what, limits[id], false, "");
+                }
+            };
             foreach (SyncFrame mine in window.Value)
             {
                 if (mine.At < from || mine.At > to) continue;
@@ -193,7 +203,7 @@ public static class Sync
                         if (hiddenAt >= 0 && !dead) check(mine.At, kind, key, "is hidden on one side", wait, all.All(t => t[hiddenAt] != m[hiddenAt]), () => "server " + s[hiddenAt] + ", here " + m[hiddenAt]);
                         if (kind == 'O') { check(mine.At, kind, key, "has another state", wait, all.All(t => t[0] != m[0]), () => "server " + s[0] + ", here " + m[0]); continue; }
                         if (kind == 'A') check(mine.At, kind, key, "is dead on one side", slower, all.All(t => t[3] != m[3]), () => "alive: server " + s[3] + ", here " + m[3]);
-                        if (dead || hidden) continue;
+                        if (dead || hidden) { unseen(mine.At, kind, key); continue; }
                         // Below 0 on the server, 0 or -1 in a window: all of it is dead.
                         if (kind == 'P' && D(s[3]) <= 0) { check(mine.At, kind, key, "is dead on one side", slower, all.All(t => D(t[3]) > 0), () => "server " + s[3] + ", here " + m[3]); continue; }
                         if (kind == 'P')
@@ -206,7 +216,7 @@ public static class Sync
                         if (kind == 'A') check(mine.At, kind, key, "holds something else", slower, all.All(t => t[5] != m[5]), () => "server " + s[5] + ", here " + m[5]);
                         if (kind == 'V') check(mine.At, kind, key, "is a wreck on one side", slower, all.All(t => t[4] != m[4]), () => "wreck: server " + s[4] + ", here " + m[4]);
                         // In a vehicle the vehicle counts.
-                        if ((kind == 'P' && (s[7] != "none" || m[7] != "none")) || (kind == 'A' && (s[6] != "none" || m[6] != "none"))) continue;
+                        if ((kind == 'P' && (s[7] != "none" || m[7] != "none")) || (kind == 'A' && (s[6] != "none" || m[6] != "none"))) { check(mine.At, kind, key, "is somewhere else", slow, false, () => ""); continue; }
                         double off = Enumerable.Range(0, all.Count).Min(i => Off(all[Math.Max(0, i - 1)], all[i], m));
                         // Far away the game sends less.
                         bool far = kind != 'P' && self != null && Off(self, self, m) > 120;
