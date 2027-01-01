@@ -16,7 +16,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - A controller that is switched off or has an empty battery is asked for four times a second instead of several times a frame. Windows can be slow to answer for a missing one.
 - Less work every frame on the server and four times a second in every window (looking through all things of a chapter by name).
 - With four players on one PC the textures are lowered to medium to save memory. That level no longer stays in player 1's settings after the game, and somebody who plays with low textures keeps them (tested on test181).
-- New on the SPLITSCREEN CO-OP page: LIGHTER GRAPHICS WITH 4 PLAYERS (OFF / MEDIUM SHADOWS / LOW SHADOWS, off by default). It counts only while four play on this PC; afterwards everyone's own shadow level is back. On the test handheld, frames a second while busy: low 50-65 instead of 34-43 (test182), medium 41-46 instead of 36-41 (test185). The level arrives in all four windows; the way back and the row in the menu are not tested yet. A fourth player who joins in the middle of a game gets the lighter level in their own window only, the others from the next start.
+- test185 to test187 had a row LIGHTER GRAPHICS WITH 4 PLAYERS on the SPLITSCREEN CO-OP page. It is gone again: lowered shadows are only for our own tests. Who had switched it on gets their own shadow level back at the next start.
 - Measured on test179: no clear change in frames a second (with four players the graphics chip is the limit).
 
 ## The mission's edge (tested on test178, split-screen and two launchers on one PC)

@@ -453,7 +453,7 @@ class Launcher
 
     // Four windows on one PC get medium textures, and a window that is closed the normal way saves its settings. So the player's
     // own level is written down before, and put back before the next start, unless they have chosen another one meanwhile.
-    // The same for the shadows, when LIGHTER GRAPHICS WITH 4 PLAYERS is on. The note holds the own level and the lowered one.
+    // The same for the shadows, which only our own tests lower. The note holds the own level and the lowered one.
     void KeepLevels(string profile, int textures, int shadows)
     {
         KeepLevel(profile, "Texture", "textures.txt", textures);
@@ -799,7 +799,7 @@ class Launcher
         Directory.CreateDirectory(profile);
         SetScreen(profile, view.W, view.H, false);
         KeepLevels(profile, 0, 0);   // first: the levels below are read from player 1's settings
-        int textures = team.Length >= 4 ? Lower("Texture", 2) : 0, shadows = team.Length >= 4 ? Lower("Shadows", m_shadows) : 0;
+        int textures = team.Length >= 4 ? Lower("Texture", 2) : 0, shadows = m_test && team.Length >= 4 ? Lower("Shadows", m_shadows) : 0;
         KeepLevels(profile, textures, shadows);
         KeepLog(Path.Combine(profile, "Player" + player + ".log"));
         // The r in front of a rectangle: a monitor left of the main one starts at a negative x, and the game
@@ -1006,7 +1006,7 @@ class Launcher
     int[] m_team;             // who plays on this PC; null = not known yet
     bool m_gathering, m_again;
     int m_fresh = 1;   // a fresh start between chapters: 0 never, 1 when memory runs out, 2 always (for tests)
-    int m_shadows;   // the level for four windows on this PC: 1 low, 2 medium, 0 = the player's own
+    int m_shadows;   // only with -TestHelpers, never for players: the level for four windows on this PC, 1 low, 2 medium, 0 = the player's own
     DateTime m_memoryAt;
     int m_freshLimit = LowMemory;   // only with -TestHelpers another one: nobody can wait for a PC to run out of memory
     int m_lowFor;   // looks in a row with too little

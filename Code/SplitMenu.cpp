@@ -26,7 +26,7 @@
 // See SplitMenu.h. Layout in the game's 800x600 menu coordinates.
 namespace
 {
-const float kRowX = 30, kRowY = 68, kRowW = 300, kRowH = 32, kRowStep = 34.5f;
+const float kRowX = 30, kRowY = 80, kRowW = 300, kRowH = 32, kRowStep = 36;
 const float kMonX = 360, kMonY = 84, kMonW = 410, kMonH = 250;
 const float kTrayY = 356, kChipW = 92, kChipH = 30, kChipStep = 102;
 
@@ -1132,7 +1132,6 @@ string CSplitMenu::RowText(int row) const
     case Row_Subtitles: value = m_subtitles == 0 ? "OFF" : m_subtitles == 1 ? "ON" : "CUTSCENES ONLY"; break;
     case Row_Sound: value = m_soundPlayer1Only ? "PLAYER 1 ONLY" : "ALL PLAYERS"; break;
     case Row_Buttons: value = m_buttons == 2 ? "EACH PLAYER'S OWN" : SplitButtons::StyleName(m_buttons); break;
-    case Row_Light: value = m_light == 2 ? "MEDIUM SHADOWS" : m_light == 1 ? "LOW SHADOWS" : "OFF"; break;
     case Row_Tags: value = m_tags ? "ON" : "OFF"; break;
     }
     // No arrows where there is nothing to choose.
@@ -1155,7 +1154,7 @@ void CSplitMenu::ClickRow(float x, float y, bool back)
 
 void CSplitMenu::LogState(bool mainMenu)
 {
-    static const char* const rows[] = {"PLAYERS", "SCREEN", "KEYBOARD", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND", "BUTTONS", "LIGHT", "TAGS", "START", "CONTROLS", "CANCEL"};
+    static const char* const rows[] = {"PLAYERS", "SCREEN", "KEYBOARD", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND", "BUTTONS", "TAGS", "START", "CONTROLS", "CANCEL"};
     string state;
     if (!m_open) state.Format("open=0 mainmenu=%d", mainMenu ? 1 : 0);
     else
@@ -1168,9 +1167,9 @@ void CSplitMenu::LogState(bool mainMenu)
             pads += value;
             connected += m_pads[p].connected ? "1" : "0";
         }
-        state.Format("open=1 row=%s players=%d screen=%s keyboard=%d chapter=%s difficulty=%s subtitles=%d sound1=%d tags=%d light=%d pads=%s connected=%s message=\"%s\"",
+        state.Format("open=1 row=%s players=%d screen=%s keyboard=%d chapter=%s difficulty=%s subtitles=%d sound1=%d tags=%d pads=%s connected=%s message=\"%s\"",
             m_row >= 0 && m_row < int(sizeof(rows) / sizeof(rows[0])) ? rows[m_row] : "?", m_players, kLayoutIds[m_layout], m_keyboardPlayer,
-            kChapterIds[m_chapter], kDifficulties[m_difficulty], m_subtitles, m_soundPlayer1Only ? 1 : 0, m_tags ? 1 : 0, m_light, pads.c_str(), connected.c_str(),
+            kChapterIds[m_chapter], kDifficulties[m_difficulty], m_subtitles, m_soundPlayer1Only ? 1 : 0, m_tags ? 1 : 0, pads.c_str(), connected.c_str(),
             Now() < m_messageUntil ? m_message.c_str() : "");
     }
     if (m_open && m_online)
@@ -1221,7 +1220,6 @@ void CSplitMenu::Change(int row, int direction)
     case Row_Subtitles: m_subtitles = (m_subtitles + direction + 3) % 3; break;
     case Row_Sound: m_soundPlayer1Only = !m_soundPlayer1Only; break;
     case Row_Buttons: ChangeButtons(direction); break;
-    case Row_Light: m_light = direction > 0 ? (m_light + 2) % 3 : (m_light + 1) % 3; break;   // OFF, MEDIUM, LOW
     case Row_Tags: m_tags = !m_tags; break;
     }
 }
@@ -1352,7 +1350,6 @@ void CSplitMenu::Start()
         "-Players %d -Layout %s -Chapter %s -Difficulty %d -KeyboardPlayer %d -Pads %s -Subtitles %d -WaitForPid %lu%s%s",
         root.c_str(), m_players, kLayoutIds[m_layout], kChapterIds[m_chapter], m_difficulty, m_keyboardPlayer, pads.c_str(), m_subtitles,
         GetCurrentProcessId(), m_soundPlayer1Only ? " -SoundPlayer1Only" : "", m_tags ? " -TeammateTags" : "");
-    if (m_light) { string light; light.Format(" -FourPlayerShadows %d", m_light); command += light; }
     if (m_online)
     {
         string more;
@@ -1417,7 +1414,6 @@ void CSplitMenu::Load()
         else if (!strcmp(key, "difficulty")) m_difficulty = clamp_tpl(value, 1, 4);
         else if (!strcmp(key, "sound1")) m_soundPlayer1Only = value != 0;
         else if (!strcmp(key, "tags")) m_tags = value != 0;
-        else if (!strcmp(key, "light")) m_light = clamp_tpl(value, 0, 2);
         else if (!strcmp(key, "save")) m_save = clamp_tpl(value, 1, 4);
         else if (!strcmp(key, "onlinesplit")) m_onlineSplit = value != 0;
         else if (!strcmp(key, "subtitles")) m_subtitles = clamp_tpl(value, 0, 2);
@@ -1447,8 +1443,8 @@ void CSplitMenu::Save() const
     // Online with NO: the setup of YES is kept for the next time.
     const bool kept = m_online && !m_onlineSplit;
     string text, line;
-    text.Format("players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\nsubtitles %d\ntags %d\nlight %d\n",
-        kept ? m_splitPlayers : m_players, m_layout, kept ? m_splitKeyboard : m_keyboardPlayer, m_chapter, m_difficulty, m_soundPlayer1Only ? 1 : 0, m_subtitles, m_tags ? 1 : 0, m_light);
+    text.Format("players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\nsubtitles %d\ntags %d\n",
+        kept ? m_splitPlayers : m_players, m_layout, kept ? m_splitKeyboard : m_keyboardPlayer, m_chapter, m_difficulty, m_soundPlayer1Only ? 1 : 0, m_subtitles, m_tags ? 1 : 0);
     for (int p = 0; p < MaxPlayers; ++p) { line.Format("pad%d %d\n", p + 1, kept ? m_splitPads[p] : m_padOf[p]); text += line; }
     if (m_online) { line.Format("onlinesplit %d\nsave %d\naddress %s\ncode %s\n", m_onlineSplit ? 1 : 0, m_save, SplitOnline::AddressFits(m_address.c_str()) ? m_address.c_str() : "-", m_code.c_str()); text += line; }
     const string path = SettingsPath(m_online);
@@ -3527,7 +3523,7 @@ void CSplitMenu::Draw()
     DrawLabel(400, 14, !m_online ? "SPLITSCREEN CO-OP" : m_joinGame ? "ONLINE CO-OP  -  JOIN" : "ONLINE CO-OP  -  HOST", 26, kAccent[0], kAccent[1], kAccent[2], 1, true);
 
     // Options.
-    const char* labels[] = {"PLAYERS", "SCREEN", "KEYBOARD & MOUSE", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND", "BUTTON NAMES", "LIGHTER GRAPHICS WITH 4 PLAYERS", "TEAMMATE TAGS"};
+    const char* labels[] = {"PLAYERS", "SCREEN", "KEYBOARD & MOUSE", "CHAPTER", "DIFFICULTY", "SUBTITLES", "SOUND", "BUTTON NAMES", "TEAMMATE TAGS"};
     for (int row = 0; row < Row_Start; ++row)
     {
         float x, y, w, h;
@@ -3621,7 +3617,6 @@ void CSplitMenu::Draw()
     case Row_Start: if (Joined() > 0 && Joined() < m_players) help = "STARTS WITH THE PLAYERS WHO JOINED. MORE CAN JOIN WHILE YOU PLAY"; break;
     case Row_Controls: help = "BUTTONS, STICKS AND LAYOUTS, FOR EACH PLAYER. ALSO IN EVERY PLAYER'S PAUSE MENU"; break;
     case Row_Buttons: help = "FOR ALL PLAYERS ON THIS PC. EVERY PLAYER CAN CHANGE THEIR OWN WHILE PLAYING"; break;
-    case Row_Light: help = "SMOOTHER WHEN 4 PLAY ON THIS PC. AFTERWARDS YOUR OWN SHADOWS ARE BACK"; break;
     case Row_Tags: help = "NAMES OVER TEAMMATES. EVERY PLAYER CAN CHANGE THIS WHILE PLAYING"; break;
     }
     DrawLabel(400, 420, help, 18, 0.72f, 0.77f, 0.74f, 1, true);

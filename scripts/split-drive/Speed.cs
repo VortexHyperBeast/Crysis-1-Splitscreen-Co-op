@@ -49,7 +49,7 @@ public partial class Driver
         Say("Table: " + Path.Combine(m_out, "speed.txt"));
     }
 
-    // Group light: LIGHTER GRAPHICS WITH 4 PLAYERS, low shadows against the player's own, one picture each. About 8 minutes, two starts.
+    // Group light: only for our own measuring, never for players: four players with low shadows against the player's own, one picture each. About 8 minutes, two starts.
     // Medium was measured on test185: 15 % more frames while busy.
     void LightGroup()
     {
@@ -125,21 +125,6 @@ public partial class Driver
                 MenuUp();
                 string back = Level(cfg, "Shadows");
                 Check("light the own level comes back", back == own && low1 == "1" && own != "1", "own " + own + ", the launcher's note " + noted + ", saved after the game " + saved + (wrote ? "" : " (the window did not write its settings)") + (byHand ? ", 1 written by the test" : "") + ", at the next start " + back);
-                OpenSetup();
-                m_menu.Mark();
-                m_pads.Tap(0, Xbox360Button.Up); m_pads.Tap(0, Xbox360Button.Up);
-                bool off = State("row=LIGHT [^\r\n]*light=0 ", 3) != null;
-                string picture = Shot("light-menu-off");
-                m_pads.Tap(0, Xbox360Button.A);
-                bool medium = State("row=LIGHT [^\r\n]*light=2 ", 3) != null;
-                m_pads.Tap(0, Xbox360Button.Right);
-                bool low = State("row=LIGHT [^\r\n]*light=1 ", 3) != null;
-                string second = Shot("light-menu-low");
-                m_pads.Tap(0, Xbox360Button.Right);
-                m_pads.Tap(0, Xbox360Button.Left);
-                Thread.Sleep(500);
-                Match last = m_menu.Last(@"MENU open=1 [^\r\n]*");
-                Check("light the row in the menu", off && medium && low && last != null && last.Value.Contains("light=1 "), "off: " + off + ", medium: " + medium + ", low: " + low + ", back with LEFT: " + Line(last, "no line") + "; pictures " + picture + ", " + second);
             });
         }
         finally

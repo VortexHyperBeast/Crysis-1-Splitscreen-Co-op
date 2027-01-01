@@ -247,7 +247,7 @@ public static class Setup
     {
         double letter = 19 * 0.5 * Math.Min(square, 1);
         int index = right ? 3 + value.Length + 2 : 0;
-        return new PointF((float)(42 + (index + 0.5) * letter), 84 + row * 34.5f);   // kRowY, kRowH, kRowStep in SplitMenu.cpp
+        return new PointF((float)(42 + (index + 0.5) * letter), 96 + row * 36);   // kRowY, kRowH, kRowStep in SplitMenu.cpp
     }
     // Nothing to press here: below the rows and the pads, above START GAME.
     public static bool Empty(double x, double y) { return y > 404 && y < 490; }
