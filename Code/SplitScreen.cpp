@@ -1292,6 +1292,51 @@ void UpdateLeave()
     if (hang && atoi(hang) > 0) Sleep(INFINITE);
     gEnv->pConsole->ExecuteString("quit");
 }
+
+// On test187 both windows of a guest stayed for ever between two chapters: still connected, the old chapter gone, the new one never
+// begun (the engine had told them the new game rules and then nothing more). The connection lives, so nothing else notices. Such a
+// window closes and asks to be brought back, and then joins the new chapter as somebody who comes back.
+void UpdateBetween()
+{
+    static bool s_played = false, s_leaving = false;
+    static float s_last = -1, s_gone = 0, s_waited = 0, s_longest = 0;
+    if (s_leaving || g_exitNoted || !gEnv->pTimer || !gEnv->pConsole || !g_pGame) return;
+    IGameFramework* framework = g_pGame->GetIGameFramework();
+    const float now = SplitScreen::Seconds(), passed = s_last < 0 ? 0 : now - s_last;
+    if (s_last < 0) s_gone = now;
+    s_last = now;
+    if (framework->GetClientActor() && g_pGame->GetGameRules())
+    {
+        // How long this PC takes from one chapter into the next (the first time: from its start), the loading included.
+        if (s_gone >= 0)
+        {
+            s_longest = max(s_longest, now - s_gone);
+            CryLogAlways("[SplitScreen] In the chapter after %.1f s, waited %.1f s of it", now - s_gone, s_waited);
+        }
+        s_played = true;
+        s_gone = -1;
+        s_waited = 0;
+        return;
+    }
+    if (s_gone < 0) { s_gone = now; s_waited = 0; }
+    if (!framework->GetClientChannel() || framework->IsInLevelLoad()) { s_waited = 0; return; }
+    s_waited += min(passed, 0.5f);   // a level that loads holds everything up: that is no waiting
+    float limit = s_played ? min(240.0f, max(90.0f, 2 * s_longest)) : 300.0f;
+    // Our tests: as if it had stayed.
+    if (SplitTest::Enabled() && s_waited > 0.3f && GetFileAttributesA(PlayerFile("stay.txt").c_str()) != INVALID_FILE_ATTRIBUTES)
+    {
+        DeleteFileA(PlayerFile("stay.txt").c_str());
+        limit = 0;
+    }
+    if (s_waited < limit) return;
+    s_leaving = true;
+    NoteExit("rejoin.txt", g_disconnectCause, true, false);
+    CryLogAlways("[SplitScreen] The next chapter does not begin here after %.1f s: closing, asking to rejoin", s_waited);
+    CloseInAnyCase();
+    gEnv->pConsole->ExecuteString("disconnect");   // without a goodbye the server keeps this player for its 30 s
+    Sleep(200);   // the network thread sends it
+    gEnv->pConsole->ExecuteString("quit");
+}
 }
 
 void SplitScreen::OnDisconnected(int cause)
@@ -1431,6 +1476,7 @@ void SplitScreen::Update()
     UpdateTeam();
     if (!g_player) { KeepMenuBorderless(); FocusMenu(); return; }
     UpdateLeave();
+    UpdateBetween();
     UpdateBackHold();
     if (!g_window && gEnv->pRenderer)
     {

@@ -74,7 +74,7 @@ fed by its own pad.
 - Harbor runs at about 33 frames a second even with one player (test182: graphics chip 71 %, our parts about 1 ms of 30): one thread of the engine is most likely the limit. The game without the mod was not measured (that would start single player). Left as it is.
 
 ## Next steps
-1. test188 (178811b, driver the same) = candidate without the shared turret: `graphics`, `sync`, `fresh`, `freshonline`, `lightback`, setup, skips, then the open vehicle and online groups. test189 = test188 + `SplitTurret` (owner's wish): `turret`, `turretonline -Connection vpn`, `vehicles -Levels tank`. If the turret needs more work and time is short, test188 stays the stable one.
+1. test188 (178811b, driver the same) = candidate without the shared turret: `graphics`, `sync`, `fresh`, `freshonline`, `lightback`, setup, skips, then the open vehicle and online groups. test189 = test188 + `SplitTurret` (owner's wish): `turret`, `turretonline -Connection vpn`, `vehicles -Levels tank`. Skip test189, take the next one, which also has `UpdateBetween` (group `between -Connection vpn` first). If the turret needs more work and time is short, test188 stays the stable one.
 2. Second weapons sit on RB in vehicles; LT is the suit menu.
 3. CHANGELOG and `docs/two-pc-test.md` with the final build's link, for the owner.
 - The last build must be a stable one.
@@ -101,6 +101,7 @@ fed by its own pad.
 - Driver group `chat`, `docs/chat-check.md`; test keys by `PlayerN/chat.txt`. Limits: Latin letters, no IME.
 
 ## Known bugs (unfixed)
+- test187 `vehonline`, once: both guest windows stayed between two chapters (tank to mine): last line `Game rules class: InstantAction`, still connected, windows answering, 3 KB/s, no load. Cause in the engine's closed network part, unknown. `UpdateBetween` in SplitScreen.cpp now closes such a window after 90 s or more and the launcher brings it back; group `between` (makes the first change fail by `stay.txt`), compiled only.
 - After a 20 s break in an online connection, soldiers who stand still can be about 2 m beside their place in one window until they walk again (test185, Barnes and Sykes), once 3.8 m without a break after a skipped scene (test187, Townhall_Leader, until he walked). Left: moving the game's own actors by hand can break their scripted animations.
 - A passenger can be seen with the gun in hand in one window for the ride (test187, once).
 - Server thinks a bare-handed player holds a pistol; spare ammo can differ server vs client.

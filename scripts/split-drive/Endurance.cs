@@ -319,6 +319,45 @@ public partial class Driver
         }
         finally { m_more = ""; }
     }
+    // Windows that stay between two chapters (test187: both of a guest, for ever) come back by themselves, in the new chapter. The first change
+    // is made to fail in the guest's windows; the other three are ordinary ones, with the connection of that day. About 10 minutes.
+    void BetweenGroup()
+    {
+        TwoPcs("between start", (a, b, c, guest) =>
+        {
+            string[] own = { Path.Combine(b, "Player1", "stay.txt"), Path.Combine(b, "Player2", "stay.txt") };
+            foreach (string file in own) File.Delete(file);
+            SyncStart(a, b, guest, "Recovery");
+            SetLink(Links[Connection]);
+            foreach (string chapter in new[] { "rescue", "harbor", "tank", "mine" })
+            {
+                bool stays = chapter == "rescue";
+                string name = "between " + chapter + (stays ? ", the guest's windows stay behind" : "");
+                bool there = Point(name, () =>
+                {
+                    string level = m_syncServer.Newest().Level, state = "";
+                    guest.Mark();
+                    if (stays) foreach (string file in own) File.WriteAllText(file, "1\r\n");
+                    Server("split_test next " + chapter);
+                    var watch = Stopwatch.StartNew();
+                    while (true)
+                    {
+                        SyncFrame server = m_syncServer.Newest();
+                        var windows = m_syncWindow.Select(w => w.Newest()).ToArray();
+                        state = "server " + (server == null ? "?" : server.Level) + ", windows " + string.Join(",", windows.Select(w => w == null ? "?" : w.Level + (Sync.Now - w.At < 4000 ? "" : " (silent)")));
+                        if (server != null && server.Level != level && windows.All(w => w != null && w.Level == server.Level && Sync.Now - w.At < 4000)) break;
+                        if (watch.Elapsed.TotalSeconds > 420) throw new Fail("not everybody is in the chapter after 7 minutes: " + state + "; the guest's launcher: " + Line(guest.Last("dropped out"), "no drop-out"));
+                        Thread.Sleep(1000);
+                    }
+                    int back = guest.All("dropped out").Length;
+                    if (stays && own.Any(File.Exists)) throw new NotRun("the guest's windows did not wait between the chapters, nothing was made to fail; " + state);
+                    Check(name, stays ? back == 2 : back == 0, "everybody there after " + (int)watch.Elapsed.TotalSeconds + " s, " + back + " windows of the guest had to come back; " + state);
+                });
+                if (!there) break;
+                Thread.Sleep(20000);
+            }
+        });
+    }
     static readonly string[] FreshNames = { "", "ANNA", "BEN", "CARL", "DORA" }, FreshSuits = { "", "KOREAN", "PROPHET", "PSYCHO", "JESTER" };
     void FreshFiles(string[] folders)
     {
