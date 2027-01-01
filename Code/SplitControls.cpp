@@ -323,10 +323,9 @@ void WriteLook(int profile, const Look& look)
     const string folder = PlayerFolder(profile);
     if (folder.empty()) return;
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
-    FILE* file = fopen((folder + "\\pausemenu.cfg").c_str(), "w");
-    if (!file) return;
-    fprintf(file, "look %d\ninvert %d\n%s", look.look, look.invert, look.others.c_str());
-    fclose(file);
+    string text;
+    text.Format("look %d\ninvert %d\n", look.look, look.invert);
+    SplitScreen::SaveText(folder + "\\pausemenu.cfg", text + look.others);
 }
 
 struct KeyRow { const char* map; const char* action; const char* label; int where; };   // where: 1 on foot, 2 in vehicles, 3 both

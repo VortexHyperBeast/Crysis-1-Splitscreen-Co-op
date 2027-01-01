@@ -1421,15 +1421,15 @@ void CSplitMenu::LoadProgress()
 
 void CSplitMenu::Save() const
 {
-    FILE* file = fopen(SettingsPath(m_online).c_str(), "w");
-    if (!file) return;
     // Online with NO: the setup of YES is kept for the next time.
     const bool kept = m_online && !m_onlineSplit;
-    fprintf(file, "players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\nsubtitles %d\ntags %d\n",
+    string text, line;
+    text.Format("players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\nsubtitles %d\ntags %d\n",
         kept ? m_splitPlayers : m_players, m_layout, kept ? m_splitKeyboard : m_keyboardPlayer, m_chapter, m_difficulty, m_soundPlayer1Only ? 1 : 0, m_subtitles, m_tags ? 1 : 0);
-    for (int p = 0; p < MaxPlayers; ++p) fprintf(file, "pad%d %d\n", p + 1, kept ? m_splitPads[p] : m_padOf[p]);
-    if (m_online) fprintf(file, "onlinesplit %d\nsave %d\naddress %s\ncode %s\n", m_onlineSplit ? 1 : 0, m_save, SplitOnline::AddressFits(m_address.c_str()) ? m_address.c_str() : "-", m_code.c_str());
-    fclose(file);
+    for (int p = 0; p < MaxPlayers; ++p) { line.Format("pad%d %d\n", p + 1, kept ? m_splitPads[p] : m_padOf[p]); text += line; }
+    if (m_online) { line.Format("onlinesplit %d\nsave %d\naddress %s\ncode %s\n", m_onlineSplit ? 1 : 0, m_save, SplitOnline::AddressFits(m_address.c_str()) ? m_address.c_str() : "-", m_code.c_str()); text += line; }
+    const string path = SettingsPath(m_online);
+    if (!path.empty()) SplitScreen::SaveText(path, text);
 }
 
 // The click on our menu button reaches us twice: from Windows' messages, which open the screen, and a

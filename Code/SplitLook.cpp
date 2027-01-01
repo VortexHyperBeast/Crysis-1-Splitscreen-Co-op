@@ -146,10 +146,7 @@ void SplitLook::SetOwn(int suit)
     SplitScreen::SendOwnAgain();
     CryLogAlways("[SplitScreen] Own suit: %s", Name(g_own));
     const string path = File();
-    FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "w");
-    if (!file) return;
-    fprintf(file, "suit %s\n", g_own == Suit_Korean ? "korean" : "american");
-    fclose(file);
+    if (!path.empty()) SplitScreen::SaveText(path, g_own == Suit_Korean ? "suit korean\n" : "suit american\n");
 }
 
 void SplitLook::Update()

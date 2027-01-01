@@ -17,6 +17,7 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <cstdio>
+#include <io.h>
 #include <cstring>
 
 // See SplitScreen.h. Every client is a whole game of its own; this file only
@@ -1068,12 +1069,14 @@ void UpdateProgress()
     const string folder = SplitScreen::DataFolder();
     if (folder.empty()) return;
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
-    if (FILE* file = fopen((folder + SaveFile("progress")).c_str(), "w"))
-    {
-        fprintf(file, "chapter %s\nlevel %s\n", chapter, name);
-        fclose(file);
-        CryLogAlways("[SplitScreen] Progress: chapter %s (%s)", chapter, name);
-    }
+    string text;
+    text.Format("chapter %s\nlevel %s\n", chapter, name);
+    const bool kept = SplitScreen::SaveText(folder + SaveFile("progress"), text);
+    if (!kept) written = "";   // again in five seconds
+    static bool s_failed = false;
+    if (kept) CryLogAlways("[SplitScreen] Progress: chapter %s (%s)", chapter, name);
+    else if (!s_failed) CryLogAlways("[SplitScreen] Progress: chapter %s could NOT be written, trying again", chapter);
+    s_failed = !kept;
 }
 
 // Server test hook: lines written to Documents\My Games\Crysis SplitScreen\Server\commands.txt
@@ -1373,6 +1376,25 @@ void SplitScreen::Update()
     }
 }
 
+// Everything that is kept for the next time goes through here. Written beside the old file first, which stays whole until
+// the new one is on the disk: a crash, a killed window or a power cut in between costs the change, not the file.
+bool SplitScreen::SaveText(const string& path, const string& text)
+{
+    const string fresh = path + ".new";
+    FILE* file = fopen(fresh.c_str(), "w");
+    if (!file) return false;
+    const bool written = fputs(text.c_str(), file) >= 0 && fflush(file) == 0 && _commit(_fileno(file)) == 0;
+    if (fclose(file) == 0 && written)
+        // The launcher or a virus scanner may have the old one open for a moment.
+        for (int i = 0; i < 10; ++i)
+        {
+            if (MoveFileExA(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+            Sleep(10);
+        }
+    DeleteFileA(fresh.c_str());
+    return false;
+}
+
 static string TeamFile()
 {
     const string folder = SplitScreen::DataFolder();
@@ -1383,10 +1405,7 @@ static string TeamFile()
 void SplitScreen::WriteTeam(const string& text)
 {
     const string path = TeamFile();
-    FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "w");
-    if (!file) return;
-    fputs(text.c_str(), file);
-    fclose(file);
+    if (!path.empty() && !SaveText(path, text)) CryLogAlways("[SplitScreen] The team's weapons could NOT be written");
 }
 string SplitScreen::ReadTeam()
 {
@@ -1421,10 +1440,7 @@ void SplitScreen::WriteName(int profile, const string& name)
     sprintf_s(path, "%s\\Player%d", folder.c_str(), profile);
     SHCreateDirectoryExA(nullptr, path, nullptr);
     strcat_s(path, "\\name.cfg");
-    FILE* file = fopen(path, "w");
-    if (!file) return;
-    fprintf(file, "%s\n", SplitPlayers::Clean(name.c_str()).text);
-    fclose(file);
+    SaveText(path, string(SplitPlayers::Clean(name.c_str()).text) + "\n");
 }
 const string& SplitScreen::OwnName() { return g_ownName; }
 void SplitScreen::SetOwnName(const string& name)
@@ -1503,10 +1519,7 @@ void SplitScreen::WriteButtons(int profile, int style)
     sprintf_s(path, "%s\\Player%d", folder.c_str(), profile);
     SHCreateDirectoryExA(nullptr, path, nullptr);
     strcat_s(path, "\\buttons.cfg");
-    FILE* file = fopen(path, "w");
-    if (!file) return;
-    fprintf(file, "names %s\n", style == SplitButtons::Style_PlayStation ? "playstation" : "xbox");
-    fclose(file);
+    SaveText(path, style == SplitButtons::Style_PlayStation ? "names playstation\n" : "names xbox\n");
 }
 void SplitScreen::SetButtons(int style)
 {
@@ -1521,14 +1534,11 @@ void SplitScreen::KeepSettings()
     g_keptLook = int(g_pGameCVars->cl_controllersensitivity + 0.5f);
     g_keptInvert = invert->GetIVal() ? 1 : 0;
     const string path = PlayerFile("pausemenu.cfg");
-    FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "w");
-    if (file)
-    {
-        // The setup screen's tags setting is noted too: once the team changes it there, that counts again.
-        fprintf(file, "look %d\ninvert %d\ntags %d\ntagssetup %d\n", g_keptLook, g_keptInvert, g_tags ? 1 : 0, g_tagsSetup ? 1 : 0);
-        fclose(file);
-    }
-    CryLogAlways("[SplitScreen] Settings kept=%d: look=%d invert=%d tags=%d", file ? 1 : 0, g_keptLook, g_keptInvert, g_tags ? 1 : 0);
+    // The setup screen's tags setting is noted too: once the team changes it there, that counts again.
+    string text;
+    text.Format("look %d\ninvert %d\ntags %d\ntagssetup %d\n", g_keptLook, g_keptInvert, g_tags ? 1 : 0, g_tagsSetup ? 1 : 0);
+    const bool kept = !path.empty() && SaveText(path, text);
+    CryLogAlways("[SplitScreen] Settings kept=%d: look=%d invert=%d tags=%d", kept ? 1 : 0, g_keptLook, g_keptInvert, g_tags ? 1 : 0);
 }
 void SplitScreen::SetPadPaused(bool paused)
 {

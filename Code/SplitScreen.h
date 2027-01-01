@@ -93,6 +93,7 @@ void SetCinema(bool scene);
 bool CinemaOn();
 void UpdateBackHold();
 // Server: the text of team.cfg beside progress.cfg = what each player carried into the chapter (CCoopRules::KeepTeamInventory).
+bool SaveText(const string& path, const string& text);   // a settings or save file: the old one or the new one, never half of it
 void WriteTeam(const string& text);
 string ReadTeam();
 // Test helper: BACK counts as held on this window's pad, from after seconds on, for hold seconds.

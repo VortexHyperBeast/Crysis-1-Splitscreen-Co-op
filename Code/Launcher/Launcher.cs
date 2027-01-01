@@ -240,7 +240,7 @@ class Launcher
             {
                 Say("Campaign complete. Back to the menu.");
                 // The next campaign begins at the beginning, not at the last chapter.
-                if (m_guest == null) try { File.WriteAllText(DataFile(ProgressFile), "chapter 0\nlevel CoopIntro\n"); } catch (Exception) { }
+                if (m_guest == null) try { SaveText(DataFile(ProgressFile), "chapter 0\nlevel CoopIntro\n"); } catch (Exception) { }
                 ShowMenu("");
             }
             else if (m_toMenu)
@@ -386,6 +386,23 @@ class Launcher
         return 0;
     }
 
+    // For files that are kept: the old one stays whole until the new one is on the disk. A crash or a power cut in between
+    // costs the change, not the player's settings. The same as SplitScreen::SaveText in the game.
+    static readonly Encoding s_bytes = Encoding.GetEncoding(28591);   // every byte as it is: game.cfg may hold letters of any language
+    static void SaveText(string path, string text)
+    {
+        string fresh = path + ".new";
+        try
+        {
+            byte[] bytes = s_bytes.GetBytes(text);
+            using (var file = new FileStream(fresh, FileMode.Create, FileAccess.Write)) { file.Write(bytes, 0, bytes.Length); file.Flush(true); }
+            for (int i = 1; ; ++i)
+                try { if (File.Exists(path)) File.Replace(fresh, path, null); else File.Move(fresh, path); return; }
+                catch (IOException) { if (i == 10) throw; Thread.Sleep(20); }   // somebody has it open
+        }
+        catch (Exception) { try { File.Delete(fresh); } catch (Exception) { } throw; }
+    }
+
     // The game reads its saved size first and the one on the command line later. The menu and player 1 share a
     // profile: a menu that starts on a saved r_Fullscreen = 0 crashes, and on the saved size of half a screen it
     // most likely keeps that size for texts and Flash (all of it twice as high on the Ally, test142).
@@ -395,14 +412,14 @@ class Launcher
         try
         {
             if (!File.Exists(cfg)) return;
-            string text = File.ReadAllText(cfg), changed = text;
+            string text = File.ReadAllText(cfg, s_bytes), changed = text;
             foreach (var pair in new Dictionary<string, int> { { "r_Fullscreen", full ? 1 : 0 }, { "r_Width", width }, { "r_Height", height } })
             {
                 Match old = Regex.Match(changed, @"^\s*" + pair.Key + @"\s*=\s*(\d+)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
                 if (old.Success && old.Groups[1].Value != "" + pair.Value) Say(Path.GetFileName(profile) + ": saved " + pair.Key + " " + old.Groups[1].Value + " -> " + pair.Value);
                 changed = Regex.Replace(changed, @"^(\s*" + pair.Key + @"\s*=\s*)\d+", "${1}" + pair.Value, RegexOptions.IgnoreCase | RegexOptions.Multiline);
             }
-            if (changed != text) File.WriteAllText(cfg, changed);
+            if (changed != text) SaveText(cfg, changed);
         }
         catch (Exception error) { Say("The saved screen size could not be changed: " + error.Message); }
     }
@@ -1005,7 +1022,7 @@ class Launcher
         {
             m_host.Gathering = false;
             string team = string.Join(", ", Regex.Matches(m_lobbyWritten, @"^p(\d) -?\d+ (.*)$", RegexOptions.Multiline).Cast<Match>().Select(m => m.Groups[2].Value.Trim().Length > 0 ? m.Groups[2].Value.Trim() : "PLAYER " + m.Groups[1].Value));
-            try { File.WriteAllText(DataFile("online-players" + SaveSuffix + ".cfg"), team + "\n"); } catch (IOException) { }
+            try { SaveText(DataFile("online-players" + SaveSuffix + ".cfg"), team + "\n"); } catch (IOException) { }
         }
         Say(m_host != null ? "The host begins: " + m_chapter + ", difficulty " + m_difficulty + ", save " + m_save : "The host begins.");
         return true;
