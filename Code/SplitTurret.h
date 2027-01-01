@@ -18,7 +18,7 @@ namespace SplitTurret
 enum ERole { Role_None, Role_Drives, Role_Aims };
 ERole RoleOf(EntityId player);                                   // Role_None: nothing is split, the game's own rules
 
-void Update();                                                   // every frame, server and windows (CCoopRules::Update)
+void Update();                                                   // every frame, server and windows (CCoopRules::PostUpdate; its Update is the HUD's and never runs on the server)
 void Reset();                                                    // new rules = new level: the old vehicles and guns are gone
 void Apply();                                                    // the turrets to where they point; after the vehicles' own update
 

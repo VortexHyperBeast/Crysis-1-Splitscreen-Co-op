@@ -31,8 +31,8 @@ struct Kind
 };
 const Kind kKinds[] =
 {
-    { "US_tank",       "turret",       "cannon_base", "cannonViewPos", 39, 32, 120, 100, -5, 35, Vec3(-0.7f, 2.4f, 1.8f),   7.0f, 1.9f },
-    { "Asian_tank",    "turret",       "cannon_base", "cannonViewPos", 37, 31, 115, 85,  -5, 35, Vec3(-0.7f, 2.4f, 1.8f),   7.0f, 1.9f },
+    { "US_tank",       "turret",       "cannon_base", "cannonViewPos", 39, 32, 120, 100, -5, 35, Vec3(-0.7f, 2.4f, 1.8f),   7.0f, 2.7f },
+    { "Asian_tank",    "turret",       "cannon_base", "cannonViewPos", 37, 31, 115, 85,  -5, 35, Vec3(-0.7f, 2.4f, 1.8f),   7.0f, 2.7f },
     { "US_apc",        "turret",       "cannon_base", "cannonViewPos", 28, 28, 90, 80,   -5, 25, Vec3(-0.7f, 3.05f, 2.25f), 6.5f, 1.7f },
     { "Asian_apc",     "turret",       "cannon_base", "cannonViewPos", 28, 28, 90, 80,   -5, 25, Vec3(-0.7f, 3.05f, 2.25f), 6.5f, 1.7f },
     { "US_hovercraft", "shitenTurret", "shiten",      "driverEyePos",  130, 60, 0, 0,    -15, 60, Vec3(0, 0, 0),             7.0f, 1.9f },

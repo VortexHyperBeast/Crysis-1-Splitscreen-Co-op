@@ -6210,6 +6210,7 @@ void CCoopRules::PostUpdate(float frameTime)
     UpdateSeatFreeze();
     UpdateVehicleLockFilter();
     UpdateVehicleUse();
+    SplitTurret::Update();
     {
         const SplitCost::Scope test(SplitCost::P_Test);
         SplitTest::UpdateSpeed();
@@ -6872,7 +6873,6 @@ void CCoopRules::Update(float frameTime)
     const SplitCost::Scope cost(SplitCost::P_Draw);
     DrawFade(frameTime);
     SplitLook::Update();
-    SplitTurret::Update();
     if (gEnv->bClient && m_creditsStart > 0)
     {
         const float since = SplitScreen::Seconds() - m_creditsStart;
