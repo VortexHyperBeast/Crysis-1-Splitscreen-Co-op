@@ -76,11 +76,12 @@ public partial class Driver
         foreach (Log log in logs) log.Mark();
         var watch = Stopwatch.StartNew();
         var load = new Load(Mine());
-        while (watch.Elapsed.TotalSeconds < 100 && logs.Any(l => l.All(CostLine).Length < 2))
+        while (watch.Elapsed.TotalSeconds < 100 && logs.Any(l => l.All(FramesLine).Length < 2))
         {
             if (busy) Stir(players, 5); else Thread.Sleep(3000);
             load.Look();
         }
+        Thread.Sleep(500);   // COST comes right behind FRAMES
         load.Done();
         double minutes = watch.Elapsed.TotalMinutes;
         string[] parts = new string[logs.Length];
@@ -90,17 +91,17 @@ public partial class Driver
         {
             string who = i == 0 ? "server" : "player " + i;
             Match[] frames = logs[i].All(FramesLine), costs = logs[i].All(CostLine);
-            if (frames.Length < 2 || costs.Length < 2) { whole = false; parts[i] = who + " says nothing"; continue; }
-            Match frame = frames[1], cost = costs[1];
-            double rate = Number(frame.Groups[1].Value), p99 = Number(cost.Groups[4].Value);
+            if (frames.Length < 2) { whole = false; parts[i] = who + " says nothing"; continue; }
+            Match frame = frames[1], cost = costs.Length > 1 ? costs[1] : null;   // builds up to test178 have no COST: frame rate and load only
+            double rate = Number(frame.Groups[1].Value), p99 = cost == null ? 0 : Number(cost.Groups[4].Value);
             if (i > 0) { lowest = Math.Min(lowest, rate); worst = Math.Max(worst, p99); }
-            parts[i] = who + " " + frame.Groups[1].Value + " fps, 99 % " + cost.Groups[4].Value + " ms, worst " + frame.Groups[2].Value + " ms";
-            string own = cost.Value.Substring(cost.Value.IndexOf("logline=")).Trim();
-            m_speed.Add(string.Join(" | ", "" + players, moment, who, frame.Groups[1].Value, cost.Groups[2].Value + ", " + cost.Groups[3].Value + ", " + cost.Groups[4].Value + ", " + frame.Groups[2].Value, frame.Groups[3].Value,
-                load.Cores(who), load.Graphics(who), (int)(logs[i].All("^.").Length / minutes) + ", " + cost.Groups[5].Value, own.Substring(own.IndexOf(' ') + 1)));
+            parts[i] = who + " " + frame.Groups[1].Value + " fps, 99 % " + (cost == null ? "?" : cost.Groups[4].Value) + " ms, worst " + frame.Groups[2].Value + " ms";
+            string own = cost == null ? "? ?" : cost.Value.Substring(cost.Value.IndexOf("logline=")).Trim();
+            m_speed.Add(string.Join(" | ", "" + players, moment, who, frame.Groups[1].Value, (cost == null ? "?, ?, ?" : cost.Groups[2].Value + ", " + cost.Groups[3].Value + ", " + cost.Groups[4].Value) + ", " + frame.Groups[2].Value, frame.Groups[3].Value,
+                load.Cores(who), load.Graphics(who), (int)(logs[i].All("^.").Length / minutes) + ", " + (cost == null ? "?" : cost.Groups[5].Value), own.Substring(own.IndexOf(' ') + 1)));
         }
         m_speed.Add(string.Join(" | ", "" + players, moment, "all programs of the PC", "", "", "", load.Cores("") + " of " + Environment.ProcessorCount, load.Graphics(""), "", ""));
-        if (!whole) throw new NotRun("not everybody writes COST lines (a build older than test179?): " + string.Join("; ", parts));
+        if (!whole) throw new NotRun("not everybody writes FRAMES lines: " + string.Join("; ", parts));
         Result(name + moment, lowest >= 30 && worst < 50 ? "PASS" : "LOOK", string.Join("; ", parts) + "; processor " + load.Cores("") + " of " + Environment.ProcessorCount + " cores, graphics card " + load.Graphics("") + " %");
     }
 }
