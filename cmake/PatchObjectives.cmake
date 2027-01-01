@@ -148,6 +148,10 @@ foreach(unit HUD/HUD HUD/HUDRadar HUD/HUDMissionObjectiveSystem HUD/HUDTextEvent
         coop_objective_replace(source "\t\tif(!pActor)\n\t\t\tcontinue;\n\n\t\tconst char *szRank"
             "\t\tif(!pActor || (CoopCombat::Active() && !pActor->IsPlayer()))\n\t\t\tcontinue;\n\n\t\tconst char *szRank")
     elseif(unit STREQUAL "HUD/HUD")
+        # Co-op has a text chat of its own (Code/SplitChat.h), with the same key: the game's Flash window stays closed.
+        coop_objective_replace(source
+            "else if(action == rGameActions.hud_openchat || action == rGameActions.hud_openteamchat)\n\t{"
+            "else if(action == rGameActions.hud_openchat || action == rGameActions.hud_openteamchat)\n\t{\n\t\tif (CoopObjectives::Active()) return true;")
         coop_objective_replace(source
             "if(!gEnv->bMultiplayer || m_currentGameRules == EHUD_POWERSTRUGGLE) //in multiplayer the objectives are set in the miniMap only"
             "if(!gEnv->bMultiplayer || CoopObjectives::Active() || m_currentGameRules == EHUD_POWERSTRUGGLE)")

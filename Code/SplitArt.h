@@ -26,7 +26,9 @@ struct Canvas
     virtual ~Canvas() {}
     virtual void Rect(float x, float y, float w, float h, const Color& c, float a) = 0;
     virtual void Label(float x, float y, const char* text, float size, const Color& c, float a, bool center) = 0;
-    // The picture of a controller (SplitButtons::Style) in a square frame; false = there is none.
+    // Text of the chat: Latin letters beyond ASCII too, one byte each (ISO 8859-1).
+    virtual void Latin(float x, float y, const char* text, float size, const Color& c, float a) { Label(x, y, text, size, c, a, false); }
+    // The picture of a controller (SplitButtons::Style) in a square frame, 2 = a view of the game for the page CHAT; false = there is none.
     virtual bool Picture(int, float, float, float, float) { return false; }
 };
 

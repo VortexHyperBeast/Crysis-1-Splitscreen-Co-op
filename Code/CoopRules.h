@@ -12,6 +12,7 @@
 #include "CoopObjectives.h"
 #include "CoopRadar.h"
 #include "CoopRevive.h"
+#include "SplitChat.h"
 #include <deque>
 #include <map>
 #include <set>
@@ -189,6 +190,12 @@ public:
     IVehicle* BoardableVehicle(CActor& actor) const;
     bool LetsOutHurt(IVehicle& vehicle) const;   // somebody badly hurt in it can lie down beside it
     static EntityId GameUseTarget(IActor& actor);   // what the game itself offers the use key
+    // The text chat of online co-op: from a client to the server, which says who it was and passes it on (SplitChatGame.h).
+    void SendChat(const char* coded);
+    void ChatFrom(int channel, const string& coded);   // on the server
+    void TestForgeChat(EntityId other);            // -split_test: the game's own chat in somebody else's name
+    // The game's own chat believes the sender's word for who they are: nothing of it goes on in co-op.
+    void SendChatMessage(EChatMessageType type, EntityId sourceId, EntityId targetId, const char* msg) override;
     bool SceneHolding() const { return m_sceneHoldCount > 0; }
     bool SkipVoteOpen() const { return m_voteActive; }
     // A client's HUD started the level's airstrike on a target (FlowEventParams.text: its GUID).
@@ -238,7 +245,7 @@ public:
         eFlow_Progress, eFlow_Material, eFlow_MusicLogic, eFlow_Fade, eFlow_Staging, eFlow_Collider, eFlow_Airstrike, eFlow_Transform,
         eFlow_SuitMode, eFlow_CameraShake, eFlow_ItemAnimation, eFlow_PlayerLink, eFlow_GameToken, eFlow_VTOLReset, eFlow_VTOLPlace, eFlow_MaterialParam,
         eFlow_Relay, eFlow_LineStop, eFlow_Rotate, eFlow_ActorBeam, eFlow_NanoMaterial, eFlow_Dialog, eFlow_VehicleTransition,
-        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle, eFlow_TestSwap, eFlow_TestLook, eFlow_TestSync, eFlow_ParkCheck, eFlow_Players, eFlow_StandCheck, eFlow_PlaceCheck };
+        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle, eFlow_TestSwap, eFlow_TestLook, eFlow_TestSync, eFlow_ParkCheck, eFlow_Players, eFlow_StandCheck, eFlow_PlaceCheck, eFlow_Chat };
     // Safe seat transfers (Exit -> delay -> Enter) so CVehicle::NetSerialize on clients
     // never unlinks a passenger moved to a lower-indexed seat in the same frame.
     bool TransferPlayerSeat(EntityId playerId, IVehicle* vehicle, TVehicleSeatId targetSeat);
@@ -454,6 +461,7 @@ public:
     void SetPlayerSuit(int channel, int suit) { m_playerSuits[channel] = suit == 1 ? 1 : 0; }
 private:
     std::map<int, int> m_playerSuits;         // server: by channel, SplitLook::ESuit
+    std::map<int, SplitChat::Limit> m_chatLimits;   // server: by channel
     std::map<int, string> m_playerNames;      // server: by channel, as their window has sent it
     std::map<int, int> m_quiet;               // server: seconds in a row without a sound from them
     // The same for players on foot who stand still.

@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "SplitControls.h"
+#include "SplitChatGame.h"
 #include "SplitScreen.h"
 #include "SplitTest.h"
 #include "Game.h"
@@ -433,7 +434,29 @@ int SplitControls::Host::Keys()
     }
     return g_keyRowCount;
 }
-const char* SplitControls::Host::KeyLabel(int row) { return kKeys[g_keyRows[row]].label; }
+// The chat of online co-op is no action of the game: it counts as one row more when a key is given out.
+const char* SplitControls::Host::KeyLabel(int row) { return row >= Keys() ? "CHAT (ONLINE)" : kKeys[g_keyRows[row]].label; }
+bool SplitControls::ActionKey(const char* map, const char* action, char* key, size_t size)
+{
+    const KeyRow row = {map, action, "", 3};
+    return KeyOf(row, key, size) && key[0];
+}
+const char* SplitControls::KeyUser(const char* key)
+{
+    char other[32];
+    for (const KeyRow& row : kKeys) if (KeyOf(row, other, sizeof(other)) && !stricmp(other, key)) return row.label;
+    IActionMapManager* manager = g_pGame->GetIGameFramework()->GetIActionMapManager();
+    IActionMapIteratorPtr maps = manager ? manager->CreateActionMapIterator() : nullptr;
+    while (IActionMap* map = maps ? maps->Next() : nullptr)
+        if (IActionMapBindInfoIteratorPtr actions = map->CreateBindInfoIterator())
+            while (const SActionMapBindInfo* info = actions->Next())
+            {
+                // The game's own chat windows never open in co-op.
+                if (!strcmp(info->action, "hud_openchat") || !strcmp(info->action, "hud_openteamchat")) continue;
+                for (int i = 0; i < info->nKeys; ++i) if (info->keys[i] && !stricmp(info->keys[i], key)) return "";
+            }
+    return nullptr;
+}
 const char* SplitControls::Host::KeyText(int row)
 {
     static char s_text[48];
@@ -456,14 +479,21 @@ int SplitControls::Host::KeyOwner(int row, const char* key)
     char other[32];
     for (int i = 0; i < Keys(); ++i)
         if (i != row && (kKeys[g_keyRows[i]].where & kKeys[g_keyRows[row]].where) && KeyOf(kKeys[g_keyRows[i]], other, sizeof(other)) && !stricmp(other, key)) return i;
-    return -1;
+    return !stricmp(SplitChat::Key(), key) ? Keys() : -1;
 }
 void SplitControls::Host::BindKey(int row, const char* key, bool swap)
 {
     const int owner = KeyOwner(row, key);
     char before[32];
     KeyOf(kKeys[g_keyRows[row]], before, sizeof(before));
-    if (owner >= 0) Bind(kKeys[g_keyRows[owner]], swap && before[0] ? before : "<unknown>");
+    if (owner >= Keys())
+    {
+        // It can only have a key of the keyboard; without one it is opened by none.
+        char refused[96];
+        Bind(kKeys[g_keyRows[row]], key);
+        if (!swap || !before[0] || !SplitChat::PageHost().SetKey(before, refused, sizeof(refused))) SplitChat::GiveKey("none");
+    }
+    else if (owner >= 0) Bind(kKeys[g_keyRows[owner]], swap && before[0] ? before : "<unknown>");
     Bind(kKeys[g_keyRows[row]], key);
     CryLogAlways("[SplitScreen] Key %s: %s -> %s", kKeys[g_keyRows[row]].action, before, key);
     KeepKeys();
@@ -476,4 +506,5 @@ void SplitControls::Host::ResetKeys()
     if (!maps || !root) return;
     maps->LoadFromXML(root);
     KeepKeys();
+    SplitChat::GiveKey("");
 }

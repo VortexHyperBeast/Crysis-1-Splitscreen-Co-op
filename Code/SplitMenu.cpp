@@ -140,14 +140,18 @@ struct SMenuCanvas : SplitArt::Canvas
     {
         menu.DrawLabelWide(x, y, text, size, square, c.r, c.g, c.b, a, center);
     }
+    void Latin(float x, float y, const char* text, float size, const SplitArt::Color& c, float a) override { menu.DrawLatin(x, y, text, size, square, c.r, c.g, c.b, a); }
     // The controllers: Game/Textures/SplitScreen in the mod's folder. Not there: false, and a drawing of ours is taken.
     bool Picture(int which, float x, float y, float w, float h) override
     {
-        static int s_textures[2] = {-1, -1};
-        int& texture = s_textures[which ? 1 : 0];
+        static const char* const names[] = {"controller-xbox", "controller-playstation", "chat-preview"};
+        static int s_textures[3] = {-1, -1, -1};
+        if (which < 0 || which > 2) return false;
+        int& texture = s_textures[which];
         if (texture < 0)
         {
-            const char* name = which ? "Textures/SplitScreen/controller-playstation.dds" : "Textures/SplitScreen/controller-xbox.dds";
+            char name[64];
+            sprintf_s(name, "Textures/SplitScreen/%s.dds", names[which]);
             ITexture* loaded = gEnv->pRenderer->EF_LoadTexture(name, FT_DONT_RESIZE | FT_DONT_STREAM | FT_DONT_RELEASE | FT_STATE_CLAMP, eTT_2D);
             texture = loaded && loaded->GetWidth() > 16 && loaded->GetTextureID() > 0 ? loaded->GetTextureID() : 0;
             CryLogAlways("[SplitScreen] Controller picture %s: %s (%dx%d)", name, texture ? "loaded" : "NOT loaded", loaded ? loaded->GetWidth() : 0, loaded ? loaded->GetHeight() : 0);
@@ -178,6 +182,7 @@ void CSplitMenu::Init(IGameFramework* framework)
 
 void CSplitMenu::Shutdown()
 {
+    SplitChat::Close("the game ends");
     if (!m_framework) return;
     if (m_open) Close();
     SetMouse(false);
@@ -446,10 +451,17 @@ void CSplitMenu::OpenLobby(void* launcher)
     m_messageUntil = 0;
     m_codesRead = -10;
     ReadSave();
+    m_lobbyTyping = false;
+    m_lobbyLog = SplitChat::Log();
+    m_lobbyLast = 0;
+    m_lobbySent = 0;
+    m_lobbySaid.clear();
+    SplitChat::LoadSettings(m_lobbyChat, m_keyboardPlayer);
 }
 
 void CSplitMenu::LeaveLobby()
 {
+    m_lobbyTyping = false;
     if (m_launcher) CloseHandle(m_launcher);
     m_launcher = nullptr;
 }
@@ -551,6 +563,7 @@ void CSplitMenu::UpdateLobby()
     using namespace SplitOnline;
     if (Now() - m_lobbyRead < 0.2f) return;
     m_lobbyRead = Now();
+    UpdateLobbyChat();
     const Lobby::EState before = m_lobby.state;
     const string folder = SplitScreen::DataFolder();
     if (FILE* file = folder.empty() ? nullptr : fopen((folder + "\\lobby.cfg").c_str(), "r"))
@@ -623,6 +636,7 @@ void CSplitMenu::DrawLobby()
     view.message = message.c_str();
     SMenuCanvas canvas(*this);
     LobbyPage(canvas, view);
+    if (m_lobby.state != Lobby::Opening) DrawLobbyChat();
 }
 
 // Once after the start of the menu: "join <text>" or "host <text>".
@@ -724,6 +738,7 @@ void CSplitMenu::DrawGathering()
     view.sure = m_gatherAsked > Now();
     SMenuCanvas canvas(*this);
     SplitOnline::GatherPage(canvas, view);
+    if (!view.sure || SplitChat::Typing()) SplitChat::DrawWaiting(canvas);
 }
 
 void CSplitMenu::Open()
@@ -1338,7 +1353,7 @@ void CSplitMenu::Start()
         command += more;
         // Of the last time.
         const string folder = SplitScreen::DataFolder();
-        for (const char* old : {"\\lobby.cfg", "\\lobby-ask.txt", "\\online-notice.txt"}) DeleteFileA((folder + old).c_str());
+        for (const char* old : {"\\lobby.cfg", "\\lobby-ask.txt", "\\lobby-chat.cfg", "\\lobby-chat-ask.txt", "\\online-notice.txt"}) DeleteFileA((folder + old).c_str());
     }
     if (m_online && m_joinGame && SplitOnline::AddressFits(m_address.c_str())) command += string(" -Address ") + m_address;
     if (SplitTest::Enabled()) command += " -TestHelpers";
@@ -1458,11 +1473,13 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
     }
     if (m_inGame)
     {
+        if (SplitChat::Typing()) return SplitChat::OnKey(event);
         if (SplitScreen::LobbyWaiting() && SplitScreen::CurrentTeam().online == 1 && event.state == eIS_Pressed && (event.keyId == eKI_Enter || event.keyId == eKI_NP_Enter))
         {
             if (!SplitScreen::CurrentTeam().begin) SplitScreen::RequestBegin();
             return true;
         }
+        if (!m_mouseShown && SplitChat::OnKey(event)) return true;
         if (m_mouseShown) { if (m_team) TeamKey(event); else PauseKey(event); return true; }
         if (event.keyId == eKI_F2 && event.state == eIS_Pressed && !m_paused && m_framework->GetClientActor() && !SplitScreen::CinemaOn() && !SplitScreen::LobbyWaiting())
         {
@@ -1485,6 +1502,7 @@ bool CSplitMenu::OnInputEvent(const SInputEvent& event)
         m_dragPad = -1;
         return true;
     }
+    if (m_page == Page_Lobby && !m_name.on && LobbyChatKey(event)) return true;
     if (event.state != eIS_Pressed) return true;
     if (m_controls.IsOpen()) { ControlsKey(event); return true; }
     if (m_name.on) { NameKey(event); return true; }
@@ -1702,6 +1720,22 @@ void CSplitMenu::DrawLabelWide(float x, float y, const char* text, float size, f
         if (SplitButtons::IsSymbol(text[i])) SplitArt::Symbol(canvas, text[i], x + (i + 0.5f) * cell - size * 0.25f * sx, y, size, color, a);
 }
 
+void CSplitMenu::DrawLatin(float x, float y, const char* text, float size, float sx, float r, float g, float b, float a) const
+{
+    IFFont* font = gEnv->pCryFont ? gEnv->pCryFont->GetFont("default") : nullptr;
+    if (!font) return;
+    wchar_t wide[160];
+    size_t length = 0;
+    for (; text[length] && length < 159; ++length) wide[length] = static_cast<unsigned char>(text[length]);
+    wide[length] = 0;
+    font->Reset();
+    font->UseRealPixels(false);
+    font->SetSize(vector2f(size * sx, size));
+    font->SetSameSize(false);
+    font->SetColor(ColorF(r, g, b, a));
+    font->DrawStringW(x, y, wide);
+}
+
 void CSplitMenu::OnPostUpdate(float)
 {
     if (!m_framework || !gEnv->pRenderer) return;
@@ -1837,10 +1871,10 @@ bool CSplitMenu::TestPoint(const char* name, float& x, float& y) const
             left += 12;
             y += h * 0.5f;
         }
-        else if (!m_open && m_paused && !m_team && row >= 0 && row < Pause_Count)
+        else if (!m_open && m_paused && !m_team && row >= 0 && row < PauseRows())
         {
-            const SplitPlayers::Places place = SplitPlayers::Place(square, Pause_Count);
-            text = PauseText(row);
+            const SplitPlayers::Places place = SplitPlayers::Place(square, PauseRows());
+            text = PauseText(PauseRowAt(row));
             size = SplitArt::Fit(text.c_str(), 22, place.w - 36 * square, square);
             wide = square;
             left = place.x + place.w * 0.5f - SplitArt::TextWidth(text.c_str(), size, square) * 0.5f;
@@ -1850,6 +1884,14 @@ bool CSplitMenu::TestPoint(const char* name, float& x, float& y) const
         if (!arrow) return false;
         x = left + (arrow - text.c_str() + 0.5f) * size * 0.5f * wide;
         return true;
+    }
+    if (m_chat.IsOpen() && !strnicmp(name, "chat", 4) && name[4] >= '0' && name[4] < '0' + SplitChat::Row_Count)
+    {
+        // "chat2": the right half of the row OPACITY, "chat2-": the left one.
+        const SplitArt::Area area = m_chat.RowArea(name[4] - '0');
+        x = area.CenterX() + (name[5] == '-' ? -area.w : area.w) * 0.25f;
+        y = area.CenterY();
+        return m_chat.Has(name[4] - '0');
     }
     if (!stricmp(name, "button"))
     {
@@ -2263,6 +2305,7 @@ void CSplitMenu::OpenPause()
         CryLogAlways("[SplitScreen] Pause menu not opened: %s", SplitScreen::CinemaOn() ? "scene view" : "waiting for players");
         return;
     }
+    SplitChat::Close("pause menu");
     m_paused = true;
     m_name.on = false;
     StartTaps();
@@ -2291,6 +2334,7 @@ void CSplitMenu::ClosePause()
     if (m_controls.IsOpen()) { m_controls.Close(); EndControls(); }
     m_paused = false;
     m_name.on = false;
+    m_chat.Close();
     InterlockedIncrement(&g_tapRun);   // nobody notes presses any more
     m_team = false;
     SetMouse(false);
@@ -2442,13 +2486,14 @@ void CSplitMenu::UpdatePause()
     const unsigned short held = pad.heldDirection;
     ReadDirections(pad);
     // The few rows move one per press; only the look speed runs on while it is held.
-    if (!m_name.on && pad.nav && pad.nav == held && ((held & (Pad_Up | Pad_Down)) || m_pauseRow != Pause_LookSpeed)) pad.nav = 0;
+    if (!m_name.on && pad.nav && pad.nav == held && ((held & (Pad_Up | Pad_Down)) || (m_pauseRow != Pause_LookSpeed && !(m_chat.IsOpen() && m_chat.Selected() == SplitChat::Row_Opacity)))) pad.nav = 0;
     const int up = (pad.nav & Pad_Up) ? -1 : (pad.nav & Pad_Down) ? 1 : 0;
     const int side = (pad.nav & Pad_Left) ? -1 : (pad.nav & Pad_Right) ? 1 : 0;
     const bool accept = pad.Pressed(Pad_A);
     const bool back = pad.Pressed(Pad_B) || pad.Pressed(Pad_Back) || pad.Pressed(Pad_Start);
     if (m_team) { UpdateTeam(); return; }
     if (m_name.on) { NamePad(pad); return; }
+    if (m_chat.IsOpen()) { UpdateChat(pad); return; }
     if (m_leaveAsked)
     {
         if (accept)
@@ -2460,11 +2505,12 @@ void CSplitMenu::UpdatePause()
         else if (back) m_leaveAsked = false;
     }
     else if (back) ClosePause();
-    else if (up) m_pauseRow = (m_pauseRow + up + Pause_Count) % Pause_Count;
+    else if (up) m_pauseRow = PauseRowAt((PauseSeen(m_pauseRow) + up + PauseRows()) % PauseRows());
     else if (accept && m_pauseRow == Pause_Resume) ClosePause();
     else if (accept && m_pauseRow == Pause_Team) OpenTeam((keys & Pad_A) != 0);
     else if (accept && m_pauseRow == Pause_Name) OpenName(SplitScreen::Player(), SplitScreen::OwnName(), -1);
     else if (accept && m_pauseRow == Pause_Controls) OpenControls(SplitScreen::Player(), SplitScreen::Pad());
+    else if (accept && m_pauseRow == Pause_Chat) OpenChat();
     else if (accept && m_pauseRow == Pause_Leave) m_leaveAsked = true;
     else if (side || accept) ChangePause(side ? side : 1, !side);
     if (!SplitTest::Enabled()) return;
@@ -2586,6 +2632,153 @@ void CSplitMenu::DrawControls()
     m_controls.Draw(canvas, SplitArt::kPlayers[index >= 0 && index < MaxPlayers ? index : 0]);
 }
 
+// ---- Chat
+
+int CSplitMenu::PauseRows() { return SplitScreen::CurrentTeam().online ? Pause_Count : Pause_Count - 1; }
+int CSplitMenu::PauseRowAt(int seen) { return seen >= Pause_Chat && !SplitScreen::CurrentTeam().online ? seen + 1 : seen; }
+int CSplitMenu::PauseSeen(int row) { return row > Pause_Chat && !SplitScreen::CurrentTeam().online ? row - 1 : row; }
+
+void CSplitMenu::OpenChat()
+{
+    m_chatInput = SplitChat::Input();
+    m_chatKey.clear();
+    m_chat.Open(&SplitChat::Own(), &SplitChat::PageHost(), SplitScreen::Player(), SplitScreen::PlayerName(SplitScreen::Player()), Now());
+    CryLogAlways("[SplitScreen] Chat page opened");
+}
+
+void CSplitMenu::UpdateChat(const SPad& pad)
+{
+    SplitChat::Input input = m_chatInput;
+    m_chatInput = SplitChat::Input();
+    // The keyboard's presses came as the page's own: what is left in pad is the pad's.
+    if (!input.up) input.up = (pad.nav & Pad_Up) ? -1 : (pad.nav & Pad_Down) ? 1 : 0;
+    if (!input.side) input.side = (pad.nav & Pad_Left) ? -1 : (pad.nav & Pad_Right) ? 1 : 0;
+    input.accept = input.accept || pad.Pressed(Pad_A);
+    input.back = input.back || pad.Pressed(Pad_B) || pad.Pressed(Pad_Back) || pad.Pressed(Pad_Start);
+    input.key = m_chatKey.empty() ? nullptr : m_chatKey.c_str();
+    m_chat.Update(input, Now());
+    m_chatKey.clear();
+    if (!SplitTest::Enabled()) return;
+    static string s_logged;
+    char state[256];
+    m_chat.Describe(state, sizeof(state));
+    if (s_logged != state) CryLogAlways("[SplitTest] CHATPAGE %s", state);
+    s_logged = state;
+}
+
+void CSplitMenu::ChatKey(const SInputEvent& event)
+{
+    SplitChat::Input& input = m_chatInput;
+    if (m_chat.WantsKey())
+    {
+        if (event.keyId == eKI_Escape) input.back = true;
+        else if (event.deviceId == eDI_Keyboard || event.deviceId == eDI_Mouse) m_chatKey = event.keyName.c_str();
+        return;
+    }
+    switch (event.keyId)
+    {
+    case eKI_Up: case eKI_MouseWheelUp: input.up = -1; break;
+    case eKI_Down: case eKI_MouseWheelDown: input.up = 1; break;
+    case eKI_Left: input.side = -1; break;
+    case eKI_Right: input.side = 1; break;
+    case eKI_Enter: case eKI_NP_Enter: case eKI_Space: input.accept = true; break;
+    case eKI_Escape: case eKI_Backspace: case eKI_F2: input.back = true; break;
+    case eKI_Mouse1: input.click = MousePosition(input.x, input.y); break;
+    default: break;
+    }
+}
+
+// In the lobby the launcher carries the messages: what is said here goes into lobby-chat-ask.txt, what was said comes in
+// lobby-chat.cfg (SplitChat::ReadLines).
+bool CSplitMenu::LobbyChatKey(const SInputEvent& event)
+{
+    using namespace SplitChat;
+    if (event.deviceId != eDI_Keyboard) return m_lobbyTyping;
+    if (!m_lobbyTyping)
+    {
+        if (event.state != eIS_Pressed || m_lobbySure || m_lobbyAsked || m_lobby.state == SplitOnline::Lobby::Opening) return false;
+        if (m_keyboardPlayer < 1 || m_keyboardPlayer > m_players || !IsKey(m_lobbyChat, event.keyName.c_str())) return false;
+        m_lobbyTyping = true;
+        m_lobbyTypingKey = event.keyId;
+        m_lobbyNote = 0;
+        m_lobbyTypist.Begin();
+        return true;
+    }
+    if (event.keyId == m_lobbyTypingKey) { if (event.state == eIS_Released) m_lobbyTypingKey = -1; return true; }
+    const Typist::Result result = m_lobbyTypist.OnKey(event);
+    if (result == Typist::Nothing) return true;
+    const Text text = Clean(m_lobbyTypist.line.text.text);
+    if (result == Typist::Send && text.text[0])
+    {
+        if (!m_lobbyLimit.Take(Now())) { m_lobbyNote = Now() + 2; return true; }
+        char coded[kCoded];
+        Encode(text, coded);
+        string line;
+        line.Format("%d %s", ++m_lobbySent, coded);
+        // The last few stay in the file: the launcher looks at it five times a second.
+        m_lobbySaid.push_back(line);
+        if (m_lobbySaid.size() > size_t(kMany)) m_lobbySaid.erase(m_lobbySaid.begin());
+        if (FILE* file = fopen((SplitScreen::DataFolder() + "\\lobby-chat-ask.txt").c_str(), "w"))
+        {
+            for (const string& said : m_lobbySaid) fprintf(file, "%s\n", said.c_str());
+            fputs("end\n", file);
+            fclose(file);
+        }
+    }
+    m_lobbyTyping = false;
+    return true;
+}
+
+void CSplitMenu::UpdateLobbyChat()
+{
+    using namespace SplitChat;
+    FILE* file = fopen((SplitScreen::DataFolder() + "\\lobby-chat.cfg").c_str(), "r");
+    if (!file) return;
+    char text[4096] = {};
+    text[fread(text, 1, sizeof(text) - 1, file)] = 0;
+    fclose(file);
+    LobbyLine lines[8];
+    const int count = ReadLines(text, lines);
+    for (int i = 0; i < count; ++i)
+    {
+        if (lines[i].id <= m_lobbyLast) continue;
+        m_lobbyLast = lines[i].id;
+        string name = m_lobby.players[lines[i].place - 1].name;
+        if (name.empty()) name.Format("PLAYER %d", lines[i].place);
+        m_lobbyLog.Add(lines[i].place, name.c_str(), lines[i].text, Now());
+        if (!SplitTest::Enabled()) continue;
+        char coded[kCoded];
+        Encode(lines[i].text, coded);
+        CryLogAlways("[SplitTest] LOBBYCHAT GOT number=%d name=%s text=%s", lines[i].place, name.c_str(), coded);
+    }
+}
+
+void CSplitMenu::DrawLobbyChat()
+{
+    SMenuCanvas canvas(*this);
+    if (m_lobbyTyping) m_lobbyTypist.Repeat();
+    if (!m_lobbyTyping && !m_lobbyLog.count)
+    {
+        if (m_keyboardPlayer < 1 || m_keyboardPlayer > m_players) return;
+        char hint[64];
+        sprintf_s(hint, "%s   CHAT", SplitChat::KeyText(m_lobbyChat));
+        canvas.Label(210, 464, hint, 15, {0.62f, 0.67f, 0.64f}, 1, true);
+        return;
+    }
+    SplitChat::View view;
+    view.log = &m_lobbyLog;
+    view.time = Now();
+    for (int p = 0, own = 0; p < MaxPlayers; ++p) if ((m_lobby.here >> p & 1) && ++own == m_keyboardPlayer) view.number = p + 1;
+    if (m_lobbyTyping) view.line = &m_lobbyTypist.line;
+    if (view.time < m_lobbyNote) view.note = "WAIT A MOMENT, THEN PRESS ENTER AGAIN";
+    SplitChat::Settings settings = m_lobbyChat;
+    settings.opacity = 100;
+    // Over the help about the firewall, which the lobby needs only until somebody is in; never over a question.
+    const bool message = m_lobbySure || m_lobbyAsked || Now() < m_messageUntil;
+    const SplitArt::Area area = message ? SplitArt::Area{40, 504, 720, 44} : SplitArt::Area{40, 464, 720, 84};
+    SplitChat::Draw(canvas, view, settings, &area);
+}
+
 // ---- Names
 
 SplitArt::Area CSplitMenu::NameBox() const
@@ -2593,7 +2786,7 @@ SplitArt::Area CSplitMenu::NameBox() const
     const float square = SMenuCanvas(*this).square;
     if (!m_open)
     {
-        const SplitPlayers::Places place = SplitPlayers::Place(square, Pause_Count);
+        const SplitPlayers::Places place = SplitPlayers::Place(square, PauseRows());
         return {place.x, place.y, place.w, place.h};
     }
     const float w = min(760.0f, 460 * square);
@@ -2760,6 +2953,7 @@ void CSplitMenu::PauseKey(const SInputEvent& event)
     if (event.state != eIS_Pressed) return;
     if (m_controls.IsOpen()) { ControlsKey(event); return; }
     if (m_name.on) { NameKey(event); return; }
+    if (m_chat.IsOpen()) { ChatKey(event); return; }
     switch (event.keyId)
     {
     case eKI_Up: m_pauseKeys |= Pad_Up; break;
@@ -2773,7 +2967,7 @@ void CSplitMenu::PauseKey(const SInputEvent& event)
         float x = 0, y = 0;
         if (!MousePosition(x, y)) break;
         const float square = SMenuCanvas(*this).square;
-        const SplitPlayers::Places place = SplitPlayers::Place(square, Pause_Count);
+        const SplitPlayers::Places place = SplitPlayers::Place(square, PauseRows());
         const float center = place.x + place.w * 0.5f;
         if (fabsf(x - center) > place.w * 0.5f) break;
         if (m_leaveAsked)
@@ -2782,8 +2976,8 @@ void CSplitMenu::PauseKey(const SInputEvent& event)
             break;
         }
         const float at = (y - place.y - place.top) / place.step;
-        const int row = at < 0 ? -1 : int(at);
-        if (row < 0 || row >= Pause_Count) break;
+        if (at < 0 || int(at) >= PauseRows()) break;
+        const int row = PauseRowAt(int(at));
         m_pauseRow = row;
         // Left of the value's middle is "<".
         const string text = PauseText(row);
@@ -2812,6 +3006,7 @@ string CSplitMenu::PauseText(int row) const
     case Pause_Invert: text.Format("INVERT LOOK   <  %s  >", invert && invert->GetIVal() ? "ON" : "OFF"); break;
     case Pause_Buttons: text.Format("BUTTON NAMES   <  %s  >", SplitButtons::StyleName(SplitButtons::Current())); break;
     case Pause_Tags: text.Format("TEAMMATE TAGS   <  %s  >", SplitScreen::TeammateTags() ? "ON" : "OFF"); break;
+    case Pause_Chat: text = "CHAT"; break;
     case Pause_Leave: text = "LEAVE GAME"; break;
     }
     return text;
@@ -2823,7 +3018,7 @@ void CSplitMenu::DrawPause()
     // The layout is 800x600 whatever the window's shape: keep the panel as wide as its text needs.
     const float width = gEnv->pRenderer->GetWidth() > 0 ? float(gEnv->pRenderer->GetWidth()) : 800.0f;
     const float square = gEnv->pRenderer->GetHeight() * 800.0f / (width * 600.0f);
-    const SplitPlayers::Places place = SplitPlayers::Place(square, Pause_Count);
+    const SplitPlayers::Places place = SplitPlayers::Place(square, PauseRows());
     const float w = place.w, x = place.x, top = place.y, step = place.step, center = x + w * 0.5f, hint = top + place.h - 32;
     const int index = SplitScreen::Player() - 1;
     const float* c = index >= 0 && index < MaxPlayers ? kPlayerColor[index] : kAccent;
@@ -2845,9 +3040,10 @@ void CSplitMenu::DrawPause()
         DrawLabel(center, hint, SplitButtons::Hint(keys ? "ENTER  LEAVE      ESC  STAY" : "{A}  LEAVE      {B}  STAY"), 19, 0.7f, 0.75f, 0.72f, 1, true);
         return;
     }
-    for (int row = 0; row < Pause_Count; ++row)
+    for (int seen = 0; seen < PauseRows(); ++seen)
     {
-        const float y = top + place.top + row * step;
+        const int row = PauseRowAt(seen);
+        const float y = top + place.top + seen * step;
         const bool selected = row == m_pauseRow;
         DrawRect(x + 14 * square, y, w - 28 * square, step - 8, selected ? kAccent[0] * 0.35f : 0.08f, selected ? kAccent[1] * 0.35f : 0.1f, selected ? kAccent[2] * 0.35f : 0.1f, 0.9f);
         if (selected) DrawRect(x + 14 * square, y, 4 * square, step - 8, kAccent[0], kAccent[1], kAccent[2], 1);
@@ -2861,6 +3057,11 @@ void CSplitMenu::DrawPause()
 void CSplitMenu::DrawInGame()
 {
     DrawOverlays();
+    if (!m_paused && gEnv->pRenderer && !SplitScreen::LobbyWaiting())
+    {
+        SMenuCanvas canvas(*this);
+        SplitChat::DrawInGame(canvas);
+    }
     if (m_paused) UpdatePause();
     if (m_paused && gEnv->pRenderer)
     {
@@ -2870,6 +3071,11 @@ void CSplitMenu::DrawInGame()
             SplitArt::TeamPage(canvas, m_view);
         }
         else if (m_controls.IsOpen()) DrawControls();
+        else if (m_chat.IsOpen())
+        {
+            SMenuCanvas canvas(*this);
+            m_chat.Draw(canvas);
+        }
         else DrawPause();
     }
     // Who joined, left or changed pads: shown to everyone, over the pause menu too.
@@ -2879,10 +3085,10 @@ void CSplitMenu::DrawInGame()
     {
         SMenuCanvas canvas(*this);
         // Above the pause panel, and between the lines of its page.
-        const bool page = m_paused && (m_team || m_controls.IsOpen());
+        const bool page = m_paused && (m_team || m_controls.IsOpen() || m_chat.IsOpen());
         const float size = SplitArt::Fit(text.c_str(), page ? 18.0f : 21.0f, 740, canvas.square);
         const float w = SplitArt::TextWidth(text.c_str(), size, canvas.square) + 36 * canvas.square;
-        const float y = page ? 533.0f : m_paused ? SplitPlayers::Place(canvas.square, Pause_Count).y - 36 : 118.0f;
+        const float y = page ? 533.0f : m_paused ? SplitPlayers::Place(canvas.square, PauseRows()).y - 36 : 118.0f;
         canvas.Rect(400 - w * 0.5f, y, w, page ? 26.0f : 30.0f, {0.02f, 0.03f, 0.03f}, 0.75f * alpha);
         canvas.Rect(400 - w * 0.5f, y, w, 2, SplitArt::kAccent, alpha);
         canvas.Label(400, y + 4, text.c_str(), size, SplitArt::kAccent, alpha, true);
@@ -2892,6 +3098,7 @@ void CSplitMenu::DrawInGame()
 // The keyboard player's window, every frame: opens the pause menu after the button or F2.
 void CSplitMenu::UpdateInGame()
 {
+    SplitChat::Update();
     if (!m_teamAsked) return;
     CFlashMenuObject* menu = g_pGame->GetMenu();
     if (menu && menu->IsActive()) { menu->HideInGameMenuNextFrame(true); return; }

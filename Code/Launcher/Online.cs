@@ -14,6 +14,8 @@
 //   PING token(4) time(4)                      PONG token(4) time(4) / STATUS token(4) flags taken, once a second
 //   ASK token(4) number(2) what place          ANSWER token(4) number(2) place
 //   GAME token(4) stream, packet               BYE token(4)
+// In the lobby also the text chat (ChatLog):
+//   SAY token(4) number(4) place text          CHAT token(4) "<newest number heard>", then "<id> <place> <text>" lines
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -82,7 +84,7 @@ static class JoinCode
 
 static class Wire
 {
-    public const byte Hello = 0xC1, Challenge = 0xC2, Proof = 0xC3, Welcome = 0xC4, Refused = 0xC5, Ping = 0xC6, Status = 0xC7, Ask = 0xC8, Answer = 0xC9, Game = 0xCA, Bye = 0xCB, Pong = 0xCC, Tell = 0xCD, Lobby = 0xCE;
+    public const byte Hello = 0xC1, Challenge = 0xC2, Proof = 0xC3, Welcome = 0xC4, Refused = 0xC5, Ping = 0xC6, Status = 0xC7, Ask = 0xC8, Answer = 0xC9, Game = 0xCA, Bye = 0xCB, Pong = 0xCC, Tell = 0xCD, Lobby = 0xCE, Say = 0xCF, Chat = 0xD0;
     public const byte WrongCode = 1, OtherVersion = 2, Waiting = 3;
     public const byte Take = 1, Free = 2;
     public const int GameHeader = 6;
@@ -103,6 +105,25 @@ static class Wire
     {
         string clean = new string((text ?? "").ToUpperInvariant().Where(c => (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == ' ').ToArray()).Trim();
         return clean.Length > 12 ? clean.Substring(0, 12).Trim() : clean;
+    }
+    // A message of the chat as SplitChat::Clean and Encode (Code/SplitChat.h) have it: 96 Latin letters, no control characters
+    // and no $, single spaces; everything that is not ASCII, and ~ itself, as ~XX.
+    public static string Words(string coded)
+    {
+        var plain = new StringBuilder();
+        for (int i = 0; i < coded.Length && i < 1024 && plain.Length < 96; ++i)
+        {
+            int c = coded[i];
+            if (c == '~')
+            {
+                if (i + 2 >= coded.Length || !Uri.IsHexDigit(coded[i + 1]) || !Uri.IsHexDigit(coded[i + 2])) continue;
+                c = Convert.ToInt32(coded.Substring(i + 1, 2), 16);
+                i += 2;
+            }
+            if (c == '$' || c < 32 || (c > 126 && c < 161) || c == 173 || c > 255 || (c == ' ' && (plain.Length == 0 || plain[plain.Length - 1] == ' '))) continue;
+            plain.Append((char)c);
+        }
+        return string.Concat(plain.ToString().TrimEnd(' ').Select(c => c < 127 && c != '~' ? c.ToString() : "~" + ((int)c).ToString("X2")));
     }
     public static bool Same(byte[] packet, int from, byte[] other)
     {
@@ -135,6 +156,37 @@ static class Wire
         new Thread(() => loop()) { IsBackground = true, Priority = ThreadPriority.AboveNormal }.Start();
     }
     public static long Now { get { return Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency; } }
+}
+
+// The chat of the lobby, on the host: the last messages, and who may write how often (4 in 5 seconds).
+class ChatLog
+{
+    readonly List<string> m_lines = new List<string>();
+    readonly Queue<long>[] m_times = Enumerable.Range(0, 5).Select(i => new Queue<long>()).ToArray();
+    int m_id;
+    public bool Add(int place, string coded)
+    {
+        string words = Wire.Words(coded);
+        if (place < 1 || place > 4 || words == "") return false;
+        Queue<long> times = m_times[place];
+        while (times.Count > 0 && Wire.Now - times.Peek() >= 5000) times.Dequeue();
+        if (times.Count >= 4) return false;
+        times.Enqueue(Wire.Now);
+        m_lines.Add(++m_id + " " + place + " " + words + "\n");
+        if (m_lines.Count > 6) m_lines.RemoveAt(0);
+        return true;
+    }
+    public void Clear() { m_lines.Clear(); }
+    // As much of the newest as one packet holds without being cut up on the way.
+    public string Text
+    {
+        get
+        {
+            int first = m_lines.Count, length = 0;
+            while (first > 0 && (length += m_lines[first - 1].Length) <= 1200) --first;
+            return string.Concat(m_lines.Skip(first));
+        }
+    }
 }
 
 // Only for tests (-TestHelpers): a connection as over a VPN or far away, between two launchers on one PC. The file link.txt in
@@ -237,6 +289,7 @@ class OnlineHost
         public byte[] LastAnswer;
         public int Took = -1;                              // its ping in ms, and its players' names, as it says
         public readonly string[] Names = new string[5];
+        public int Heard = -1;                             // the number of its newest chat message, -1 = none yet
     }
 
     readonly object m_lock = new object();
@@ -278,6 +331,13 @@ class OnlineHost
     volatile bool m_gathering;
     public string Lobby { set { m_lobby = value; } }
     public bool Gathering { set { m_gathering = value; } }
+    // Its chat. A player on this PC writes with Say; what the guests write comes by itself.
+    readonly ChatLog m_chat = new ChatLog();
+    public string Chat { get { lock (m_lock) return m_chat.Text; } }
+    public void Say(int place, string coded) { lock (m_lock) if (m_own[place] && m_chat.Add(place, coded)) SendChat(); }
+    public void ClearChat() { lock (m_lock) m_chat.Clear(); }
+    void SendChat() { foreach (Guest guest in m_guests) SendChat(guest); }
+    void SendChat(Guest guest) { Send(Wire.Make(Wire.Chat, guest.Token, Encoding.ASCII.GetBytes(guest.Heard + "\n" + m_chat.Text)), guest.Address); }
     // Of the player in that place on another PC.
     public void Of(int place, out string name, out int took)
     {
@@ -345,6 +405,7 @@ class OnlineHost
                 {
                     // First the text: who sees the lobby end has its last state.
                     if (lobby != null) Send(Wire.Make(Wire.Lobby, guest.Token, Encoding.ASCII.GetBytes(lobby)), guest.Address);
+                    if (lobby != null) SendChat(guest);
                     Send(Wire.Make(Wire.Status, guest.Token, new[] { flags, taken }), guest.Address);
                 }
                 foreach (string address in m_wrong.Where(w => w.Value.Until + 600000 < now).Select(w => w.Key).ToArray()) m_wrong.Remove(address);
@@ -398,6 +459,18 @@ class OnlineHost
             guest.Took = int.TryParse(lines[0], out took) ? Math.Max(-1, Math.Min(took, 9999)) : -1;
             foreach (string line in lines.Skip(1))
                 if (line.Length > 2 && line[0] >= '2' && line[0] <= '4' && line[1] == ' ') guest.Names[line[0] - '0'] = Wire.Name(line.Substring(2));
+            break;
+        case Wire.Say:
+            if (length < 11 || !m_gathering) break;
+            // Each one once and in order; it is sent again until the answer says that it was heard.
+            int said = BitConverter.ToInt32(data, 5);
+            if (said > 0 && (guest.Heard < 0 || said == guest.Heard + 1))
+            {
+                guest.Heard = said;
+                int place = data[9];
+                if (place >= 2 && place <= 4 && guest.Places[place] && m_chat.Add(place, Encoding.ASCII.GetString(data, 10, Math.Min(length - 10, 400)))) { SendChat(); break; }
+            }
+            SendChat(guest);
             break;
         case Wire.Bye:
             m_say("Online: the PC at " + from + " left.");
@@ -584,6 +657,24 @@ class OnlineGuest
     public string Lobby { get { return m_lobby; } }                  // what it shows
     public int Took { get { return m_took; } }                       // the last ping in ms, -1 = none yet
     public string Names { set { m_names = value; } }                 // "3 NAME" a line, for the lobby
+    // The lobby's chat: what everybody wrote, and the messages from here that the host has not heard yet.
+    public string Chat { get { return m_chat; } set { m_chat = value; } }
+    public void Say(int place, string coded)
+    {
+        lock (m_unheard) { if (m_unheard.Count >= 8) return; m_unheard.Enqueue(new KeyValuePair<int, byte[]>(++m_said, Wire.Make((byte)place, Encoding.ASCII.GetBytes(Wire.Words(coded))))); }
+        SendUnheard();
+    }
+    void SendUnheard()
+    {
+        byte[] token;
+        lock (m_lock) token = m_token;
+        KeyValuePair<int, byte[]>[] all;
+        lock (m_unheard) all = m_unheard.ToArray();
+        foreach (var one in all) Send(Wire.Make(Wire.Say, token, BitConverter.GetBytes(one.Key), one.Value));
+    }
+    readonly Queue<KeyValuePair<int, byte[]>> m_unheard = new Queue<KeyValuePair<int, byte[]>>();
+    int m_said;
+    volatile string m_chat = "";
     volatile bool m_gathering;
     volatile string m_lobby = "", m_names = "";
     volatile int m_took = -1;
@@ -774,6 +865,7 @@ class OnlineGuest
             lock (m_measure) ++m_pings;
             Send(Wire.Make(Wire.Ping, token, BitConverter.GetBytes((int)Wire.Now)));
             if (m_gathering) Send(Wire.Make(Wire.Tell, token, Encoding.ASCII.GetBytes(m_took + "\n" + m_names)));
+            if (m_gathering) SendUnheard();
             Report();
             if (Silent > 4) Knock();   // the way through a router can change
             else lock (m_asking) foreach (int place in m_unfreed.ToArray()) if (Ask(Wire.Free, place) >= 0) m_unfreed.Remove(place);
@@ -841,6 +933,14 @@ class OnlineGuest
             break;
         case Wire.Lobby:
             if (length < 1000) m_lobby = new string(Encoding.ASCII.GetString(data, 5, length - 5).Where(c => c == '\n' || (c >= ' ' && c <= '~')).ToArray());
+            break;
+        case Wire.Chat:
+            if (length > 1400) break;
+            string said = new string(Encoding.ASCII.GetString(data, 5, length - 5).Where(c => c == '\n' || (c >= ' ' && c <= '~')).ToArray());
+            int line = said.IndexOf('\n'), heard;
+            if (line < 0 || !int.TryParse(said.Substring(0, line), out heard)) break;
+            m_chat = said.Substring(line + 1);
+            lock (m_unheard) while (m_unheard.Count > 0 && m_unheard.Peek().Key <= heard) m_unheard.Dequeue();
             break;
         case Wire.Pong:
             if (length >= 9) Measured((int)Wire.Now - BitConverter.ToInt32(data, 5));

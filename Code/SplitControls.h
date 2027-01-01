@@ -38,6 +38,10 @@ unsigned Vibration();                      // percent
 void Rumble(int pad, int percent);         // a short try
 
 // Between the page and the game. profile 0: this window's player in the running game, else the setup screen.
+// The keyboard key of an action, and what the game does with a key: its name, "" = something without one here, nullptr = free.
+bool ActionKey(const char* map, const char* action, char* key, size_t size);
+const char* KeyUser(const char* key);
+
 struct Host : SplitControlsPage::Host
 {
     int profile = 0, pad = -1;
