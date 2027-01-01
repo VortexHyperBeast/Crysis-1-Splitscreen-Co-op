@@ -1069,6 +1069,29 @@ void SplitScreen::Init()
 
 namespace
 {
+// Writes it down; false = could not be written. Chapters we do not know count as written.
+bool KeepChapter(const char* name)
+{
+    static const char* const maps[][2] = { {"CoopIntro", "0"}, {"CoopIsland", "0"}, {"CoopVillage", "1"}, {"CoopRescue", "2"},
+        {"CoopHarbor", "3"}, {"CoopTank", "4"}, {"CoopMine", "5"}, {"CoopCore", "6"}, {"CoopIce", "7"}, {"CoopSphere", "8"},
+        {"CoopAscension", "9"}, {"CoopFleet", "10"} };
+    const char* chapter = nullptr;
+    for (const auto& map : maps)
+        if (!stricmp(map[0], name)) chapter = map[1];
+    if (!chapter) return true;
+    const string folder = SplitScreen::DataFolder();
+    if (folder.empty()) return true;
+    SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
+    string text;
+    text.Format("chapter %s\nlevel %s\n", chapter, name);
+    const bool kept = SplitScreen::SaveText(folder + SaveFile("progress"), text);
+    static bool s_failed = false;
+    if (kept) CryLogAlways("[SplitScreen] Progress: chapter %s (%s)", chapter, name);
+    else if (!s_failed) CryLogAlways("[SplitScreen] Progress: chapter %s could NOT be written, trying again", chapter);
+    s_failed = !kept;
+    return kept;
+}
+
 // Server: the chapter the team has reached, for the menu's CONTINUE (Documents\My Games\Crysis SplitScreen\progress.cfg).
 // Checkpoints themselves live in the server's memory only; a chapter is where a new session can pick up.
 void UpdateProgress()
@@ -1082,25 +1105,7 @@ void UpdateProgress()
     ILevel* level = g_pGame->GetIGameFramework()->GetILevelSystem()->GetCurrentLevel();
     const char* name = level && level->GetLevelInfo() ? level->GetLevelInfo()->GetName() : nullptr;
     if (!name || written == name || g_pGame->GetIGameFramework()->IsInLevelLoad()) return;
-    static const char* const maps[][2] = { {"CoopIntro", "0"}, {"CoopIsland", "0"}, {"CoopVillage", "1"}, {"CoopRescue", "2"},
-        {"CoopHarbor", "3"}, {"CoopTank", "4"}, {"CoopMine", "5"}, {"CoopCore", "6"}, {"CoopIce", "7"}, {"CoopSphere", "8"},
-        {"CoopAscension", "9"}, {"CoopFleet", "10"} };
-    const char* chapter = nullptr;
-    for (const auto& map : maps)
-        if (!stricmp(map[0], name)) chapter = map[1];
-    written = name;
-    if (!chapter) return;
-    const string folder = SplitScreen::DataFolder();
-    if (folder.empty()) return;
-    SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
-    string text;
-    text.Format("chapter %s\nlevel %s\n", chapter, name);
-    const bool kept = SplitScreen::SaveText(folder + SaveFile("progress"), text);
-    if (!kept) written = "";   // again in five seconds
-    static bool s_failed = false;
-    if (kept) CryLogAlways("[SplitScreen] Progress: chapter %s (%s)", chapter, name);
-    else if (!s_failed) CryLogAlways("[SplitScreen] Progress: chapter %s could NOT be written, trying again", chapter);
-    s_failed = !kept;
+    written = KeepChapter(name) ? name : "";   // again in five seconds
 }
 
 // Server test hook: lines written to Documents\My Games\Crysis SplitScreen\Server\commands.txt
@@ -1865,3 +1870,21 @@ SplitScreen::DownedPanel& SplitScreen::Downed()
 
 bool SplitScreen::TeammateTags() { return g_tags; }
 void SplitScreen::SetTeammateTags(bool on) { g_tags = on; }
+
+// The launcher keeps fresh.txt up to date while Windows is short of memory. The next chapter then begins with new programs, which
+// gives everything back: the launcher sees fresh-go.txt, ends the server and starts all of it again at the chapter written down here.
+bool SplitScreen::FreshStart(const char* map)
+{
+    if (!gEnv->bServer || g_autoStart <= 0) return false;
+    const string folder = DataFolder();
+    WIN32_FILE_ATTRIBUTE_DATA file;
+    if (folder.empty() || !GetFileAttributesExA((folder + "\\fresh.txt").c_str(), GetFileExInfoStandard, &file)) return false;
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    const auto ticks = [](const FILETIME& time) { return static_cast<long long>(static_cast<unsigned long long>(time.dwHighDateTime) << 32 | time.dwLowDateTime); };
+    const long long age = ticks(now) - ticks(file.ftLastWriteTime);
+    if (age > 600000000LL || age < -600000000LL) return false;   // older than a minute: nobody is there who would start it again
+    if (!KeepChapter(map) || !SaveText(folder + "\\fresh-go.txt", string(map) + "\n")) return false;
+    CryLogAlways("[SplitScreen] FRESH start for %s: Windows is short of memory", map);
+    return true;
+}

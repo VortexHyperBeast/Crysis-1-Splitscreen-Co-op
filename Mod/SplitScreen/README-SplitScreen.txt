@@ -50,6 +50,8 @@ QUICK START WITHOUT THE MENU
   -Difficulty 1-4            Easy, Normal, Hard, Delta (default 2)
   -KeyboardPlayer 0-4        who gets keyboard+mouse (default 1, 0 = nobody)
   -Pads 0,1                  pad per player (default player N = pad N-1)
+  -FreshStart 0              never restart the game between two chapters (it
+                             does so only when Windows runs out of memory)
   -SoundPlayer1Only          only player 1's window plays sound
 
 YOUR OWN CONTROLS

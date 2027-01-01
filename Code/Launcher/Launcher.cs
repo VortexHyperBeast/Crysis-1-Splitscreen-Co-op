@@ -142,6 +142,7 @@ class Launcher
             case "players": m_players = Number("Players", value, 1, 4); break;
             case "difficulty": m_difficulty = Number("Difficulty", value, 1, 4); break;
             case "keyboardplayer": m_keyboard = Number("KeyboardPlayer", value, 0, 4); break;
+            case "freshstart": m_fresh = Number("FreshStart", value, 0, 2); break;
             case "save": m_save = Number("Save", value, 1, 4); break;
             case "subtitles": m_subtitles = Number("Subtitles", value, 0, 2); break;
             case "monitor": m_monitor = Number("Monitor", value, 0, 15); break;
@@ -961,6 +962,10 @@ class Launcher
 
     int[] m_team;             // who plays on this PC; null = not known yet
     bool m_gathering, m_again;
+    int m_fresh = 1;   // a fresh start between chapters: 0 never, 1 when memory runs out, 2 always (for tests)
+    DateTime m_memoryAt;
+    int m_lowFor;   // looks in a row with too little
+    long m_leastFree = long.MaxValue;
     string m_lobbyWritten = "", m_chatWritten = "";
     int m_chatAsked;          // the newest message of the menu that was sent on
 
@@ -1236,6 +1241,7 @@ class Launcher
     void RunGame()
     {
         Prepare();
+        foreach (string old in new[] { "fresh.txt", "fresh-go.txt" }) try { File.Delete(DataFile(old)); } catch (Exception) { }
         Pads.Start();
         int[] everyone = m_team ?? (m_join.Length > 0 ? JoinHost() : Enumerable.Range(1, m_players).ToArray());
         if (m_guest != null && !WaitForHost()) { m_again = true; return; }
@@ -1274,11 +1280,13 @@ class Launcher
                 if (m_guest.Complete && m_guest.Ended) break;
                 CheckHost();
             }
-            else if (m_server.HasExited)
+            else if (m_server.HasExited || File.Exists(DataFile("fresh-go.txt")))
             {
+                Kill(m_server, true);
                 if (!RecoverServer(ref recoveries, ref recoveredAt)) break;
                 continue;
             }
+            LookAtMemory();
             for (int player = 1; player <= 4; ++player)
                 if (m_clients.ContainsKey(player) && !LookAfter(player)) break;
             if (m_clients.Count == 0) break;
@@ -1325,18 +1333,41 @@ class Launcher
         try { File.Delete(DataFile("server.txt")); } catch (Exception) { }
     }
 
+    // The engine keeps about 50 MB more in each window for every chapter change. When Windows has nearly nothing left to give,
+    // fresh.txt asks the server to let the next chapter begin with a fresh start (SplitScreen::FreshStart). Never inside a chapter.
+    const int LowMemory = 1024;
+    void LookAtMemory()
+    {
+        if (m_guest != null || (DateTime.UtcNow - m_memoryAt).TotalSeconds < 10) return;
+        m_memoryAt = DateTime.UtcNow;
+        string ask = DataFile("fresh.txt");
+        long free = Native.FreeMemory();
+        if (m_test && free >= 0 && free < m_leastFree - 500) { m_leastFree = free; Say("Windows can still give " + free + " MB."); }
+        // Windows makes its page file larger when it gets tight: only what stays low counts.
+        m_lowFor = free >= 0 && free < LowMemory ? m_lowFor + 1 : 0;
+        bool low = m_fresh == 2 || (m_fresh == 1 && m_lowFor >= 3), said = File.Exists(ask);
+        if (low && !said) Say("Memory is running out (" + free + " MB left). The next chapter begins with a fresh start of the game.");
+        try { if (low) File.WriteAllText(ask, free + "\n"); else if (said) File.Delete(ask); } catch (Exception) { }
+    }
+
     // The server stopped under the players: start it again at the chapter they had reached.
     // A long session may lose the server now and then; twice within 10 minutes of a start is a real fault.
     bool RecoverServer(ref int recoveries, ref DateTime recoveredAt)
     {
         if ((DateTime.UtcNow - recoveredAt).TotalMinutes >= 10) recoveries = 0;
         if (m_clients.Count == 0 || CampaignComplete()) { Say("The server closed."); return false; }
-        if (recoveries >= 2) throw new Problem("The game's server stopped three times in a short while. CONTINUE goes on at the chapter you had reached. Log: " + m_serverLog);
-        ++recoveries;
-        recoveredAt = DateTime.UtcNow;
+        // Asked for by the server at a chapter's end: no fault.
+        string go = DataFile("fresh-go.txt");
+        bool fresh = File.Exists(go);
+        foreach (string file in new[] { go, DataFile("fresh.txt") }) try { File.Delete(file); } catch (Exception) { }
+        m_memoryAt = DateTime.UtcNow;   // not while everything loads
+        m_lowFor = 0;
+        fresh = fresh && !File.Exists(go);   // cannot be deleted: counted as a fault, so that this ends
+        if (!fresh && recoveries >= 2) throw new Problem("The game's server stopped three times in a short while. CONTINUE goes on at the chapter you had reached. Log: " + m_serverLog);
+        if (!fresh) { ++recoveries; recoveredAt = DateTime.UtcNow; }
         if (m_host != null) m_host.Ready = false;
         ShowSplash();
-        Say("The server stopped (code " + m_server.ExitCode + "). Starting it again...");
+        Say(fresh ? "Loading the next chapter with a fresh start..." : "The server stopped (code " + m_server.ExitCode + "). Starting it again...");
         // Who chose to leave in the same moment stays out.
         foreach (int player in m_clients.Keys.ToArray())
             if (m_clients[player].HasExited && File.Exists(PlayerFile(player, "left.txt")))

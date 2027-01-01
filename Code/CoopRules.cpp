@@ -4576,6 +4576,8 @@ void CCoopRules::EndLevel(const string& next)
         m_levelEnding = true;
         CryLogAlways("[CrysisCoop] COOP level end next=%s map=%s carried=%u", next.c_str(), map, unsigned(s_carried.size()));
         KeepTeamInventory(map);
+        // The launcher ends this server; if it does not, the server ends itself and the launcher starts it again as after a fault.
+        if (SplitScreen::FreshStart(map)) { framework->ExecuteCommandNextFrame("quit"); return; }
         string command;
         command.Format("map %s%s", map, framework->IsImmersiveMPEnabled() ? " x" : "");
         framework->ExecuteCommandNextFrame(command.c_str());

@@ -212,6 +212,58 @@ public partial class Driver
     // Only changing chapters, again and again: does every change keep more memory, or is it kept once and used again?
     void ChaptersGroup() { Chapters(4, 5); }
     void ChaptersOneGroup() { Chapters(1, 3); }   // alone: do the others, their suits and the medium textures matter?
+    // The fresh start between two chapters, asked for every time (-FreshStart 2): new programs, the right chapter, everybody in, weapons kept.
+    void FreshGroup()
+    {
+        m_more = " -FreshStart 2";
+        try
+        {
+            Together("fresh start", 2, () =>
+            {
+                string old = m_syncServer.Newest().Level, now = null;
+                foreach (string next in new[] { "rescue", "ice" })
+                {
+                    string chapter = next;
+                    Point("fresh " + chapter, () =>
+                    {
+                        Thread.Sleep(15000);   // the launcher looks every 10 seconds
+                        Func<int[]> programs = () => Mine().Where(p => p.ProcessName.StartsWith("CrysisSplit") || p.ProcessName.StartsWith("CrysisHeadless")).Select(p => p.Id).ToArray();
+                        int[] before = programs();
+                        string stored = Weapons("stored");
+                        m_launcher.Mark(); m_server.Mark();
+                        var watch = Stopwatch.StartNew();
+                        Server("split_test next " + chapter);
+                        m_launcher.Need("Loading the next chapter with a fresh start", 60, "the launcher did not start afresh");
+                        stored = Weapons("stored");
+                        m_scenes.Clear();
+                        // A new server does not know yet that it has to write down places.
+                        m_syncServer.Delete();
+                        foreach (SyncFile file in m_syncWindow) file.Delete();
+                        while (true)
+                        {
+                            Thread.Sleep(5000);
+                            if (watch.Elapsed.TotalSeconds > 420) throw new Fail("not everybody is in the next chapter after 7 minutes");
+                            if (watch.Elapsed.TotalSeconds > 40) Server("split_test sync 28800\r\nsplit_test safe 1");
+                            SyncFrame server = m_syncServer.Newest();
+                            if (server == null || server.Level == old || Sync.Now - server.At > 3000) continue;
+                            if (m_syncWindow.Select(w => w.Newest()).All(w => w != null && w.Level == server.Level && Sync.Now - w.At < 3000)) { now = server.Level; break; }
+                        }
+                        double took = watch.Elapsed.TotalSeconds;
+                        NoScene();
+                        int[] after = programs();
+                        string read = Weapons("read"), fault = Line(m_launcher.Last(@"(dropped out|Starting it again|ERROR)[^\r\n]*"), "");
+                        Spot[] spots = Spots();
+                        bool alive = spots[1] != null && spots[1].Alive && spots[2] != null && spots[2].Alive;
+                        bool right = now.IndexOf(chapter, StringComparison.OrdinalIgnoreCase) >= 0;
+                        old = now;
+                        Check("fresh " + chapter, right && alive && read != "" && (stored == "" || stored == read) && after.Length == 3 && !after.Intersect(before).Any() && fault == "", now + " after " + (int)took + " s, " + after.Length + " programs, " + after.Intersect(before).Count() + " of them old; " + (alive ? "both alive" : "NOT both alive") + "; " + (fault == "" ? "no fault in the launcher's log" : fault) + "; weapons stored: " + stored + " read: " + read);
+                    });
+                }
+            });
+        }
+        finally { m_more = ""; }
+    }
+
     // One player in Harbor, which has about 30 frames a second with one window and with four: processor or graphics card?
     void HarborGroup()
     {

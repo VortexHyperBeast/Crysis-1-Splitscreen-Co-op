@@ -27,6 +27,14 @@ static class Native
     [StructLayout(LayoutKind.Sequential)] public struct Message { public IntPtr Window; public int Id; public IntPtr W, L; public int Time, X, Y, Private; }
     [DllImport("user32.dll")] public static extern bool PeekMessageW(out Message message, IntPtr window, int first, int last, int remove);
     [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr window);
+    [StructLayout(LayoutKind.Sequential)] struct Memory { public uint Size, Load; public ulong Ram, FreeRam, Limit, FreeLimit, Address, FreeAddress, Extended; }
+    [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Memory memory);
+    // What Windows can still hand out, page file included, in MB. -1 = it does not say.
+    public static long FreeMemory()
+    {
+        var memory = new Memory { Size = (uint)Marshal.SizeOf(typeof(Memory)) };
+        return GlobalMemoryStatusEx(ref memory) ? (long)(memory.FreeLimit >> 20) : -1;
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct Device

@@ -7,20 +7,26 @@
 - The meshes themselves are small (under 3 MB in all). That the graphics driver keeps far more for each is a guess; the server, which draws nothing, hardly grows.
 - Nothing crashed with 14 changes in one session on the test handheld. Free memory there went down to 389 MB once and came back by itself.
 
-## What the next build measures
-- `split_test memory`: each heap (used and holes), pieces that belong to no heap (driver), kinds of meshes. `split_test memory free`: does tidying the heaps give anything back?
-- `chapters1`: one player alone, to see whether the others, their suits or the medium textures matter.
-- Holes in the heaps: tidy up after every chapter load, one call, nothing to see for players. Pieces of no heap: the driver holds them for meshes that the engine forgot; only a new start of the window helps.
+## Group chapters1 on test181 (one player, 8 changes, three visits to the same chapter)
+- It grows with one player as well: 2317, 2632, 2795 MB (54 a change); the server 1. So not the other windows, suits or medium textures.
+- Tidying the heaps gives back 32 MB once: no help. Holes are 115 MB of the 477.
+- Blocks in use: heap 00 (the one of Windows itself) +102 MB in 156,000 blocks; on the server +25 blocks. Our code takes its memory from the engine's heap (04), so these come from drawing: Direct3D or the graphics driver, most likely for things the engine never gave back.
+- The meshes that pile up are all of one kind, "OcclusionProxy": 282, 717, 1152, that is 435 every three chapters, and their names are garbage, so their objects are gone. Small themselves; what Direct3D keeps for them is not known.
 
-## The fallback, NOT built
-When the PC runs out of memory, a chapter begins with a fresh start of the server and all windows. The way exists: after a lost server the launcher already starts everything again at the chapter reached, with names, pads, places, suits and weapons (`team.cfg`), and players on other PCs come back by themselves.
-1. The launcher looks once every 10 s at what Windows can still give (`GlobalMemoryStatusEx`, the limit with the page file, not only the free RAM). Below 2 GB it writes `fresh.txt` for the server.
-2. `CCoopRules::EndLevel` finds it: weapons and the new chapter are written as now, then the server ends instead of `map ...`.
-3. The launcher starts again as after a lost server, but with its own words ("Loading the next chapter") and without counting it as a failure.
-4. Switch in the pause menu and `-FreshStart 0`. Never in the middle of a chapter.
+## What the next build measures (group chapters1 again)
+- `block;` lines: who made the blocks of each heap (the class address at a block's beginning names the program file).
+- `split_test memory drop`: takes the forgotten OcclusionProxy meshes away and measures before and after. If that gives much back and nothing breaks, it becomes the repair at every chapter change.
+
+## The fallback, WRITTEN, never run (compiled only)
+When the PC runs out of memory, a chapter begins with a fresh start of the server and all windows, the way that a lost server takes already, with names, pads, places, suits and weapons (`team.cfg`). Players on other PCs come back by themselves.
+1. The launcher looks every 10 s at what Windows can still give (`GlobalMemoryStatusEx`, page file included). Below 1 GB three times in a row: `fresh.txt`.
+2. `CCoopRules::EndLevel` asks `SplitScreen::FreshStart`: chapter and weapons are written, then `fresh-go.txt`.
+3. The launcher ends the server and starts everything at that chapter ("Loading the next chapter with a fresh start..."), not counted as a fault. Should it not answer, the server ends itself and is started again as after a fault.
+4. `-FreshStart 0` = never, 2 = every time (group `fresh`, 2 players, 10 minutes). Never inside a chapter.
 
 Risks
 - A load of about 24 s becomes an estimated 40 to 60 s, and the windows close for a moment: the launcher's picture has to cover the whole screen.
 - Online, a guest whose launcher does not come back in time loses the place. Chat and votes of that moment are gone.
 - Weapons, downed players and vehicles at the chapter's end: same state as CONTINUE, which is tested; the combination with a chapter change is not.
-- A new start of everything is a bigger danger for the evening than 2 GB on a PC that has them. So: only below the limit, and built only if the measurement says that nothing smaller helps.
+- A new start of everything is a bigger danger for the evening than 2 GB on a PC that has them. So: only below the limit.
+- Only the host's PC is looked at; a guest's PC that runs out of memory is not helped.

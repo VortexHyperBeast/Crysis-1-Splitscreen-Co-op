@@ -65,7 +65,7 @@ fed by its own pad.
 
 - Frame rate (test179 against test178: no clear change; with 4 players the graphics chip is the limit at 94-97 %, our parts take about 2 ms of a server frame and 0.6 ms of a window's): `Code/SplitCost.h` = what our parts cost a frame, line `[SplitTest] COST` every 30 s with `-TestHelpers`; driver group `speed` (20 min) compares builds. A missing pad is asked for through `AskOwnPad` only, never `g_getState` directly.
 
-- Memory: each window keeps 41-56 MB more per chapter change (test179), engine meshes that nobody frees; what is known, measured next and the fallback: `docs/memory-plan.md`.
+- Memory: each window keeps 41-56 MB more per chapter change, with one player too (test181); most likely Direct3D/driver memory, suspect = forgotten `OcclusionProxy` meshes: `docs/memory-plan.md`. Fallback written, never run: fresh start of everything at a chapter change below 1 GB left (`LookAtMemory` in Launcher.cs, `SplitScreen::FreshStart`, `-FreshStart 0/1/2`). Driver groups `chapters1`, `fresh`, `harbor`.
 
 ## Next steps
 1. test178: `vehdeath -Levels village,harbor,sphere`, `edge`, `edgeonline`, `online` (an enemy to shoot at), `suit` (all six looks by the menu), `squad` (Psycho in the seat).
