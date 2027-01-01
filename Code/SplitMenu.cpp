@@ -2018,6 +2018,14 @@ void CSplitMenu::UpdateTestMouse()
             test.next = now + atoi(to) / 1000.0f;
             return;
         }
+        // "menu return": what the YES after BACK TO MENU in the game's own Esc menu sends; the mouse cannot aim at it in a small view.
+        if (!stricmp(verb, "menu") && read >= 2 && !stricmp(from, "return"))
+        {
+            CFlashMenuObject* menu = g_pGame ? g_pGame->GetMenu() : nullptr;
+            CryLogAlways("[SplitTest] MOUSE menu return: %s, Esc menu %s", menu ? "sent" : "no menu", menu && menu->IsOnScreen(CFlashMenuObject::MENUSCREEN_FRONTENDINGAME) ? "open" : "NOT open");
+            if (menu) menu->HandleFSCommand("Return", "");
+            return;
+        }
         if (!stricmp(verb, "key") && read >= 2)
         {
             static const struct { const char* name; int scan; bool extended; } keys[] = { { "esc", 0x01, false }, { "enter", 0x1C, false }, { "f2", 0x3C, false },

@@ -879,6 +879,46 @@ public partial class Driver
         });
         CloseGame();
     }
+    // Started from the main menu with four players (three where another controller takes a place); player 1 leaves by the game's own Esc menu: the others close, the main menu comes back.
+    void BackToMenuGroup()
+    {
+        int players = Math.Min(4, m_pads.Most);
+        if (players < 2) throw new NotRun("needs at least 2 free controller places");
+        m_pads.Connect(players);
+        Settings(players, 0, 1, 1);
+        Point("back start", () =>
+        {
+            Launch(LauncherExe, "-TestHelpers");
+            MenuUp();
+            OpenSetup();
+            m_menu.Mark();
+            m_pads.Tap(0, Xbox360Button.A);
+            m_menu.Need(@"\[SplitScreen\] Menu START:", 8, "START GAME did not react");
+            InGame(players);
+            SkipByAll();
+            Settle();
+            int windows = Process.GetProcessesByName("CrysisSplitScreen").Length;
+            Point("back to menu", () =>
+            {
+                DateTime left = DateTime.UtcNow;
+                m_player[1].Mark();
+                KeyOne(0x01, 120, false);
+                Thread.Sleep(2500);
+                string picture = Shot("esc-menu");
+                MouseIn(1, "menu return");
+                Match sent = m_player[1].Need(@"\[SplitTest\] MOUSE menu return: ", 5, "the window did not answer (needs test184 or later)");
+                m_launcher.Need("Player 1, the host, left", 40, "the launcher did not end the game");
+                m_menu.Fresh(left);
+                m_launcher.Need("Back to the menu", 60, "the menu did not come back");
+                MenuUp();
+                int after = Process.GetProcessesByName("CrysisSplitScreen").Length;
+                bool server = Process.GetProcessesByName("CrysisHeadlessServer").Length != 0;
+                Check("back to menu by Esc, " + players + " players", windows == players && after == 1 && !server && sent.Value.IndexOf("NOT open") < 0,
+                    windows + " windows before, " + after + " after (1 = the menu), server " + (server ? "still runs" : "ended") + "; " + sent.Value + "; menu back after " + (int)(DateTime.UtcNow - left).TotalSeconds + " s; picture " + picture);
+            });
+        });
+        CloseGame();
+    }
     // The dead come back by themselves after 15 s; "revive" only helps who lies on the ground.
     void Alive(int player)
     {
@@ -1514,6 +1554,47 @@ public partial class Driver
         }
         throw new NotRun("not everybody is alive and on foot after 40 s");
     }
+    // The player kills an enemy with their own trigger. Proof: the server counts this player's hits and the health going down, and the enemy
+    // is dead in every window.
+    string[] Kill(int player)
+    {
+        Log log = ServerNow();
+        for (int p = 1; p <= 4; ++p) m_player[p].Mark();
+        Server("split_test open " + player);
+        if (log.Wait(@"\[SplitTest\] open: Player" + player + " at ", 8) == null) throw new NotRun(Line(log.Last(@"\[SplitTest\] open"), "no answer to \"open\": the build is older than test184"));
+        Thread.Sleep(3000);
+        Server("split_test shoot " + player + " 40");
+        Match enemy = log.Wait(@"\[SplitTest\] shoot[ :]", 6);
+        if (enemy == null || enemy.Value.IndexOf(" with ") < 0) throw new NotRun(Line(enemy, "no answer to \"shoot\""));
+        Thread.Sleep(1500);
+        Server("split_test aim " + player + " 36");
+        Thread.Sleep(1000);
+        Match dead = null;
+        string picture = "";
+        for (int i = 0; i < 28 && dead == null; ++i)
+        {
+            m_pads.Trigger(Slot(player), true, true);
+            Thread.Sleep(500);
+            if (i == 1) picture = Shot("player-" + player + "-shoots");
+            m_pads.Trigger(Slot(player), true, false);
+            dead = log.Wait(@"\[SplitTest\] enemy \S+ health \d+ -> (0|-\d+)", 0.4);
+            if (i % 7 == 6) { m_pads.Tap(Slot(player), Xbox360Button.X, 100); Thread.Sleep(2500); }
+        }
+        Thread.Sleep(5000);
+        Match[] hits = log.All(@"\[SplitTest\] enemy hit by Player" + player + ":");
+        Server("split_test stop");
+        string text = enemy.Value + "; " + hits.Length + " hits by player " + player + ", health: " + string.Join(", ", log.All(@"\[SplitTest\] enemy \S+ health ").Select(m => Regex.Match(m.Value, @"-?\d+ -> -?\d+").Value));
+        if (dead == null) return new[] { hits.Length == 0 ? "FAIL" : "LOOK", "the enemy did not fall: " + text + "; picture " + picture };
+        bool all = true;
+        for (int p = 1; p <= 4; ++p)
+        {
+            Match seen = m_player[p].Last(@"\[SplitTest\] ENEMY .* in this window: ");
+            all = all && seen != null && Regex.IsMatch(seen.Value, @"health=(0|-\d+) ");
+            text += "; window " + p + ": " + (seen == null ? "no answer" : seen.Value.Substring(seen.Value.IndexOf("window: ") + 8));
+        }
+        return new[] { all && hits.Length > 0 ? "PASS" : "FAIL", text + "; picture " + picture };
+    }
+    void Result(string point, string[] found) { Result(point, found[0], found[1]); }
     void ReviveBy(int helper, int hurt)
     {
         Point("online 2 player " + helper + " revives player " + hurt, () =>
@@ -1634,27 +1715,7 @@ public partial class Driver
             Check("online 2 player 3 throws a grenade", thrown != null, Line(thrown, "the server still counts 3"));
             Thread.Sleep(5000);
         });
-        Point("online 2 player 3 shoots an enemy", () =>
-        {
-            Log log = ServerNow();
-            Server("split_test shoot 3 25");
-            Match enemy = log.Wait(@"\[SplitTest\] shoot[ :]", 6);
-            if (enemy == null || enemy.Value.IndexOf(" with ") < 0) throw new NotRun(Line(enemy, "no answer to \"shoot\""));
-            Match over = null;
-            string picture = "";
-            for (int i = 0; i < 20 && over == null; ++i)
-            {
-                m_pads.Trigger(Slot(3), true, true);
-                Thread.Sleep(500);
-                if (i == 1) picture = Shot("player-3-shoots");
-                m_pads.Trigger(Slot(3), true, false);
-                over = log.Wait(@"shoot ended \(someone is gone", 0.4);
-            }
-            Server("split_test stop");
-            int health = Places()[3].Health;
-            if (over != null && health > 0) Result("online 2 player 3 shoots an enemy", "PASS", "the enemy is gone, player 3 has health " + health);
-            else Result("online 2 player 3 shoots an enemy", "LOOK", "the enemy did not fall (it moves, the driver does not aim); does player 3's view, bottom left, fire? " + picture);
-        });
+        Point("online 2 player 3 shoots an enemy", () => Result("online 2 player 3 shoots an enemy", Kill(3)));
         ReviveBy(1, 3);
         ReviveBy(4, 1);
         Point("online 3 vehicle", () =>
@@ -2327,7 +2388,7 @@ public partial class Driver
         {
             m_pads = new Pads();
             Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "front", FrontGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "squad", SquadGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "engine", EngineGroup }, { "speed", SpeedGroup }, { "light", LightGroup }, { "edge", EdgeGroup }, { "edgeonline", EdgeOnlineGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "endurance", EnduranceGroup }, { "enduronline", EnduranceOnlineGroup }, { "chapters", ChaptersGroup }, { "chapters1", ChaptersOneGroup }, { "harbor", HarborGroup }, { "fresh", FreshGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "chat", ChatGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "front", FrontGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "back", BackToMenuGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "squad", SquadGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "engine", EngineGroup }, { "speed", SpeedGroup }, { "light", LightGroup }, { "edge", EdgeGroup }, { "edgeonline", EdgeOnlineGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "endurance", EnduranceGroup }, { "enduronline", EnduranceOnlineGroup }, { "chapters", ChaptersGroup }, { "chapters1", ChaptersOneGroup }, { "harbor", HarborGroup }, { "fresh", FreshGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "chat", ChatGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);
