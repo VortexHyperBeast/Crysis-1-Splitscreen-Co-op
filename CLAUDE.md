@@ -53,7 +53,7 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2027-01-01)
-- **Newest build: test176** (565a553, scans clean, not run in the game yet). test175 (5278a3e): onlinemenu, names, controls pass; online 1 FAIL (getting into a car, most likely the test), chat 15 FAIL, edge groups failed by the script. Newest build with a finished round: test171.
+- **Newest build: test176** (565a553, scans clean): setup, skips pass, chat 16 of 19 (the 3 were the test's mistakes); squad, vehicles, online are running. test175 (5278a3e): onlinemenu, names, controls pass; online 1 FAIL (getting into a car, most likely the test), chat 15 FAIL, edge groups failed by the script. Newest build with a finished round: test171.
 - **Release candidate of split-screen alone: test153** (`release-0.1.0-beta` in the project files). The owner publishes; then `docs/release/README-main.md` and `THIRD_PARTY-main.md` go to `main`, after the owner's OK.
 - Seen working in the game by the test driver (virtual pads, one PC; online = two launchers on that PC with made-up delay and loss): split-screen 1-4 players, start from Steam, menus, skips, CONTINUE, leave and come back, scopes (test153); online hosting, joining by 6 digits, lobby, names and list, button names, suits, controls page, all revives, people far apart (test169-171); vehicles 84 of 96 points (test171).
 - Built, not seen in the game yet (test172): out of boats and helicopters (`CCoopPlayer::LinkToVehicle`), a nearly standing car hurts nobody beside it (`OnCollision`), a standing car with a driver is corrected in all windows (`SendParkChecks`), test clicks.
@@ -66,7 +66,8 @@ fed by its own pad.
 ## Next steps
 1. test176: groups `chat`, `squad`, `vehicles` with the gun and First_Jeep, `online`, `edge`, `edgeonline`, `engine` point 3, `vehdeath`, `endurance`, `enduronline`. Real cause, fix, one build.
 2. Squad looks for SUIT (`Body` in `SplitLook.cpp`: the story bodies as `fileModel`, seen by the others only): in test176, not in the menu until driver group `squad` has passed; then raise `kOffered` in `SplitLook.h`.
-3. `docs/two-pc-test.md` with the final build's link, for the owner.
+3. Check list of the build after test176: whole group `chat` again (fc993fd), its pictures to the project files `chat/` (the lobby picture shows addresses: crop before it goes anywhere).
+4. `docs/two-pc-test.md` with the final build's link, for the owner.
 - The owner is away from 2027-01-01 for about a day: no questions, the last build must be a stable one.
 
 ## Choices made for the owner
