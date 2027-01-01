@@ -1913,10 +1913,13 @@ void CCoopRules::SendParkChecks()
     while (IVehicle* vehicle = vehicles->Next())
     {
         IEntity* entity = vehicle->GetEntity();
-        if (!entity || !entity->GetGuid() || entity->IsHidden() || entity->GetParent()) continue;
+        if (!entity || !entity->GetGuid()) continue;
         const Vec3 pos = entity->GetWorldPos();
         const Quat turn = entity->GetWorldRotation();
         auto found = m_parked.find(entity->GetId());
+        // Hidden ones are remembered too: brought out somewhere else than where the level has them, they count as moved. Without
+        // that a window that joined later kept them at the level's place, 360 to 1000 m off (test194, latejoin).
+        if (found != m_parked.end() && (entity->IsHidden() || entity->GetParent())) continue;
         if (found == m_parked.end())
         {
             Parked& fresh = m_parked[entity->GetId()];

@@ -215,7 +215,7 @@ public partial class Driver
                 double off = s == null || w == null ? 9999 : Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (Number(s[i]) - Number(w[i])) * (Number(s[i]) - Number(w[i]))));
                 bool hidden = s != null && w != null && s[5] != w[5];
                 good = good && off < 2 && !hidden;
-                text += vehicle.Class + " (" + vehicle.Kind + ") " + (off > 9000 ? "MISSING" : off < 2 ? "fine" : Text(off) + " m OFF") + (hidden ? ", HIDDEN ON ONE SIDE" : "") + "; ";
+                text += vehicle.Class + " (" + vehicle.Kind + (vehicle.Hidden ? ", was hidden" : "") + ") " + (off > 9000 ? "MISSING" : off < 2 ? "fine" : Text(off) + " m OFF") + (hidden ? ", HIDDEN ON ONE SIDE" : "") + "; ";
             }
             Check(name, good, "player " + player + " was away while these were moved: " + text);
         });
@@ -357,7 +357,8 @@ public partial class Driver
         Thing car = null;
         try { car = Vehicles().Where(v => Usable(v) && v.Kind == "land" && v.Seats.Count(s => !s.Locked) >= 2).OrderBy(v => v.Hidden).FirstOrDefault(); } catch (NotRun) { }
         if (car == null) Result("onlinefaults guest's window killed in a seat", "NOT RUN", "no list of vehicles in this build, or no free car");
-        else if (Point("onlinefaults car", () => { PlaceIt(car); car = Again(car); }))
+        // Somebody of the team stays in it: an empty car far from everybody is no place to come back to (test194).
+        else if (Point("onlinefaults car", () => { PlaceIt(car); car = Again(car); string bad = Put(2, car, car.Wheel.Number); if (bad != "") throw new NotRun(bad); }))
             SeatAgain("onlinefaults guest's window killed in a seat", car, 3, car.Seats.First(s => !s.Locked && !s.Driver).Number, true, false);
         if (car != null) { Spot[] at = Spots(); foreach (int p in All) if (at[p].Vehicle != "none") { Use(p); Thread.Sleep(2000); } }
         Point("onlinefaults all four die", () =>

@@ -18,6 +18,8 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - It took about 100 seconds at 170 ms and 3 % loss, and on test194 to test196 the check above closed such a window again each time until the player stayed out. A window that was just opened now gets two minutes, and the launcher tries up to ten times.
 - The server now tells a joining window only the settings that differ, not every setting of the engine. That should make joining faster; not measured yet.
 
+- Vehicles that the level keeps hidden and brings out somewhere else now stand at the right place for a player who joins later (compiled only).
+
 ## When the PC runs out of memory (tested on test185 and test187, with a raised limit)
 - The engine keeps about 50 MB more in every window for each chapter. If Windows has less than 1 GB left to give, the next chapter now begins with a fresh start of the whole game: same players, pads and weapons, a longer loading time. Never inside a chapter. `-FreshStart 0` switches it off. Tested on test185 by asking for the restart every time: four players on one PC, and two launchers on one PC.
 - While the windows are closed for it, the screen says "Starting the next chapter" and "Restarting the game to free up memory". Players on other PCs read it too; their windows close at once and no longer stand still first (tested on test188).
