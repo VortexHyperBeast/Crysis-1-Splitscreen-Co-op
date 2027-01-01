@@ -53,7 +53,7 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2027-01-01)
-- **Newest finished round: test177** (c04bf0d, driver 73c69e9, scans clean), no FAIL: setup 9, skips 10, online 10 (1 not run: no enemy there), chat 19, squad 12, suit 7, vehicles 52 (village, sphere; all second weapons fire). endurance and enduronline on test177: PASS, nobody dropped. test179: setup 9, skips 10, `chapters` without a drop-out, but every window keeps 41-56 MB more per chapter change, cause open (`docs/memory-plan.md`). test182: `fresh` PASS with 2 players, skips 10, BACK TO MENU by Esc with one window. Newest build: test184 (tests only: a guest kills an enemy, `back`, `freshonline`).
+- **Newest finished round: test177** (c04bf0d, driver 73c69e9, scans clean), no FAIL: setup 9, skips 10, online 10 (1 not run: no enemy there), chat 19, squad 12, suit 7, vehicles 52 (village, sphere; all second weapons fire). endurance and enduronline on test177: PASS, nobody dropped. test179: setup 9, skips 10, `chapters` without a drop-out, but every window keeps 41-56 MB more per chapter change, cause open (`docs/memory-plan.md`). test182: `fresh` PASS with 2 players, skips 10, BACK TO MENU by Esc with one window. test184: `online` 11 of 11 (a guest kills an enemy: hits counted on the server, dead in all windows), `back` PASS with 4 windows. Newest build: test185 (row LIGHTER GRAPHICS WITH 4 PLAYERS, a gun instead of bare hands when a chapter begins).
 - **Release candidate of split-screen alone: test153** (`release-0.1.0-beta` in the project files). The owner publishes; then `docs/release/README-main.md` and `THIRD_PARTY-main.md` go to `main`, after the owner's OK.
 - Seen working in the game by the test driver (virtual pads, one PC; online = two launchers on that PC with made-up delay and loss): split-screen 1-4 players, start from Steam, menus, skips, CONTINUE, leave and come back, scopes (test153); online hosting, joining by 6 digits, lobby, names and list, button names, suits, controls page, all revives, people far apart (test169-171); vehicles 84 of 96 points (test171).
 - Built, not seen in the game yet (test172): out of boats and helicopters (`CCoopPlayer::LinkToVehicle`), a nearly standing car hurts nobody beside it (`OnCollision`), a standing car with a driver is corrected in all windows (`SendParkChecks`), test clicks.
@@ -71,7 +71,7 @@ fed by its own pad.
 - Harbor runs at about 33 frames a second even with one player (test182: graphics chip 71 %, our parts about 1 ms of 30): one thread of the engine is most likely the limit. The game without the mod was not measured (that would start single player). Left as it is.
 
 ## Next steps
-1. test185: `starts`, `fresh` (4 players), `freshonline`, `light`, `setup`, `skips`; `online` (point "player 3 shoots an enemy" proves the kill on the server and in all windows), `back` (Esc menu, BACK TO MENU with 3-4 windows); still to run: `vehdeath`, `light` and the other vehicle groups. Suits are done (test181).
+1. test185: `starts`, `fresh` (4 players), `freshonline`, `light`, `setup`, `skips`; on test184 run `vehdeath` and the other vehicle and online groups. When `fresh` and `freshonline` pass: `m_fresh = 1`. Suits are done (test181).
 2. Second weapons sit on RB in vehicles; LT is the suit menu.
 3. CHANGELOG and `docs/two-pc-test.md` with the final build's link, for the owner.
 - The owner is away from 2027-01-01 for about a day: no questions, the last build must be a stable one.
