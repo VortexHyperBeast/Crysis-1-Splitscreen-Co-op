@@ -351,7 +351,7 @@ public partial class Driver
                     }
                     int back = guest.All("dropped out").Length;
                     if (stays && own.Any(File.Exists)) throw new NotRun("the guest's windows did not wait between the chapters, nothing was made to fail; " + state);
-                    Check(name, stays ? back == 2 : back == 0, "everybody there after " + (int)watch.Elapsed.TotalSeconds + " s, " + back + " windows of the guest had to come back; " + state);
+                    Check(name, stays ? back == 2 : back == 0, "everybody there after " + (int)watch.Elapsed.TotalSeconds + " s, " + back + " windows of the guest had to come back; " + state + "; " + string.Join("; ", All.Select(p => "player " + p + ": " + Line(m_player[p].Last(@"In the chapter after[^\r\n]*"), "no line"))));
                 });
                 if (!there) break;
                 Thread.Sleep(20000);

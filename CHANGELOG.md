@@ -9,7 +9,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - Nothing changes where the gun already has its own seat (jeeps, trucks, boats, helicopter, VTOL) or where there is only one seat (anti-air tank).
 
 ## A window that stays between two chapters (compiled only)
-- Once (test187, online, after 70 minutes) both windows of a guest did not follow into the next chapter and stayed like that. Why the game stopped there is not known. Such a window now closes by itself after about a minute and a half and comes back into the new chapter, with the player's weapons.
+- Once (test187, online, after 70 minutes) both windows of a guest did not follow into the next chapter and stayed like that. Why the game stopped there is not known. Such a window now closes by itself once nothing has moved on for 10 seconds (the loading never counts) and comes back into the new chapter, with the player's weapons.
 
 ## When the PC runs out of memory (tested on test185 and test187, with a raised limit)
 - The engine keeps about 50 MB more in every window for each chapter. If Windows has less than 1 GB left to give, the next chapter now begins with a fresh start of the whole game: same players, pads and weapons, a longer loading time. Never inside a chapter. `-FreshStart 0` switches it off. Tested on test185 by asking for the restart every time: four players on one PC, and two launchers on one PC.
