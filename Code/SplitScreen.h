@@ -164,4 +164,7 @@ float LobbyEnded();
 // The downed panel, drawn by the split menu (the Flash panel needs a file built from the game's paks).
 struct DownedPanel { bool shown = false; int seconds = 0; int percent = 0; };
 DownedPanel& Downed();
+// Outside the mission (ForbiddenArea.lua): seconds until it hurts, 0 = it does; older than 3 s no longer counts.
+struct EdgePanel { int seconds = -1; float at = 0; };
+EdgePanel& Edge();
 }

@@ -54,6 +54,9 @@ powershell -ExecutionPolicy Bypass -File scripts\split-drive.ps1 -Crysis <folder
    **suit** (about 12 minutes; needs a build with `Code/SplitLook.cpp`): SUIT in the pause menu, both windows, arms, firing, down, revive, death,
    not in a seat, coming back, next chapter. LOOK lines need eyes: no T-pose, gun in the hand, Korean arms. By hand once: the four suit modes
    and cloak (switch while cloaked: it changes after the cloak), ladder, swimming, a scene.
+   **edge**, **edgeonline** (about 6 and 9 minutes; need a build with "EDGE" lines): over the mission's edge on foot and by car, in splitscreen and as
+   a guest: the warning is on that player's screen with a countdown, damage only after it, turning back ends it, no damage while down, a revive
+   out there works. Pictures "edge-...": the warning only in that player's view, nothing on top of it.
 5. Last, in this order: **vehicles, vehdeath, latejoin, seats, guns, vehback, onlinefaults, vehonline, count** (every kind of vehicle: seats, guns, driving, getting out; deaths in seats and wrecks). "Badly hurt in the seat"
    (builds with the lobby): in ground vehicles they get out and go down beside it; in aircraft and boats they die, LOOK is right there.
 

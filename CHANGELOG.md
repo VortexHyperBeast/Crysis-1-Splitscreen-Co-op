@@ -2,6 +2,10 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## The mission's edge (not in the game yet, compiled only)
+- Whoever leaves the mission area now sees YOU ARE LEAVING THE MISSION with a countdown in their own view. Damage starts only after it. On test172 a player was hurt at once, without a word.
+- No damage out there while down or in a scene, so a teammate can revive there; after getting up the countdown starts again.
+
 ## Text chat for online co-op (own branch, not in the game yet)
 - Players with a keyboard press **Y** (the game's own chat key) to write, ENTER sends, ESC cancels. Everybody sees the messages, with the sender's name in their colour, also in the lobby, in scenes and while down.
 - While typing the game hears no key; whatever was held is let go. The line closes by itself after a level change, a checkpoint, a lost connection or ALT+TAB.

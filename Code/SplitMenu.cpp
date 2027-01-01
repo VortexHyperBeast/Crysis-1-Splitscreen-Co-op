@@ -3421,6 +3421,25 @@ void CSplitMenu::DrawOverlays()
         m_deadSince = 0;
         return;
     }
+    // Outside the mission: the server counts down, then it hurts.
+    SplitScreen::EdgePanel& edgeOf = SplitScreen::Edge();
+    if (edgeOf.seconds >= 0 && now - edgeOf.at < 3 && !SplitScreen::CinemaOn() && local && local->GetHealth() > 0)
+    {
+        const char* turn = "TURN BACK TO YOUR TEAM";
+        const float size = SplitArt::Fit(turn, 18, 740, square), edge[3] = {0.9f, 0.2f, 0.15f};
+        box(160, 92, "YOU ARE LEAVING THE MISSION", 24, edge);
+        DrawLabel(400, 164, "YOU ARE LEAVING THE MISSION", SplitArt::Fit("YOU ARE LEAVING THE MISSION", 24, 740, square), 0.95f, 0.3f, 0.25f, 1, true);
+        DrawLabel(400, 196, turn, size, 0.9f, 0.9f, 0.9f, 1, true);
+        char left[32];
+        if (edgeOf.seconds > 0) sprintf_s(left, "%d", edgeOf.seconds);
+        else sprintf_s(left, "DANGER");
+        DrawLabel(400, 222, left, 21, 0.95f, 0.75f, 0.3f, 1, true);
+        static int s_logged = -1;
+        static float s_loggedAt = -10;
+        if (edgeOf.seconds != s_logged || now - s_loggedAt > 3) CryLogAlways("[SplitScreen] EDGE warning on the screen, seconds=%d", edgeOf.seconds);
+        s_logged = edgeOf.seconds;
+        s_loggedAt = now;
+    }
     // Bled out: the game waits for fire before it respawns the player, and says nothing.
     CActor* actor = static_cast<CActor*>(local);
     if (!actor || actor->GetHealth() > 0 || actor->GetSpectatorMode() || framework->IsInLevelLoad())
