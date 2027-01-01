@@ -5,8 +5,8 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 ## When the PC runs out of memory (compiled only, not tested)
 - The engine keeps about 50 MB more in every window for each chapter. On trial and switched off; with `-FreshStart 1`, if Windows has less than 1 GB left to give, the next chapter begins with a fresh start of the whole game: same players, pads and weapons, a longer loading time. Never inside a chapter.
 
-## Nobody slides off at the start of Paradise (compiled only)
-- Where a scene puts the team down, players 2 to 4 now get ground that holds them. They were put in a row beside player 1, whatever was there; Paradise's opening ends on a mountainside, and on test184 they slid down and got hurt.
+## A gun in the hands at the start of a chapter (compiled only)
+- Whoever ended the last chapter with bare hands or binoculars, but owns a gun, starts the next one with the gun.
 
 ## Smoother play (not in the game yet, compiled only)
 - A controller that is switched off or has an empty battery is asked for four times a second instead of several times a frame. Windows can be slow to answer for a missing one.

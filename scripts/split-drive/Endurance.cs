@@ -353,10 +353,11 @@ public partial class Driver
             {
                 Spot[] from = begin, to = begin;
                 double way = 0;
-                for (int side = 0; side < 4 && way < 1; ++side) { from = Spots(); Walk(p, side, 1500); Thread.Sleep(700); to = Spots(); way = Way(from[p], to[p]); }
+                // A short step and back: Paradise begins on top of a cliff, and 1.5 s forward went over its edge (test184).
+                for (int side = 0; side < 4 && way < 0.5; ++side) { from = Spots(); Walk(p, side, 400); Thread.Sleep(500); to = Spots(); way = Way(from[p], to[p]); Walk(p, side ^ 1, 400); Thread.Sleep(700); }
                 double others = staying.Where(o => o != p).Max(o => Way(from[o], to[o]));
                 walks += "player " + p + " " + Text(way) + " m, others " + Text(others) + "; ";
-                if (way < 1 || others >= Math.Min(1, way / 2)) wrong += "player " + p + "'s own controls do not move them alone; ";
+                if (way < 0.5 || others >= Math.Min(0.5, way / 2)) wrong += "player " + p + "'s own controls do not move them alone; ";
             }
             string dead = string.Join(", ", staying.Where(p => begin[p] == null || begin[p].Health <= 0).Select(p => "player " + p));
             bool right = now.IndexOf(chapter, StringComparison.OrdinalIgnoreCase) >= 0, seen = !stored.Contains(" none"), same = !read.Contains(" none") && (!seen || stored == read);

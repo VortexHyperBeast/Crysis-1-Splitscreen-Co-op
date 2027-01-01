@@ -1716,17 +1716,12 @@ public:
         IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
         while (IActor* actor = actors->Next())
             if (actor->IsPlayer() && actor->GetHealth() > 0) players[actor->GetChannelId()] = static_cast<CActor*>(actor);
-        // The point is made for one player. Beside it there may be a cliff or a rock (Paradise's opening ends on a
-        // mountainside: players 2 to 4 slid down and got hurt): each of them gets ground that holds them.
         int index = 0;
-        std::vector<Vec3> taken;
         for (const auto& player : players)
         {
-            const Vec3 wanted = position + side * (1.5f * index) + Vec3(0, 0, 0.15f);
-            const Vec3 target = index++ ? CCoopRules::StandBeside(position + Vec3(0, 0, 0.15f), wanted, taken) : wanted;
-            taken.push_back(target);
+            const Vec3 target = position + side * (1.5f * index++) + Vec3(0, 0, 0.15f);
             Rules()->MovePlayer(player.second, target, angles);
-            CryLogAlways("[CrysisCoop] FLOW beam channel=%d x=%.3f y=%.3f z=%.3f moved=%.2f", player.first, target.x, target.y, target.z, target.GetDistance(wanted));
+            CryLogAlways("[CrysisCoop] FLOW beam channel=%d x=%.3f y=%.3f z=%.3f", player.first, target.x, target.y, target.z);
         }
         ActivateOutput(info, 0, true);
     }
