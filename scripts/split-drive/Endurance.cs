@@ -212,6 +212,25 @@ public partial class Driver
     // Only changing chapters, again and again: does every change keep more memory, or is it kept once and used again?
     void ChaptersGroup() { Chapters(4, 5); }
     void ChaptersOneGroup() { Chapters(1, 3); }   // alone: do the others, their suits and the medium textures matter?
+    // One player in Harbor, which has about 30 frames a second with one window and with four: processor or graphics card?
+    void HarborGroup()
+    {
+        m_speed.Clear();
+        m_speed.Add("players | moment | who | frames a second | middle, 95 %, 99 % frame, worst, ms | frames over 50 ms | processor cores | graphics card % | log lines a minute, ms each | the mod's parts, mean/worst ms a frame");
+        Together("harbor 1P start", 1, () =>
+        {
+            string now, level = m_syncServer.Newest().Level;
+            Server("split_test sync 1200");
+            if (level.IndexOf("harbor", StringComparison.OrdinalIgnoreCase) < 0) LoadNext("harbor", level, out now);
+            Thread.Sleep(8000);
+            m_scenes.Clear();
+            NoScene();
+            Server("split_test safe 1");
+            Thread.Sleep(15000);
+            Point("harbor 1P standing", () => Measure("harbor 1P ", "standing", 1, false));
+        });
+        File.WriteAllLines(Path.Combine(m_out, "harbor.txt"), m_speed);
+    }
     void Chapters(int players, int Rounds) { Together("chapters start", players, () =>
     {
         string[] tour = Levels.Length > 0 ? ChosenLevels : new[] { "village", "harbor", "ice" };
@@ -276,6 +295,23 @@ public partial class Driver
             foreach (Log log in logs) log.Mark();
             Server("split_test memory free");
             Thread.Sleep(15000);
+            // What the forgotten meshes hold: the same again, but without them.
+            Server("split_test memory held");
+            Thread.Sleep(10000);
+            foreach (Log log in logs) log.Mark();
+            Server("split_test memory drop");
+            Thread.Sleep(20000);
+            Result("chapters forgotten meshes", "LOOK", string.Join("; ", logs.Skip(1).Select((l, i) => "player " + (i + 1) + " " + Line(l.Last(@"\[SplitTest\] MEMORY proxies drop"), "says nothing") + ", " + Line(l.Last(@"\[SplitTest\] MEMORY drop "), "ended?"))));
+            foreach (Log log in logs) log.Mark();
+            Server("split_test memory after");
+            Thread.Sleep(35000);
+            foreach (int p in Enumerable.Range(1, players))
+            {
+                string after = Path.Combine(m_data, "Player" + p, "memory-after.txt"), held = Path.Combine(m_data, "Player" + p, "memory-held.txt");
+                if (File.Exists(after)) File.Copy(after, Path.Combine(m_out, "Player" + p + "-memory-after.txt"), true);
+                if (File.Exists(held)) File.Copy(held, Path.Combine(m_out, "Player" + p + "-memory-held.txt"), true);
+            }
+            Result("chapters without them", "LOOK", string.Join("; ", logs.Skip(1).Select((l, i) => "player " + (i + 1) + " " + Line(l.Last(FramesLine + ".*"), "says nothing"))) + "; windows " + Process.GetProcessesByName("CrysisSplitScreen").Length);
             Result("chapters tidied up", "LOOK", string.Join("; ", logs.Select((l, i) => (i == 0 ? "server" : "player " + i) + " " + Line(l.Last(@"\[SplitTest\] MEMORY free private"), "says nothing"))));
             Result("chapters memory", steady ? "PASS" : "LOOK", "in " + tour[0] + " at rest, every time: " + string.Join("; ", more.Select(m => m.Who + " " + string.Join(", ", m.All.Select(v => "" + (int)v)) + " MB (" + Number2(each(m.All)) + " a change)")));
         }
