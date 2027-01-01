@@ -53,21 +53,20 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2027-01-01)
-- **Newest build: test175** (5278a3e, scans clean, not run in the game yet); test172 (5e4b183, branch `claude/project-thread-ki7h9z`), scans clean, its main groups are run. Newest build with a finished round: test171.
+- **Newest build: test176** (565a553, scans clean, not run in the game yet). test175 (5278a3e): onlinemenu, names, controls pass; online 1 FAIL (getting into a car, most likely the test), chat 15 FAIL, edge groups failed by the script. Newest build with a finished round: test171.
 - **Release candidate of split-screen alone: test153** (`release-0.1.0-beta` in the project files). The owner publishes; then `docs/release/README-main.md` and `THIRD_PARTY-main.md` go to `main`, after the owner's OK.
 - Seen working in the game by the test driver (virtual pads, one PC; online = two launchers on that PC with made-up delay and loss): split-screen 1-4 players, start from Steam, menus, skips, CONTINUE, leave and come back, scopes (test153); online hosting, joining by 6 digits, lobby, names and list, button names, suits, controls page, all revives, people far apart (test169-171); vehicles 84 of 96 points (test171).
 - Built, not seen in the game yet (test172): out of boats and helicopters (`CCoopPlayer::LinkToVehicle`), a nearly standing car hurts nobody beside it (`OnCollision`), a standing car with a driver is corrected in all windows (`SendParkChecks`), test clicks.
 - Never run: two real PCs, a real VPN, Windows' firewall question, 4K screen, a full playthrough by people.
 
-- test172, group `vehicles`: 85 PASS, 4 FAIL; out of boats and helicopters, US_tank pass. Three of the FAILs ("passenger 2-6 m off for 5 s") were the comparison's own mistake (`Sync.cs`: a moment on foot between two seats never ended; reproduced in `scripts/sync-test.cs`, repaired). Open: Asian_helicopter gunner has no ammunition, First_Jeep's engine is broken from the start.
-- New in test175 (test173 and test174 are not builds), not run: the merged text chat, files that are kept are never half written, a crashed guest PC gets its places back after 15 s, one clock for all holds and taps, driver groups `endurance` and `enduronline` (memory and frame rate over time).
+- test172, group `vehicles`: 85 PASS, 4 FAIL, 3 of them the comparison's own mistake (`Sync.cs`, repaired). Open: the Asian_helicopter's gun stays silent (not the ammunition: test162 fired with 0 too), First_Jeep's engine was at 1.00 after a drive of 143 m and nobody saw it break. test176 logs both where they happen: `GUN silent`, `GUN pressed the weapon itself`, `CAR ... engine damage set` (`cmake/PatchVehicleMovement.cmake`).
+- New since test175, not run or not passed: text chat (repaired in test176), files that are kept are never half written, a crashed guest PC gets its places back after 15 s, one clock for all holds and taps, driver groups `endurance` and `enduronline` (memory and frame rate over time).
 - Also test175, not run: the mission's edge (`UpdateEdge`, `EdgeHurts` in CoopRules.cpp): our own countdown in the player's view, damage only after it, none while down; driver groups `edge`, `edgeonline`.
 
 ## Next steps
-1. Results of the test172 round: real cause, fix, one build. Broken car engines (test171): group `engine` passed, so neither moving a car nor a 196 m drive breaks it; cause open, the `[SplitTest] CAR` lines of vehicles, farsplit and sync should name it (First_Jeep, civilian_SUV10, from 1605,190 towards 1500,100).
-2. Squad looks for SUIT (`Body` in `SplitLook.cpp`: the story bodies as `fileModel`, seen by the others only): written and compiled, for the build after test175. Not in the menu until driver group `squad` has passed; then raise `kOffered` in `SplitLook.h`.
-3. test175: groups `edge`, `edgeonline`, `chat`, `engine` point 3, `endurance`, `enduronline`, `vehdeath`.
-4. `docs/two-pc-test.md` with the final build's link, for the owner.
+1. test176: groups `chat`, `squad`, `vehicles` with the gun and First_Jeep, `online`, `edge`, `edgeonline`, `engine` point 3, `vehdeath`, `endurance`, `enduronline`. Real cause, fix, one build.
+2. Squad looks for SUIT (`Body` in `SplitLook.cpp`: the story bodies as `fileModel`, seen by the others only): in test176, not in the menu until driver group `squad` has passed; then raise `kOffered` in `SplitLook.h`.
+3. `docs/two-pc-test.md` with the final build's link, for the owner.
 - The owner is away from 2027-01-01 for about a day: no questions, the last build must be a stable one.
 
 ## Choices made for the owner
