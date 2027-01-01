@@ -1463,6 +1463,7 @@ public partial class Driver
     {
         // Beside the car where it is at that moment, looking at it. Up to test175 this went by the place "flat" had put it: a car that had
         // rolled or turned since then stood somewhere else, and the player looked past it.
+        Alive(rider);   // test175 and test176: "flat" had put the car down on top of them
         Place[] before = null;
         foreach (string side in new[] { "0 0.9", "1 0.9", "0 1.5", "1 1.5" })
         {

@@ -53,7 +53,7 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2027-01-01)
-- **Newest finished round: test176** (565a553, scans clean): setup, skips, engine, squad looks pass; vehicles 49 PASS 0 FAIL (village, sphere); chat 16 of 19 (the 3 were the test's mistakes); online 9 PASS, 1 FAIL (player 4 looks at the car and gets no seat offered). vehdeath, endurance, enduronline are running on it. Next build: test177.
+- **Newest finished round: test176** (565a553, scans clean): setup, skips, engine, squad looks pass; vehicles 49 PASS 0 FAIL (village, sphere); chat 16 of 19 (the 3 were the test's mistakes); online 9 PASS, 1 FAIL (the test put the car down on top of player 4, who was down then; repaired). vehdeath, endurance, enduronline are running on it. Next build: test177.
 - **Release candidate of split-screen alone: test153** (`release-0.1.0-beta` in the project files). The owner publishes; then `docs/release/README-main.md` and `THIRD_PARTY-main.md` go to `main`, after the owner's OK.
 - Seen working in the game by the test driver (virtual pads, one PC; online = two launchers on that PC with made-up delay and loss): split-screen 1-4 players, start from Steam, menus, skips, CONTINUE, leave and come back, scopes (test153); online hosting, joining by 6 digits, lobby, names and list, button names, suits, controls page, all revives, people far apart (test169-171); vehicles 84 of 96 points (test171).
 - Built, not seen in the game yet (test172): out of boats and helicopters (`CCoopPlayer::LinkToVehicle`), a nearly standing car hurts nobody beside it (`OnCollision`), a standing car with a driver is corrected in all windows (`SendParkChecks`), test clicks.

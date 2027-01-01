@@ -1196,6 +1196,16 @@ void Flat(CActor* player, bool border = false)
             best->GetMovement()->DisableEngine(false);
         }
     }
+    // Nobody under it (test176: 559552 damage to a player who stood there).
+    IActorIteratorPtr people = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+    for (float aside = 7; IActor* other = people->Next();)
+    {
+        if (!other->IsPlayer() || other == player || other->GetLinkedVehicle() || other->GetEntity()->GetWorldPos().GetDistance(start) > 7) continue;
+        Vec3 clear = start - along * aside;
+        clear.z = gEnv->p3DEngine->GetTerrainElevation(clear.x, clear.y) + 0.3f;
+        Rules()->MovePlayer(static_cast<CActor*>(other), clear, Ang3(turn));
+        aside += 1.5f;
+    }
     PlaceCoopVTOL(*Rules(), *best, start, turn);   // on every peer, any vehicle
     pe_action_awake wake;
     if (entity->GetPhysics()) entity->GetPhysics()->Action(&wake);
