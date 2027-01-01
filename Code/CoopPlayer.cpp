@@ -718,6 +718,7 @@ bool CCoopPlayer::PlaceBeside(IEntity* vehicle, Vec3& pos) const
 IEntity* CCoopPlayer::LinkToVehicle(EntityId vehicleId)
 {
     const EntityId before = GetLinkedVehicle() ? GetLinkedVehicle()->GetEntityId() : 0;
+    if (before && vehicleId != before) SplitTurret::Left(GetEntityId());
     IEntity* linked = CPlayer::LinkToVehicle(vehicleId);
     Vec3 pos = GetEntity()->GetWorldPos();
     // Split-screen: the headless server's exit point often lands on the roof or under the

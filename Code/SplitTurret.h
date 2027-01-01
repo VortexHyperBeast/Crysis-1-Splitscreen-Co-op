@@ -20,6 +20,7 @@ ERole RoleOf(EntityId player);                                   // Role_None: n
 
 void Update();                                                   // every frame, server and windows (CCoopRules::PostUpdate; its Update is the HUD's and never runs on the server)
 void Reset();                                                    // new rules = new level: the old vehicles and guns are gone
+void Left(EntityId player);                                      // gets out of a vehicle: called before they are out
 void Apply();                                                    // the turrets to where they point; after the vehicles' own update
 
 // For the patched game code (cmake/PatchSplitTurret.cmake).
