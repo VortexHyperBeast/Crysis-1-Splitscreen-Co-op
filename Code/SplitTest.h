@@ -112,6 +112,8 @@ void HoldBack(const char* player, const char* times);
 void UpdateFrames();
 void Sync(float seconds);
 void Memory(const char* name);   // SplitMemory.cpp
+void TraceObjects();              // SplitTrace.cpp
+void WriteObjects(FILE* file);
 void JoinSync(CCoopRules& rules, int channel);
 void UpdateSync(CCoopRules& rules);
 }

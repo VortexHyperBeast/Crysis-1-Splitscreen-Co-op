@@ -293,6 +293,8 @@ public partial class Driver
         int changes = 0, whole = 0;
         string stopped = "";
         DateTime from = DateTime.Now;
+        // Who makes the Direct3D objects that stay? Only with one player: noting them takes a little time.
+        if (players == 1) { foreach (Log log in logs) log.Mark(); Server("split_test memory trace"); Thread.Sleep(5000); Say(Line(logs[1].Last(@"\[SplitTest\] TRACE [^\r\n]*"), "no TRACE line (a build up to test182)")); }
         using (var free = new PerformanceCounter("Memory", "Available MBytes"))
         using (var recorder = new Recorder(Mine, Path.Combine(m_out, "chapters.csv")))
         {
@@ -347,23 +349,6 @@ public partial class Driver
             foreach (Log log in logs) log.Mark();
             Server("split_test memory free");
             Thread.Sleep(15000);
-            // What the forgotten meshes hold: the same again, but without them.
-            Server("split_test memory held");
-            Thread.Sleep(10000);
-            foreach (Log log in logs) log.Mark();
-            Server("split_test memory drop");
-            Thread.Sleep(20000);
-            Result("chapters forgotten meshes", "LOOK", string.Join("; ", logs.Skip(1).Select((l, i) => "player " + (i + 1) + " " + Line(l.Last(@"\[SplitTest\] MEMORY proxies drop"), "says nothing") + ", " + Line(l.Last(@"\[SplitTest\] MEMORY drop "), "ended?"))));
-            foreach (Log log in logs) log.Mark();
-            Server("split_test memory after");
-            Thread.Sleep(35000);
-            foreach (int p in Enumerable.Range(1, players))
-            {
-                string after = Path.Combine(m_data, "Player" + p, "memory-after.txt"), held = Path.Combine(m_data, "Player" + p, "memory-held.txt");
-                if (File.Exists(after)) File.Copy(after, Path.Combine(m_out, "Player" + p + "-memory-after.txt"), true);
-                if (File.Exists(held)) File.Copy(held, Path.Combine(m_out, "Player" + p + "-memory-held.txt"), true);
-            }
-            Result("chapters without them", "LOOK", string.Join("; ", logs.Skip(1).Select((l, i) => "player " + (i + 1) + " " + Line(l.Last(FramesLine + ".*"), "says nothing"))) + "; windows " + Process.GetProcessesByName("CrysisSplitScreen").Length);
             Result("chapters tidied up", "LOOK", string.Join("; ", logs.Select((l, i) => (i == 0 ? "server" : "player " + i) + " " + Line(l.Last(@"\[SplitTest\] MEMORY free private"), "says nothing"))));
             Result("chapters memory", steady ? "PASS" : "LOOK", "in " + tour[0] + " at rest, every time: " + string.Join("; ", more.Select(m => m.Who + " " + string.Join(", ", m.All.Select(v => "" + (int)v)) + " MB (" + Number2(each(m.All)) + " a change)")));
         }
@@ -399,7 +384,7 @@ public partial class Driver
                 foreach (var kind in more.GroupBy(m => m.Kind))
                 {
                     text.Add(kind.Key + " together: " + (Held(held[2], kind.Key, 0) - Held(held[early], kind.Key, 0)) + ", " + Number2((Held(held[2], kind.Key, 1) - Held(held[early], kind.Key, 1)) / 1048576) + " MB (only what grew or is new: " + Number2(kind.Where(m => m.Bytes > 0).Sum(m => m.Bytes) / 1048576) + ")");
-                    foreach (var one in kind.Where(m => m.Bytes > 0 || m.Count > 0).OrderByDescending(m => m.Bytes).ThenByDescending(m => m.Count).Take(25)) text.Add("  " + one.Name + ": " + one.Count + ", " + Number2(one.Bytes / 1048576));
+                    foreach (var one in kind.Where(m => m.Bytes > 0 || m.Count > 0).OrderByDescending(m => m.Bytes).ThenByDescending(m => m.Count).Take(kind.Key.StartsWith("d3d") ? 60 : 25)) text.Add("  " + one.Name + ": " + one.Count + ", " + Number2(one.Bytes / 1048576));
                 }
             }
         }

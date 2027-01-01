@@ -13,9 +13,13 @@
 - Blocks in use: heap 00 (the one of Windows itself) +102 MB in 156,000 blocks; on the server +25 blocks. Our code takes its memory from the engine's heap (04), so these come from drawing: Direct3D or the graphics driver, most likely for things the engine never gave back.
 - The meshes that pile up are all of one kind, "OcclusionProxy": 282, 717, 1152, that is 435 every three chapters, and their names are garbage, so their objects are gone. Small themselves; what Direct3D keeps for them is not known.
 
-## What the next build measures (group chapters1 again)
-- `block;` lines: who made the blocks of each heap (the class address at a block's beginning names the program file).
-- `split_test memory drop`: takes the forgotten OcclusionProxy meshes away and measures before and after. If that gives much back and nothing breaks, it becomes the repair at every chapter change.
+## chapters1 on test182 (one player, textures on high)
+- Taking away 1,056 forgotten meshes gave 39 MB, and Direct3D's objects did not get fewer: not the cause.
+- Windows' heap holds Direct3D objects (688 bytes, class in d3d11.dll) and blocks of the AMD driver that grow in step: about 6,450 more after every three chapters, each with a block of 4 KB and some smaller ones, together about 44 MB. That is 16,407 objects at the first visit, 22,892 at the second, 29,471 at the third. Somebody makes them for each chapter and never gives them back.
+- It slows down: +428 MB after the first three changes, +137 after the next three.
+
+## What the next build measures (group chapters1 again, third and last try at a small repair)
+- `split_test memory trace` (Code/SplitTrace.cpp): notes every Direct3D object with its kind and callers and crosses it out when it is taken down. The lists then hold `d3dold` = made before the last visit and still there. If one place in the engine makes them and they belong to nobody, they can be given back at a chapter change; if not, the fresh start below is the answer.
 
 ## The fallback, WRITTEN, never run (compiled only)
 When the PC runs out of memory, a chapter begins with a fresh start of the server and all windows, the way that a lost server takes already, with names, pads, places, suits and weapons (`team.cfg`). Players on other PCs come back by themselves.
