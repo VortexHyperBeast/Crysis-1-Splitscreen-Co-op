@@ -1317,7 +1317,7 @@ void UpdateLeave()
 // its joining goes from step to step and objects arrive. What does not count: the server's loading, its own, a break of the line.
 void UpdateBetween()
 {
-    static bool s_played = false, s_leaving = false;
+    static bool s_played = false, s_leaving = false, s_loaded = false;
     static float s_last = -1, s_gone = 0, s_waited = 0, s_still = 0, s_stillest = 0;
     static int s_step[4] = { -1, -1, -1, -1 }, s_stillestStep = -1;
     if (s_leaving || g_exitNoted || !gEnv->pTimer || !gEnv->pConsole || !g_pGame) return;
@@ -1336,10 +1336,12 @@ void UpdateBetween()
         s_gone = -1;
         s_waited = s_still = s_stillest = 0;
         s_stillestStep = -1;
+        s_loaded = false;
         return;
     }
     if (s_gone < 0) s_gone = now;
     INetChannel* net = framework->GetClientChannel();
+    if (framework->IsInLevelLoad()) s_loaded = true;
     if (!net || framework->IsInLevelLoad()) { s_still = 0; return; }
     static float s_look = 0;
     static bool s_serverLoads = false;
@@ -1356,8 +1358,9 @@ void UpdateBetween()
     if (moved || s_serverLoads) s_still = 0;
     else if (!net->IsSufferingHighLatency(gEnv->pTimer->GetAsyncTime())) s_still += waited;
     if (s_still > s_stillest) { s_stillest = s_still; s_stillestStep = step[0]; }
-    // A window that was just opened has more to do at its first steps, and nobody has played in it yet.
-    float limit = s_played ? 10.0f : 20.0f;
+    // Before its own loading begins: there the two stood. A window that was just opened has more to do then. After it a healthy one waited
+    // for up to 8.9 s in all on the test handheld (test192), and nobody was ever seen to stay there: room for slower PCs.
+    float limit = s_loaded ? 30.0f : s_played ? 10.0f : 20.0f;
     // Our tests: as if it had stayed.
     if (SplitTest::Enabled() && s_waited > 0.3f && GetFileAttributesA(PlayerFile("stay.txt").c_str()) != INVALID_FILE_ATTRIBUTES)
     {
@@ -1369,7 +1372,7 @@ void UpdateBetween()
     if (s_still < limit && s_waited < 180) return;
     s_leaving = true;
     NoteExit("rejoin.txt", g_disconnectCause, true, false);
-    CryLogAlways("[SplitScreen] The next chapter does not begin here after %.1f s, stood still for %.1f s (step %d, connection %d, code %d, objects %d): closing, asking to rejoin", s_waited, s_still, step[0], step[1], step[2], step[3]);
+    CryLogAlways("[SplitScreen] The next chapter does not begin here after %.1f s, stood still for %.1f s %s loading (step %d, connection %d, code %d, objects %d): closing, asking to rejoin", s_waited, s_still, s_loaded ? "after its" : "before its", step[0], step[1], step[2], step[3]);
     CloseInAnyCase();
     gEnv->pConsole->ExecuteString("disconnect");   // without a goodbye the server keeps this player for its 30 s
     Sleep(200);   // the network thread sends it
