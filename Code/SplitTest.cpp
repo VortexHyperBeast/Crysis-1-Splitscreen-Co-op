@@ -2269,6 +2269,16 @@ long long Ticks()
     return now.QuadPart;
 }
 
+// The renderer answers with the place of the number, not with the number (as the game's own IronSight.cpp reads it). Up to test178 the
+// place itself was written down: always 899 MB, for everything.
+float RendererNumber(int query)
+{
+    const void* place = gEnv->pRenderer->EF_Query(query);
+    MEMORY_BASIC_INFORMATION page;
+    if (!place || !VirtualQuery(place, &page, sizeof(page)) || page.State != MEM_COMMIT || (page.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return -1;
+    return float(*static_cast<const unsigned*>(place));
+}
+
 void CostLine(float seconds)
 {
     static const char* const names[SplitCost::P_Count] = { "game", "rules", "seen", "views", "vehicles", "test", "draw", "pad" };
@@ -2387,8 +2397,11 @@ void SplitTest::UpdateFrames()
     const float mega = 1048576.0f;
     string drawn;
     if (gEnv->bClient && !gEnv->bServer && gEnv->pRenderer)
-        drawn.Format(" textures=%.0fMB meshes=%.0fMB meshsystem=%.0fMB", unsigned(INT_PTR(gEnv->pRenderer->EF_Query(EFQ_Alloc_APITextures))) / mega,
-            unsigned(INT_PTR(gEnv->pRenderer->EF_Query(EFQ_Alloc_APIMesh))) / mega, unsigned(INT_PTR(gEnv->pRenderer->EF_Query(EFQ_Alloc_Mesh_SysMem))) / mega);
+        drawn.Format(" textures=%.0fMB meshes=%.0fMB meshsystem=%.0fMB meshcount=%.0f", RendererNumber(EFQ_Alloc_APITextures) / mega, RendererNumber(EFQ_Alloc_APIMesh) / mega,
+            RendererNumber(EFQ_Alloc_Mesh_SysMem) / mega, RendererNumber(EFQ_Mesh_Count));
+    string engine;
+    engine.Format(" engine=%.0fMB", gEnv->pSystem->GetUsedMemory() / mega);
+    drawn += engine;
     CryLogAlways("[SplitTest] FRAMES fps=%.1f slowest=%.0fms over50ms=%d entities=%u lua=%.1fMB private=%.0fMB%s sound=%dMB clock=%.0f pc=%.0f", s_frames / (now - s_since), s_slowest * 1000, s_slow,
         unsigned(gEnv->pEntitySystem->GetNumEntities()), gEnv->pScriptSystem->GetScriptAllocSize() / mega, memory.PrivateUsage / mega, drawn.c_str(),
         gEnv->pSoundSystem ? gEnv->pSoundSystem->GetMemoryUsageInMB() : 0, gEnv->pTimer->GetAsyncTime().GetSeconds(), PcClock() / 1000.0);
