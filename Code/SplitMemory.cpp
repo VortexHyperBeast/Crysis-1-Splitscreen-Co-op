@@ -291,7 +291,6 @@ static void Free()
 void SplitTest::Memory(const char* label)
 {
     if (!Enabled()) return;
-    if (!stricmp(label, "trace")) { TraceObjects(); return; }
     if (!stricmp(label, "free")) Free();
     Proxies(label, !stricmp(label, "drop"));
     string name, folder = SplitScreen::DataFolder(), part;
@@ -343,7 +342,6 @@ void SplitTest::Memory(const char* label)
         Add(pieces, what.c_str(), double(page.RegionSize));
     }
     Write(file, "piece", pieces);
-    WriteObjects(file);
     DWORD handles = 0;
     GetProcessHandleCount(GetCurrentProcess(), &handles);
     fprintf(file, "program;handles;%u;0\n", unsigned(handles));

@@ -442,8 +442,6 @@ public partial class Driver
         int changes = 0, whole = 0;
         string stopped = "";
         DateTime from = DateTime.Now;
-        // Who makes the Direct3D objects that stay? Only with one player: noting them takes a little time.
-        if (players == 1) { foreach (Log log in logs) log.Mark(); Server("split_test memory trace"); Thread.Sleep(5000); Say(Line(logs[1].Last(@"\[SplitTest\] TRACE [^\r\n]*"), "no TRACE line (a build up to test182)")); }
         using (var free = new PerformanceCounter("Memory", "Available MBytes"))
         using (var recorder = new Recorder(Mine, Path.Combine(m_out, "chapters.csv")))
         {
