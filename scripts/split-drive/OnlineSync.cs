@@ -171,26 +171,12 @@ public partial class Driver
             Judge(name, from, Sync.Now, Line(m_player[4].Last(@"In the chapter after[^\r\n]*"), "no word how long it took") + "; hands before: " + Line(before, "?") + ", after: " + hands.Value);
         });
     }
-    // Group comeback: how long does coming back into a running game take over each line, as it is and when the server tells a joining
-    // window every variable of the engine, as it did up to test196? Judged are the normal rounds, the old way is only for comparing.
-    void ComeBackGroup()
+    // Group comeback: how long does coming back into a running game take over each line?
+    void ComeBackGroup() { TwoPcs("comeback start", (a, b, c, guest) =>
     {
-        foreach (bool old in new[] { false, true })
-        {
-            m_more = old ? " -ServerExtraArgs \"-split_tellall 1\"" : "";
-            string way = old ? "comeback, all variables told: " : "comeback, ";
-            try
-            {
-                TwoPcs(way + "start", (a, b, c, guest) =>
-                {
-                    SyncStart(a, b, guest, "Recovery");
-                    Say("comeback: " + Line(m_server.Last(@"VARS a joining window is told[^\r\n]*"), "no word about the variables"));
-                    foreach (Link link in old ? new[] { Links[2] } : Links) { SetLink(link); ComeBack(way + link.Name); }
-                });
-            }
-            finally { m_more = ""; }
-        }
-    }
+        SyncStart(a, b, guest, "Recovery");
+        foreach (Link link in Links) { SetLink(link); ComeBack("comeback, " + link.Name); }
+    }); }
     // Nothing gets through for a while. Then everybody is in the game again, by itself, and all have the same world.
     void Break(int seconds)
     {
