@@ -994,10 +994,24 @@ int WithinEdge(IEntity* forbidden, const Vec3& at)
 // leave events keep, not by positions. "split_test edge" shows both.
 bool Forbidden(const Vec3& at)
 {
-    IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
-    while (IEntity* entity = entities->Next())
+    // Asked thousands of times in one frame by a search for a way: the list of areas is made once a frame.
+    static std::vector<EntityId> s_areas;
+    static int s_frame = -1;
+    const int frame = gEnv->pRenderer ? gEnv->pRenderer->GetFrameID() : -2;
+    static float s_time = -1;
+    if (frame != s_frame || s_time != gEnv->pTimer->GetCurrTime())
     {
-        if (stricmp(entity->GetClass()->GetName(), "ForbiddenArea")) continue;
+        s_frame = frame;
+        s_time = gEnv->pTimer->GetCurrTime();
+        s_areas.clear();
+        IEntityItPtr entities = gEnv->pEntitySystem->GetEntityIterator();
+        while (IEntity* entity = entities->Next())
+            if (!stricmp(entity->GetClass()->GetName(), "ForbiddenArea")) s_areas.push_back(entity->GetId());
+    }
+    for (EntityId id : s_areas)
+    {
+        IEntity* entity = gEnv->pEntitySystem->GetEntity(id);
+        if (!entity) continue;
         SmartScriptTable properties;
         int enabled = 1, reversed = 0;
         if (entity->GetScriptTable() && entity->GetScriptTable()->GetValue("Properties", properties))
@@ -1076,7 +1090,69 @@ void SeatIn(CActor* player, IVehicle* vehicle)
     g_rideAt = gEnv->pTimer->GetCurrTime() + 2;
 }
 
-void Flat(CActor* player)
+// A strip of dry open ground, 80 m long, that crosses the mission's edge once, 10 to 40 m from its start. inside = that distance.
+bool BorderStrip(const Vec3& start, const Vec3& along, float rise, float& inside)
+{
+    I3DEngine* world = gEnv->p3DEngine;
+    const Vec3 across(along.y, -along.x, 0);
+    const int size = world->GetTerrainSize();
+    for (float side : { 0.0f, -2.5f, 2.5f })
+    {
+        float last = -1;
+        for (float distance = 0; distance <= 80; distance += 5)
+        {
+            Vec3 at = start + along * distance + across * side;
+            if (at.x < 50 || at.y < 50 || at.x > size - 50 || at.y > size - 50) return false;
+            at.z = world->GetTerrainElevation(at.x, at.y);
+            if (at.z < world->GetWaterLevel(&at) + 1 || (last >= 0 && fabsf(at.z - last) > rise)) return false;
+            last = at.z;
+        }
+    }
+    auto outside = [world, &start, &along](float distance)
+    {
+        Vec3 at = start + along * distance;
+        at.z = world->GetTerrainElevation(at.x, at.y) + 0.5f;
+        return Forbidden(at);
+    };
+    if (outside(0) || !outside(40)) return false;
+    inside = -1;
+    for (float distance = 1; distance <= 80; distance += 1)
+    {
+        const bool out = outside(distance);
+        if (inside < 0 && out) inside = distance;
+        else if (inside >= 0 && !out) return false;
+    }
+    if (inside < 10) return false;
+    for (float side : { 0.0f, -1.5f, 1.5f })
+        for (float distance = 0; distance < 80; distance += 5)
+        {
+            Vec3 from = start + along * distance + across * side, to = from + along * 5;
+            from.z = world->GetTerrainElevation(from.x, from.y) + 1;
+            to.z = world->GetTerrainElevation(to.x, to.y) + 1;
+            ray_hit hit;
+            if (gEnv->pPhysicalWorld->RayWorldIntersection(from, to - from, ent_static | ent_terrain | ent_rigid | ent_sleeping_rigid,
+                    rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1)) return false;
+        }
+    return true;
+}
+
+bool FindBorder(const Vec3& centre, float rise, Vec3& start, Vec3& along, float& inside)
+{
+    for (int ring = 0; ring <= 100; ++ring)
+        for (int x = -ring; x <= ring; ++x)
+            for (int y = -ring; y <= ring; y += (x == -ring || x == ring || !ring) ? 1 : ring * 2)
+                for (int turn = 0; turn < 8; ++turn)
+                {
+                    start = centre + Vec3(x * 20.0f, y * 20.0f, 0);
+                    along = Matrix33::CreateRotationZ(turn * gf_PI * 0.25f).GetColumn1();
+                    if (!BorderStrip(start, along, rise, inside)) continue;
+                    start.z = gEnv->p3DEngine->GetTerrainElevation(start.x, start.y);
+                    return true;
+                }
+    return false;
+}
+
+void Flat(CActor* player, bool border = false)
 {
     if (player->GetLinkedVehicle()) { CryLogAlways("[SplitTest] flat: %s must be on foot", player->GetEntity()->GetName()); return; }
     const Vec3 from = player->GetEntity()->GetWorldPos();
@@ -1098,7 +1174,10 @@ void Flat(CActor* player)
     }
     if (!best) { CryLogAlways("[SplitTest] flat: no empty car in this level"); return; }
     Vec3 start, along;
-    if (!FindFlat(from, start, along)) { CryLogAlways("[SplitTest] flat: no flat open ground within 1200 m of %s", player->GetEntity()->GetName()); return; }
+    float inside = 0;
+    if (border && !FindBorder(from, 0.8f, start, along, inside)) { CryLogAlways("[SplitTest] border: no way over the edge for a car within 2000 m of %s", player->GetEntity()->GetName()); return; }
+    if (border) CryLogAlways("[SplitTest] border: %s by car at %.1f,%.1f,%.1f towards %.2f,%.2f, edge in %.0f m", player->GetEntity()->GetName(), start.x, start.y, start.z, along.x, along.y, inside);
+    if (!border && !FindFlat(from, start, along)) { CryLogAlways("[SplitTest] flat: no flat open ground within 1200 m of %s", player->GetEntity()->GetName()); return; }
     IEntity* entity = best->GetEntity();
     const Quat turn = Quat::CreateRotationVDir(along);
     start.z += 0.7f;
@@ -1377,6 +1456,17 @@ void GoTo(CActor* player, Vec3 to, float yaw)
         floor ? "on a floor" : "with NO floor below", front.c_str(), ladder ? int(ladder->GetId()) : -1);
 }
 
+void Border(CActor* player)
+{
+    Vec3 start, along;
+    float inside = 0;
+    if (!FindBorder(player->GetEntity()->GetWorldPos(), 2, start, along, inside)) { CryLogAlways("[SplitTest] border: no way over the edge on foot within 2000 m of %s", player->GetEntity()->GetName()); return; }
+    Vec3 at = start + along * (inside - 8);
+    at.z = gEnv->p3DEngine->GetTerrainElevation(at.x, at.y);
+    CryLogAlways("[SplitTest] border: %s on foot at %.1f,%.1f,%.1f towards %.2f,%.2f, edge in 8 m", player->GetEntity()->GetName(), at.x, at.y, at.z, along.x, along.y);
+    GoTo(player, at, RAD2DEG(atan2f(-along.x, along.y)));
+}
+
 void ToLadder(CActor* player, int wanted, const char* x, const char* y)
 {
     if (player->GetLinkedVehicle()) { CryLogAlways("[SplitTest] ladder: %s must be on foot", player->GetEntity()->GetName()); return; }
@@ -1457,7 +1547,7 @@ if rules and rules.coopDamageInstalled and rules.SplitTestProtection and not rul
     rules.ProcessActorDamage = function(self, hit)
         local target = hit.target;
         if not (target and target.actor and target.actor:IsPlayer()) then return damage(self, hit); end;
-        if SplitTestSafe and hit.type == "punish" then
+        if SplitTestSafe and not SplitTestEdge and hit.type == "punish" then
             local pos = target:GetWorldPos();
             System.LogAlways(string.format("[SplitTest] edge hit player=%s pos=%.1f,%.1f,%.1f kept off", target:GetName(), pos.x, pos.y, pos.z));
             return target.actor:GetHealth() <= 0;
@@ -1577,6 +1667,7 @@ void Command(IConsoleCmdArgs* args)
         if (CActor* actor = PlayerArg(arg(2))) GoTo(actor, Vec3(float(atof(arg(3))), float(atof(arg(4))), float(atof(arg(5)))), float(atof(arg(6))));
     }
     else if (!stricmp(verb, "flat") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) Flat(actor); }
+    else if (!stricmp(verb, "border") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) { if (!stricmp(arg(3), "car")) Flat(actor, true); else Border(actor); } }
     else if (!stricmp(verb, "speed") && *arg(2))
     {
         if (CActor* actor = PlayerArg(arg(2)))

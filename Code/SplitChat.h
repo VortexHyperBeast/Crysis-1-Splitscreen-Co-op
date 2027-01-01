@@ -478,8 +478,8 @@ public:
     Area PictureArea() const
     {
         const bool beside = m_square < 0.55f;
-        float w = beside ? 500 : 772, h = w * 0.5625f / m_square;
-        const float most = beside ? 510 : 408;
+        float w = beside ? 500.0f : 772.0f, h = w * 0.5625f / m_square;
+        const float most = beside ? 510.0f : 408.0f;
         if (h > most) { h = most; w = h * m_square / 0.5625f; }
         return beside ? Area{786 - w, 44, w, h} : Area{400 - w * 0.5f, 42, w, h};
     }

@@ -48,6 +48,7 @@ public:
         EntityId groupId = 0, float minDistToDeath = 0, const Vec3& deathPos = Vec3(ZERO),
         float* zOffset = nullptr) const override;
     void ProcessServerHit(HitInfo& hit) override;
+    void ForbiddenAreaWarning(bool active, int timer, EntityId targetId) override;
     void UpdateZeroGRegroup();
     void UpdateAliveInventory();
     void UpdateSuitReplay();
@@ -245,7 +246,7 @@ public:
         eFlow_Progress, eFlow_Material, eFlow_MusicLogic, eFlow_Fade, eFlow_Staging, eFlow_Collider, eFlow_Airstrike, eFlow_Transform,
         eFlow_SuitMode, eFlow_CameraShake, eFlow_ItemAnimation, eFlow_PlayerLink, eFlow_GameToken, eFlow_VTOLReset, eFlow_VTOLPlace, eFlow_MaterialParam,
         eFlow_Relay, eFlow_LineStop, eFlow_Rotate, eFlow_ActorBeam, eFlow_NanoMaterial, eFlow_Dialog, eFlow_VehicleTransition,
-        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle, eFlow_TestSwap, eFlow_TestLook, eFlow_TestSync, eFlow_ParkCheck, eFlow_Players, eFlow_StandCheck, eFlow_PlaceCheck, eFlow_Chat };
+        eFlow_ActionFilter, eFlow_VehicleLeave, eFlow_VehiclePrompt, eFlow_Credits, eFlow_TestSpeed, eFlow_TestBack, eFlow_TestGun, eFlow_SeatCheck, eFlow_TestKeys, eFlow_TestSubtitle, eFlow_TestSwap, eFlow_TestLook, eFlow_TestSync, eFlow_ParkCheck, eFlow_Players, eFlow_StandCheck, eFlow_PlaceCheck, eFlow_Chat, eFlow_Edge };
     // Safe seat transfers (Exit -> delay -> Enter) so CVehicle::NetSerialize on clients
     // never unlinks a passenger moved to a lower-indexed seat in the same frame.
     bool TransferPlayerSeat(EntityId playerId, IVehicle* vehicle, TVehicleSeatId targetSeat);
@@ -467,6 +468,11 @@ private:
     // The same for players on foot who stand still.
     struct Standing { Vec3 pos; float since = 0, next = 0; int sent = 0; };
     std::map<EntityId, Standing> m_standing;
+    // Players outside the mission (server). until: no damage before; hit: the last one ForbiddenArea.lua wanted to give.
+    struct AtEdge { float until = 0, hit = 0, sent = 0; int shown = -1; bool hurt = false; };
+    std::map<EntityId, AtEdge> m_atEdge;
+    bool EdgeHurts(EntityId player);
+    void UpdateEdge();
     std::map<EntityId, ParkedOff> m_standingOff;   // client
     void SendStandChecks();
     void CheckStanding(const string& name, const string& place);

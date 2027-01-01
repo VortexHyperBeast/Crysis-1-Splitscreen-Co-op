@@ -1809,6 +1809,12 @@ void SplitScreen::SetLobbyWaiting(bool waiting)
 bool SplitScreen::LobbyWaiting() { return g_lobbyWaiting; }
 float SplitScreen::LobbyEnded() { return g_lobbyEnded; }
 
+SplitScreen::EdgePanel& SplitScreen::Edge()
+{
+    static EdgePanel s_panel;
+    return s_panel;
+}
+
 SplitScreen::DownedPanel& SplitScreen::Downed()
 {
     static DownedPanel panel;
