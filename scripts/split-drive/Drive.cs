@@ -1047,8 +1047,7 @@ public partial class Driver
             });
             Point("squad in a car", () =>
             {
-                // test176: two seconds after the seat player 1's window still showed player 2 on foot beside a car. A plain suit first:
-                // what it shows too has nothing to do with the squad looks.
+                // On test176 only the head behind a window could be seen. Now from the driver's side, and a plain suit first, to compare.
                 string cars = "";
                 foreach (string who in new[] { "american", "psycho" })
                 {

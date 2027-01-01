@@ -8,7 +8,7 @@ namespace SplitLook
 // The squad wears the American suit: what differs is the body that the others see. The player's own view stays as it is.
 enum ESuit { Suit_American, Suit_Korean, Suit_Prophet, Suit_Psycho, Suit_Jester, Suit_Aztec, Suit_Count };
 // The pause menu offers the first so many: a look comes in once it has been seen working in the game.
-const int kOffered = Suit_Korean + 1;
+const int kOffered = Suit_Count;
 inline const char* Name(int suit)
 {
     static const char* const names[Suit_Count] = { "AMERICAN", "KOREAN", "PROPHET", "PSYCHO", "JESTER", "AZTEC" };

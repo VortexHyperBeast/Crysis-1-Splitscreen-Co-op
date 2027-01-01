@@ -65,13 +65,13 @@ fed by its own pad.
 
 ## Next steps
 1. test176: groups `chat`, `squad`, `vehicles` with the gun and First_Jeep, `online`, `edge`, `edgeonline`, `engine` point 3, `vehdeath`, `endurance`, `enduronline`. Real cause, fix, one build.
-2. Squad looks for SUIT (`Body` in `SplitLook.cpp`: the story bodies as `fileModel`, seen by the others only): in test176, not in the menu until driver group `squad` has passed; then raise `kOffered` in `SplitLook.h`.
+2. Squad looks for SUIT (`Body` in `SplitLook.cpp`, seen by the others only): test176 11 PASS, pictures good (own heads, body, gun, seat), offered in the menu from the next build on (`kOffered`); `squad` once more with near pictures and the seat from the driver's side, then `suit`.
 3. Check list of the build after test176: whole group `chat` again (fc993fd), its pictures to the project files `chat/` (the lobby picture shows addresses: crop before it goes anywhere).
 4. `docs/two-pc-test.md` with the final build's link, for the owner.
 - The owner is away from 2027-01-01 for about a day: no questions, the last build must be a stable one.
 
 ## Choices made for the owner
-- Online code 6 digits (their wish). 4 save slots. Buttons and suit are kept per player's place, not per pad. Only the two nanosuits are offered so far. Car slower than 1.5 m/s: no damage to people beside it.
+- Online code 6 digits (their wish). 4 save slots. Buttons and suit are kept per player's place, not per pad. Aztec wears his mask (his body file has it). Car slower than 1.5 m/s: no damage to people beside it.
 
 ## Where details are
 - `docs/state-test133-172.md`: split-screen, Steam start, controls page, online, per build. `docs/HISTORY.md`: up to test135. `CHANGELOG.md`: for players. `docs/online-check.md`, `docs/controls-check.md`: check lists.
