@@ -273,7 +273,8 @@ class Launcher
     {
         m_noticeUntil = DateTime.MinValue;
         if (m_splash == null) m_splash = new Splash(m_fromGame && m_menu, m_hosting || m_join.Length > 0 ? "ONLINE CO-OP" : "SPLITSCREEN CO-OP");
-        m_splash.Views = null; m_splash.Over = false;   // after a fresh start that failed: not over the menu
+        m_covering = false;
+        m_splash.Views = null; m_splash.Over = false; m_splash.Back = false;   // after a fresh start that failed: not over the menu
     }
     // What the players read while their windows are closed for a fresh start. The launcher's own steps go only into its log then.
     DateTime m_noticeUntil;
@@ -282,16 +283,45 @@ class Launcher
         ShowSplash();
         m_splash.Title = "Starting the next chapter";
         m_splash.Text = m_guest != null ? "The host is restarting the game to free up memory" : "Restarting the game to free up memory";
-        m_splash.Over = true;   // over the taskbar and other programs, until the first window comes back
+        m_splash.Over = true;   // over the taskbar and other programs, until the windows are back (Uncover)
         m_noticeUntil = DateTime.MaxValue;
     }
-    // The windows come back one after another: each player has the notice in their own part of the screen until their window covers it.
-    void FreshWindows(IEnumerable<int> players)
+    // The windows open one after another: each player has the text in their own part of the screen until their window covers it.
+    // The game first opens a plain Windows window in the middle of the screen, and puts it in its place some seconds later (ApplyWindow
+    // in SplitScreen.cpp; seen on test188, with the taskbar). So the dark screen stays over all that, and the windows in their place over it.
+    bool m_covering;
+    DateTime m_coverUntil, m_underSince;
+    void CoverOpening(IEnumerable<int> players)
     {
         if (m_splash == null) return;
         m_splash.Views = Views(players).Values.Select(v => new System.Drawing.Rectangle(v.X, v.Y, v.W, v.H)).ToArray();
-        m_splash.Over = false;
-        Thread.Sleep(300);   // it looks every 0.1 s: not over a new window
+        m_splash.Back = false; m_splash.Over = true;
+        m_covering = true;
+        m_underSince = DateTime.UtcNow;
+        m_coverUntil = DateTime.UtcNow.AddSeconds(40);   // longer only while more windows are being opened
+        Thread.Sleep(300);   // it looks every 0.1 s
+    }
+    // All windows are in their place, or it takes too long: a message of Windows or of the game must not stay hidden.
+    void Uncover()
+    {
+        if (!m_covering) return;
+        bool all = true, under = false;
+        foreach (Process process in m_clients.Values)
+            try
+            {
+                if (process.HasExited) continue;
+                process.Refresh();
+                bool top, placed = Native.Placed(process.MainWindowHandle, out top);
+                all &= placed;
+                under |= placed && !top;   // Windows refused it the place on top: it would stay under the dark screen
+            }
+            catch (Exception) { all = false; }
+        if (!under) m_underSince = DateTime.UtcNow;
+        under = (DateTime.UtcNow - m_underSince).TotalSeconds > 3;   // it asks again itself (ForceTopmost)
+        if (!all && !under && DateTime.UtcNow < m_coverUntil) return;
+        m_covering = false;
+        if (m_splash != null) { m_splash.Back = !all || under; m_splash.Over = false; }
+        if (!all || under) Say("The dark screen goes back early: " + (under ? "a window is not on top." : "a window is not in its place yet."));
     }
     void HideSplash() { if (m_splash != null) { m_splash.Close(); m_splash = null; } }
 
@@ -1300,6 +1330,7 @@ class Launcher
         if (m_guest == null) StartServer();
         Say("Server ready, starting the players...");
         ShowBackdrop(Views(everyone).Values);
+        CoverOpening(everyone);
         foreach (int player in StartOrder(everyone))
         {
             m_clients[player] = StartPlayer(player);
@@ -1308,6 +1339,7 @@ class Launcher
         }
         m_starting = new int[0];
         m_playing = true;
+        m_coverUntil = DateTime.UtcNow.AddSeconds(40);
         Say("All players started. The chapter begins once everyone has loaded.");
         m_renewing = false;
         int recoveries = 0;
@@ -1316,6 +1348,7 @@ class Launcher
         string screenNow = ScreenKey(), screenSeen = screenNow;
         while (true)
         {
+            Uncover();
             if (m_guest != null && m_lobby && m_guest.Gathering && !m_guest.Complete)
             {
                 Say("The host went back to the lobby.");
@@ -1446,8 +1479,9 @@ class Launcher
         WriteSession(Views(playing), 0);
         ChoosePort();
         StartServer();
-        if (fresh) FreshWindows(playing);
+        CoverOpening(playing);
         foreach (int player in playing) { m_returns[player] = 0; m_clients[player] = StartPlayer(player); Thread.Sleep(3000); }
+        m_coverUntil = DateTime.UtcNow.AddSeconds(40);
         if (fresh) m_noticeUntil = DateTime.UtcNow.AddSeconds(60);   // the last windows are still opening
         return true;
     }
@@ -1475,13 +1509,14 @@ class Launcher
         {
             m_renewing = false;
             int[] back = StartOrder(m_clients.Keys.Where(p => m_clients[p].HasExited && !File.Exists(PlayerFile(p, "left.txt"))));
-            FreshWindows(m_clients.Keys);
+            CoverOpening(m_clients.Keys);
             foreach (int player in back)
             {
                 try { m_clients[player] = StartPlayer(player); }
                 catch (Exception error) { m_gone[player] = DateTime.UtcNow; Say("Player " + player + " could not come back: " + error.Message); }   // LookAfter tries again
                 Thread.Sleep(3000);
             }
+            m_coverUntil = DateTime.UtcNow.AddSeconds(40);
             m_noticeUntil = DateTime.UtcNow.AddSeconds(60);
         }
     }

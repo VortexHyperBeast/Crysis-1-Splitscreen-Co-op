@@ -27,6 +27,16 @@ static class Native
     [StructLayout(LayoutKind.Sequential)] public struct Message { public IntPtr Window; public int Id; public IntPtr W, L; public int Time, X, Y, Private; }
     [DllImport("user32.dll")] public static extern bool PeekMessageW(out Message message, IntPtr window, int first, int last, int remove);
     [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, int flags);
+    // -1 over everything, -2 first of the ordinary windows, 1 behind all. Never active by that (Form.TopMost could take the keyboard from its player).
+    public static void Order(IntPtr window, int after) { SetWindowPos(window, new IntPtr(after), 0, 0, 0, 0, 0x13); }
+    [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr window, int what);
+    // A player's window without Windows' title bar: the game has put it in its place. Top: over all ordinary windows.
+    public static bool Placed(IntPtr window, out bool top)
+    {
+        top = window != IntPtr.Zero && (GetWindowLongW(window, -20) & 8) != 0;
+        return window != IntPtr.Zero && (GetWindowLongW(window, -16) & 0xC00000) == 0;
+    }
     [StructLayout(LayoutKind.Sequential)] struct Memory { public uint Size, Load; public ulong Ram, FreeRam, Limit, FreeLimit, Address, FreeAddress, Extended; }
     [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Memory memory);
     // What Windows can still hand out, page file included, in MB. -1 = it does not say.
@@ -178,6 +188,7 @@ class Splash
     public volatile string Title;        // instead of the usual one, null = that one
     public volatile Rectangle[] Views;   // the text once in each of these, null = once for the whole screen
     public volatile bool Over;           // over everything else, the taskbar too
+    public volatile bool Back;           // once Over ends: behind every other window
     public volatile float Part;          // how much of the levels is built, 0 = no bar
     public volatile bool Keys;           // SHIFT asks for the normal game
     public volatile bool Normal;         // it was pressed
@@ -215,6 +226,7 @@ class Splash
             var titles = new List<Label>();
             var lines = new List<Label>();
             Rectangle[] built = null;
+            bool over = false;
             Panel back = null, bar = null;
             Action build = () =>
             {
@@ -250,7 +262,12 @@ class Splash
                 Size now = SystemInformation.PrimaryMonitorSize;
                 if (form.Size != now) { form.Bounds = new Rectangle(0, 0, now.Width, now.Height); build(); }
                 if (built != Views) build();
-                if (form.TopMost != Over) form.TopMost = Over;
+                if (over != Over)
+                {
+                    over = Over;
+                    Native.Order(form.Handle, over ? -1 : -2);
+                    if (!over && Back) Native.Order(form.Handle, 1);
+                }
                 foreach (Label title in titles) if (title.Text != (Title ?? m_title)) title.Text = Title ?? m_title;
                 foreach (Label line in lines) if (line.Text != Text) line.Text = Text;
                 int wide = (int)(back.Width * Part);
