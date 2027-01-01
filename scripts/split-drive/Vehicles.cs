@@ -659,8 +659,8 @@ public partial class Driver
             int[] inside = All.Where(p => before[p].Vehicle == vehicle.Name).ToArray();
             Log log = ServerNow();
             Server("split_test wreck " + vehicle.Id);
-            Match broken = log.Need(@"\[SplitTest\] wreck: id=\d+ destroyed=(\d)", 10, "no answer to \"wreck\"");
-            if (broken.Groups[1].Value != "1") throw new NotRun("it cannot be destroyed (a vehicle of the story?)");
+            Match broken = log.Need(@"\[SplitTest\] wreck: id=\d+ destroyed=(\d)(.*)", 10, "no answer to \"wreck\"");
+            if (broken.Groups[1].Value != "1") throw new NotRun("it cannot be destroyed, not by hits nor by an explosion (" + broken.Groups[2].Value.Trim() + "); server log, \"wreck:\" has its properties");
             string picture = "";
             Thread.Sleep(1500);
             picture = Shot("wreck-" + vehicle.Class);
