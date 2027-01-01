@@ -68,7 +68,7 @@ fed by its own pad.
 - Memory: each window keeps 41-56 MB more per chapter change, with one player too (test181); most likely Direct3D/driver memory, suspect = forgotten `OcclusionProxy` meshes: `docs/memory-plan.md`. Fallback written, never run, OFF until group `fresh` passes (`m_fresh` in Launcher.cs): fresh start of everything at a chapter change below 1 GB left (`LookAtMemory` in Launcher.cs, `SplitScreen::FreshStart`, `-FreshStart 0/1/2`). Driver groups `chapters1`, `fresh`, `harbor`.
 
 ## Next steps
-1. test182: `chapters1`, `fresh`, `harbor`, `skips`. Next build (test184): `online`, point "player 3 shoots an enemy" now proves it (`split_test open`, hits counted on the server, the enemy dead in all windows); still to run: `vehdeath`, `light` and the other vehicle groups. Suits are done (test181: all six looks by the menu, Psycho seen at the wheel, pictures looked at).
+1. test182: `chapters1`, `fresh`, `harbor`, `skips`. Next build (test184): `back` (Esc menu, BACK TO MENU with 3-4 windows; with one window seen on test181), `online`, point "player 3 shoots an enemy" now proves it (`split_test open`, hits counted on the server, the enemy dead in all windows); still to run: `vehdeath`, `light` and the other vehicle groups. Suits are done (test181: all six looks by the menu, Psycho seen at the wheel, pictures looked at).
 2. Second weapons sit on RB in vehicles; LT is the suit menu.
 3. CHANGELOG and `docs/two-pc-test.md` with the final build's link, for the owner.
 - The owner is away from 2027-01-01 for about a day: no questions, the last build must be a stable one.

@@ -879,6 +879,46 @@ public partial class Driver
         });
         CloseGame();
     }
+    // Started from the main menu with four players (three where another controller takes a place); player 1 leaves by the game's own Esc menu: the others close, the main menu comes back.
+    void BackToMenuGroup()
+    {
+        int players = Math.Min(4, m_pads.Most);
+        if (players < 2) throw new NotRun("needs at least 2 free controller places");
+        m_pads.Connect(players);
+        Settings(players, 0, 1, 1);
+        Point("back start", () =>
+        {
+            Launch(LauncherExe, "-TestHelpers");
+            MenuUp();
+            OpenSetup();
+            m_menu.Mark();
+            m_pads.Tap(0, Xbox360Button.A);
+            m_menu.Need(@"\[SplitScreen\] Menu START:", 8, "START GAME did not react");
+            InGame(players);
+            SkipByAll();
+            Settle();
+            int windows = Process.GetProcessesByName("CrysisSplitScreen").Length;
+            Point("back to menu", () =>
+            {
+                DateTime left = DateTime.UtcNow;
+                m_player[1].Mark();
+                KeyOne(0x01, 120, false);
+                Thread.Sleep(2500);
+                string picture = Shot("esc-menu");
+                MouseIn(1, "menu return");
+                Match sent = m_player[1].Need(@"\[SplitTest\] MOUSE menu return: ", 5, "the window did not answer (needs test184 or later)");
+                m_launcher.Need("Player 1, the host, left", 40, "the launcher did not end the game");
+                m_menu.Fresh(left);
+                m_launcher.Need("Back to the menu", 60, "the menu did not come back");
+                MenuUp();
+                int after = Process.GetProcessesByName("CrysisSplitScreen").Length;
+                bool server = Process.GetProcessesByName("CrysisHeadlessServer").Length != 0;
+                Check("back to menu by Esc, " + players + " players", windows == players && after == 1 && !server && sent.Value.IndexOf("NOT open") < 0,
+                    windows + " windows before, " + after + " after (1 = the menu), server " + (server ? "still runs" : "ended") + "; " + sent.Value + "; menu back after " + (int)(DateTime.UtcNow - left).TotalSeconds + " s; picture " + picture);
+            });
+        });
+        CloseGame();
+    }
     // The dead come back by themselves after 15 s; "revive" only helps who lies on the ground.
     void Alive(int player)
     {
@@ -2348,7 +2388,7 @@ public partial class Driver
         {
             m_pads = new Pads();
             Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "front", FrontGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "squad", SquadGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "engine", EngineGroup }, { "speed", SpeedGroup }, { "light", LightGroup }, { "edge", EdgeGroup }, { "edgeonline", EdgeOnlineGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "endurance", EnduranceGroup }, { "enduronline", EnduranceOnlineGroup }, { "chapters", ChaptersGroup }, { "chapters1", ChaptersOneGroup }, { "harbor", HarborGroup }, { "fresh", FreshGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "chat", ChatGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "front", FrontGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "back", BackToMenuGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "squad", SquadGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "engine", EngineGroup }, { "speed", SpeedGroup }, { "light", LightGroup }, { "edge", EdgeGroup }, { "edgeonline", EdgeOnlineGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "endurance", EnduranceGroup }, { "enduronline", EnduranceOnlineGroup }, { "chapters", ChaptersGroup }, { "chapters1", ChaptersOneGroup }, { "harbor", HarborGroup }, { "fresh", FreshGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "chat", ChatGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);
