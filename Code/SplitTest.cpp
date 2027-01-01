@@ -1206,18 +1206,18 @@ void Flat(CActor* player, bool border = false)
 }
 
 // Two players on flat open ground, the second 6 m in front of the first, <degrees> to the right of where they look.
-void Front(CActor* player, CActor* mate, float degrees)
+void Front(CActor* player, CActor* mate, float degrees, float distance)
 {
     if (player == mate || player->GetLinkedVehicle() || mate->GetLinkedVehicle()) { CryLogAlways("[SplitTest] front: needs two players on foot"); return; }
     Vec3 start, along;
     if (!FindFlat(player->GetEntity()->GetWorldPos(), start, along)) { CryLogAlways("[SplitTest] front: no flat open ground nearby"); return; }
-    Vec3 there = start + along * 6.0f;
+    Vec3 there = start + along * distance;
     there.z = gEnv->p3DEngine->GetTerrainElevation(there.x, there.y) + 0.3f;
     start.z += 0.3f;
     const Vec3 look = Quat::CreateRotationZ(DEG2RAD(degrees)) * along;
     Rules()->MovePlayer(player, start, Ang3(Quat::CreateRotationVDir(look)));
     Rules()->MovePlayer(mate, there, Ang3(Quat::CreateRotationVDir(-along)));
-    CryLogAlways("[SplitTest] front: %s at %.1f,%.1f,%.1f, %s 6 m in front, %.0f degrees to the right", player->GetEntity()->GetName(), start.x, start.y, start.z, mate->GetEntity()->GetName(), degrees);
+    CryLogAlways("[SplitTest] front: %s at %.1f,%.1f,%.1f, %s %.1f m in front, %.0f degrees to the right", player->GetEntity()->GetName(), start.x, start.y, start.z, mate->GetEntity()->GetName(), distance, degrees);
 }
 
 void Ride(CActor* player)
@@ -1659,7 +1659,7 @@ void Command(IConsoleCmdArgs* args)
     {
         CActor* player = PlayerArg(arg(2));
         CActor* mate = PlayerArg(arg(3));
-        if (player && mate) Front(player, mate, float(atof(arg(4))));
+        if (player && mate) Front(player, mate, float(atof(arg(4))), atof(arg(5)) > 0 ? float(atof(arg(5))) : 6.0f);
     }
     else if (!stricmp(verb, "weapon") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) PlaceWeapon(actor, *arg(3) ? arg(3) : "FY71"); }
     else if (!stricmp(verb, "attach") && *arg(2) && *arg(3)) { if (CActor* actor = PlayerArg(arg(2))) Attach(actor, arg(3)); }

@@ -32,7 +32,7 @@ class CCoopRules;
 //   split_test swap <n> <n>              these two players' windows ask for the same swap of their pads in the same moment; Launcher.log then
 //                                        shows one "moved the pads" and one "request refused (the pads had just changed)"
 //   split_test subtitle on|off           every window shows a test subtitle until it is switched off
-//   split_test front <player> <teammate> [degrees]  both on flat open ground, the teammate 6 m in front of the player and in view,
+//   split_test front <player> <teammate> [degrees] [metres]  both on flat open ground, the teammate 6 m (or that many) in front of the player and in view,
 //                                        [degrees] to the right of the middle (28 = beside the pause menu's panel)
 //   split_test weapon <player> [class]   a gun (FY71 without a class) on the floor 1.2 m in front of the player where they stand, and the view
 //                                        turned to it after 1.5 s. Then press X. "[SplitTest] LOOK" in the player's log says whether the window

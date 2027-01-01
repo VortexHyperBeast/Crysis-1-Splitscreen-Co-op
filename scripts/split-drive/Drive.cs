@@ -1016,6 +1016,10 @@ public partial class Driver
                     Server("split_test front 1 2");
                     Thread.Sleep(3000);
                     string front = Shot("squad-" + look);
+                    // From 6 m the helmets look alike: the faces.
+                    Server("split_test front 1 2 0 1.3");
+                    Thread.Sleep(3000);
+                    front += ", " + Shot("squad-" + look + "-face");
                     m_server.Mark();
                     Server("split_test fired 2 4");
                     Thread.Sleep(700);
@@ -1043,17 +1047,32 @@ public partial class Driver
             });
             Point("squad in a car", () =>
             {
-                for (int p = 1; p <= 2; ++p) m_player[p].Mark();
-                Server("split_test suit 2 psycho");
-                Worn("squad before the car", 2, "PSYCHO", 15);
-                m_server.Mark();
-                Server("split_test flat 2");
-                m_server.Need(@"\[SplitTest\] ride seated=1", 15, "player 2 did not get into the car");
-                Thread.Sleep(2000);
-                string seat = Shot("squad-seat");
-                m_pads.Tap(Slot(2), Xbox360Button.X, 700);
-                Thread.Sleep(3000);
-                Result("squad in a car looks", "LOOK", "pictures " + seat + ", " + Shot("squad-out"));
+                // test176: two seconds after the seat player 1's window still showed player 2 on foot beside a car. A plain suit first:
+                // what it shows too has nothing to do with the squad looks.
+                string cars = "";
+                foreach (string who in new[] { "american", "psycho" })
+                {
+                    Alive(2);
+                    for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                    Server("split_test suit 2 " + who);
+                    Worn("squad before the car, " + who, 2, who.ToUpperInvariant(), 15);
+                    Log log = ServerNow();
+                    Server("split_test flat 2");
+                    Match car = log.Wait(@"\[SplitTest\] flat: Player2 with (\S+) at ", 10);
+                    if (car == null) throw new NotRun(Line(log.Last(@"\[SplitTest\] flat"), "no answer to \"flat\""));
+                    log.Need(@"\[SplitTest\] ride seated=1", 15, "player 2 did not get into the car");
+                    Server("split_test beside 1 " + car.Groups[1].Value + " 1 3");   // the driver's side
+                    Thread.Sleep(4000);
+                    cars += Shot("squad-seat-" + who) + ", ";
+                    Thread.Sleep(5000);
+                    cars += Shot("squad-seat-" + who + "-later") + ", ";
+                    Place[] now = Places();
+                    Say("     player 2 on the server: seat " + now[2].Seat + " of " + now[2].Vehicle);
+                    m_pads.Tap(Slot(2), Xbox360Button.X, 700);
+                    Thread.Sleep(3000);
+                    cars += Shot("squad-out-" + who) + ", ";
+                }
+                Result("squad in a car looks", "LOOK", "player 2 sits at the wheel in window 1, with either look: " + cars.TrimEnd(',', ' '));
             });
         }
         finally { CloseGame(); }
