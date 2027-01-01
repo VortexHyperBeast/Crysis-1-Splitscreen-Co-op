@@ -181,7 +181,7 @@ int main(int count, char** args) {
         $menuB = Start-Process ping -PassThru -WindowStyle Hidden -ArgumentList '-n 400 127.0.0.1'
         $first = Start-Process $launcher -PassThru -ArgumentList "-Host -Lobby -WaitForPid $($menuA.Id) -Players 1 -Chapter 1 -TestData A -TestPads 0"
         $null = $first.Handle
-        Wait-Text "$a\lobby.cfg" '^state open' 30 'the host has none'
+        Wait-Text "$a\lobby.cfg" '^state open$' 30 'the host has none'
         $joinCode = (Get-Content "$a\online.txt" -TotalCount 1).Split(' ')[0]
         $second = Start-Process $launcher -PassThru -ArgumentList "-Join $joinCode -Lobby -WaitForPid $($menuB.Id) -Players 2 -KeyboardPlayer 2 -TestData B -TestPads x"
         $null = $second.Handle
