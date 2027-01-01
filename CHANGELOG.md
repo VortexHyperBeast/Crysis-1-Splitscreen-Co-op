@@ -4,6 +4,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 
 ## When the PC runs out of memory (the restart is tested, its automatic start is not seen yet)
 - The engine keeps about 50 MB more in every window for each chapter. If Windows has less than 1 GB left to give, the next chapter now begins with a fresh start of the whole game: same players, pads and weapons, a longer loading time. Never inside a chapter. `-FreshStart 0` switches it off. Tested on test185 by asking for the restart every time: four players on one PC, and two launchers on one PC.
+- While the windows are closed for it, the screen says "Starting the next chapter" and "Restarting the game to free up memory". Players on other PCs read it too; their windows close at once and no longer stand still first (compiled only).
 
 ## Getting out of a vehicle (compiled only)
 - In the other windows, somebody who got out of a car could stand 2 to 7 m beside their real place and jump there after 4 to 5 seconds (test185). The right place is now told at once, so it should take under a second.

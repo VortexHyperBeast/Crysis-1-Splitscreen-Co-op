@@ -310,7 +310,10 @@ public partial class Driver
                 {
                     guest.Mark();
                     FreshChange("freshonline " + chapter, chapter, All.ToArray(), () => { });
-                    Result("freshonline " + chapter + " guest's launcher", guest.Last("ERROR") == null ? "PASS" : "FAIL", Line(guest.Last("ERROR"), "no error") + ", " + guest.All("dropped out").Length + " drop-outs (its windows lose the server: expected)");
+                    // The host's word comes once a second: its windows are closed at once, with the notice, and not one after another as dropped out.
+                    bool told = guest.Last("The host starts the next chapter with a fresh start") != null;
+                    int dropped = guest.All("dropped out").Length;
+                    Check("freshonline " + chapter + " guest's launcher", told && dropped == 0 && guest.Last("ERROR") == null, Line(guest.Last("ERROR"), "no error") + ", " + (told ? "told by the host" : "NOT told by the host") + ", " + dropped + " drop-outs");
                 }
             });
         }
@@ -367,6 +370,8 @@ public partial class Driver
             m_server.Wait("FRESH start for", 60);   // its log is a new one a moment later
             string stored = WeaponsOf("stored", staying);
             m_launcher.Need("Loading the next chapter with a fresh start", 60, "the launcher did not start afresh");
+            Thread.Sleep(2500);
+            string notice = Shot(name.Replace(" ", "-") + "-notice");   // all windows closed: what happens and why, over the whole screen
             // The old server has ended. Its log's length is no place in the new one: on test184 the new log was already longer, and what it
             // said about the weapons in its first seconds was passed over ("read: none").
             m_server.Fresh(DateTime.UtcNow);
@@ -374,6 +379,9 @@ public partial class Driver
             // A new server does not know yet that it has to write down places.
             m_syncServer.Delete();
             foreach (SyncFile file in m_syncWindow) file.Delete();
+            m_launcher.Wait(@"Player \d: pad ", 120);
+            Thread.Sleep(1500);
+            notice += " and " + Shot(name.Replace(" ", "-") + "-notice-in-each-part");
             while (now == null)
             {
                 Thread.Sleep(5000);
@@ -407,7 +415,7 @@ public partial class Driver
             bool right = now.IndexOf(chapter, StringComparison.OrdinalIgnoreCase) >= 0, seen = !stored.Contains(" none"), same = !read.Contains(" none") && (!seen || stored == read);
             Check(name, right && dead == "" && same && wrong == "" && fault == "" && after.Length == staying.Length + 1 && !after.Intersect(had).Any(),
                 now + " after " + (int)took + " s, " + after.Length + " programs, " + after.Intersect(had).Count() + " of them old; " + (dead == "" ? "all alive" : dead + " NOT alive") + "; " + (wrong == "" ? "names, suits and buttons are right" : wrong) + "; walk: " + walks +
-                (fault == "" ? "no fault in the launcher's log" : fault) + "; weapons " + (same ? seen ? "the same" : "there, but what was stored was not seen" : "DIFFERENT, stored: " + stored + " read: " + read) + "; picture " + Shot(name.Replace(" ", "-")));
+                (fault == "" ? "no fault in the launcher's log" : fault) + "; weapons " + (same ? seen ? "the same" : "there, but what was stored was not seen" : "DIFFERENT, stored: " + stored + " read: " + read) + "; notice " + notice + ", picture " + Shot(name.Replace(" ", "-")));
         });
     }
 

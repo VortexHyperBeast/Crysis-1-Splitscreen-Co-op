@@ -99,7 +99,7 @@ class Launcher
     readonly object m_sayLock = new object();   // Online.cs has threads of its own
     void Say(string text)
     {
-        if (m_splash != null) m_splash.Text = text;
+        if (m_splash != null && DateTime.UtcNow >= m_noticeUntil) { m_splash.Title = null; m_splash.Text = text; }
         lock (m_sayLock) try { File.AppendAllText(m_log, DateTime.Now.ToString("HH:mm:ss ") + text + "\r\n"); } catch (Exception) { }
     }
     static bool Quiet { get { return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SPLIT_NOPAUSE")); } }
@@ -205,6 +205,7 @@ class Launcher
         }
         catch (Exception error)
         {
+            m_noticeUntil = DateTime.MinValue;
             Say("ERROR: " + (error is Problem ? error.Message : error.ToString()));
             // The game's windows lie on top of everything, this message too.
             foreach (Process process in m_clients.Values) Kill(process, true);
@@ -268,7 +269,26 @@ class Launcher
         try { if (process != null && !process.HasExited) { process.Kill(); if (wait) process.WaitForExit(10000); } } catch (Exception) { }
     }
 
-    void ShowSplash() { if (m_splash == null) m_splash = new Splash(m_fromGame && m_menu, m_hosting || m_join.Length > 0 ? "ONLINE CO-OP" : "SPLITSCREEN CO-OP"); }
+    void ShowSplash() { m_noticeUntil = DateTime.MinValue; if (m_splash == null) m_splash = new Splash(m_fromGame && m_menu, m_hosting || m_join.Length > 0 ? "ONLINE CO-OP" : "SPLITSCREEN CO-OP"); }
+    // What the players read while their windows are closed for a fresh start. The launcher's own steps go only into its log then.
+    DateTime m_noticeUntil;
+    void FreshNotice()
+    {
+        ShowSplash();
+        m_splash.Title = "Starting the next chapter";
+        m_splash.Text = m_guest != null ? "The host is restarting the game to free up memory" : "Restarting the game to free up memory";
+        m_splash.Views = null;
+        m_splash.Over = true;   // over the taskbar and other programs, until the first window comes back
+        m_noticeUntil = DateTime.MaxValue;
+    }
+    // The windows come back one after another: each player has the notice in their own part of the screen until their window covers it.
+    void FreshWindows(IEnumerable<int> players)
+    {
+        if (m_splash == null) return;
+        m_splash.Views = Views(players).Values.Select(v => new System.Drawing.Rectangle(v.X, v.Y, v.W, v.H)).ToArray();
+        m_splash.Over = false;
+        Thread.Sleep(300);   // it looks every 0.1 s: not over a new window
+    }
     void HideSplash() { if (m_splash != null) { m_splash.Close(); m_splash = null; } }
 
     // ---- The files of the mod and of the game
@@ -1284,6 +1304,7 @@ class Launcher
         m_starting = new int[0];
         m_playing = true;
         Say("All players started. The chapter begins once everyone has loaded.");
+        m_renewing = false;
         int recoveries = 0;
         DateTime recoveredAt = DateTime.UtcNow;
         // The resolution the views are cut for, and one that was just seen for the first time.
@@ -1301,6 +1322,7 @@ class Launcher
             {
                 if (m_guest.Complete && m_guest.Ended) break;
                 CheckHost();
+                FollowFreshStart();
             }
             else if (m_server.HasExited || File.Exists(DataFile("fresh-go.txt")))
             {
@@ -1387,9 +1409,10 @@ class Launcher
         fresh = fresh && !File.Exists(go);   // cannot be deleted: counted as a fault, so that this ends
         if (!fresh && recoveries >= 2) throw new Problem("The game's server stopped three times in a short while. CONTINUE goes on at the chapter you had reached. Log: " + m_serverLog);
         if (!fresh) { ++recoveries; recoveredAt = DateTime.UtcNow; }
-        if (m_host != null) m_host.Ready = false;
+        if (m_host != null) { m_host.Fresh = fresh; m_host.Ready = false; }
         ShowSplash();
         Say(fresh ? "Loading the next chapter with a fresh start..." : "The server stopped (code " + m_server.ExitCode + "). Starting it again...");
+        if (fresh) FreshNotice();
         // Who chose to leave in the same moment stays out.
         foreach (int player in m_clients.Keys.ToArray())
             if (m_clients[player].HasExited && File.Exists(PlayerFile(player, "left.txt")))
@@ -1415,8 +1438,44 @@ class Launcher
         WriteSession(Views(playing), 0);
         ChoosePort();
         StartServer();
+        if (fresh) FreshWindows(playing);
         foreach (int player in playing) { m_returns[player] = 0; m_clients[player] = StartPlayer(player); Thread.Sleep(3000); }
+        if (fresh) m_noticeUntil = DateTime.UtcNow.AddSeconds(60);   // the last windows are still opening
         return true;
+    }
+
+    // The host's game makes a fresh start: this PC's windows would stand still for some seconds, then show an empty game and close.
+    // So they are closed at once, with the notice, and come back as soon as the host's server takes players.
+    // If the host's word gets lost on the way, they come back as after any lost server (LookAfter).
+    bool m_renewing;
+    void FollowFreshStart()
+    {
+        if (m_guest.Restarting && !m_renewing)
+        {
+            m_renewing = true;
+            Say("The host starts the next chapter with a fresh start: closing the windows until its server is ready.");
+            FreshNotice();
+            foreach (int player in m_clients.Keys.ToArray())
+            {
+                if (m_clients[player].HasExited && File.Exists(PlayerFile(player, "left.txt"))) continue;
+                Kill(m_clients[player], true);
+                m_gone[player] = DateTime.UtcNow;
+                m_returns[player] = 0;
+            }
+        }
+        else if (m_renewing && m_guest.Ready)
+        {
+            m_renewing = false;
+            int[] back = StartOrder(m_clients.Keys.Where(p => m_clients[p].HasExited && !File.Exists(PlayerFile(p, "left.txt"))));
+            FreshWindows(m_clients.Keys);
+            foreach (int player in back)
+            {
+                try { m_clients[player] = StartPlayer(player); }
+                catch (Exception error) { m_gone[player] = DateTime.UtcNow; Say("Player " + player + " could not come back: " + error.Message); }   // LookAfter tries again
+                Thread.Sleep(3000);
+            }
+            m_noticeUntil = DateTime.UtcNow.AddSeconds(60);
+        }
     }
 
     // One player's window: frozen, crashed, lost its server, or closed. False = the server was given up.

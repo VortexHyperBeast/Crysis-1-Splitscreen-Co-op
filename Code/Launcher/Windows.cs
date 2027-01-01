@@ -175,6 +175,9 @@ static class Pads
 class Splash
 {
     public volatile string Text = "";
+    public volatile string Title;        // instead of the usual one, null = that one
+    public volatile Rectangle[] Views;   // the text once in each of these, null = once for the whole screen
+    public volatile bool Over;           // over everything else, the taskbar too
     public volatile float Part;          // how much of the levels is built, 0 = no bar
     public volatile bool Keys;           // SHIFT asks for the normal game
     public volatile bool Normal;         // it was pressed
@@ -192,10 +195,11 @@ class Splash
     }
     public void Close() { m_close = true; }
 
-    static Label Line(Form form, float size, Color color, float top)
+    static Label Line(Form form, float size, Color color, float top) { return Line(form, new Rectangle(0, 0, form.Width, form.Height), size, color, top); }
+    static Label Line(Form form, Rectangle part, float size, Color color, float top)
     {
         var label = new Label { AutoSize = false, TextAlign = ContentAlignment.MiddleCenter, ForeColor = color, Font = new Font("Segoe UI", size, GraphicsUnit.Pixel) };
-        label.SetBounds(0, (int)(form.Height * top), form.Width, (int)(size * 2));
+        label.SetBounds(part.X, part.Y + (int)(part.Height * top), part.Width, (int)(size * 2));
         form.Controls.Add(label);
         return label;
     }
@@ -207,14 +211,28 @@ class Splash
             var form = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, Text = "Split-screen co-op" };
             form.Bounds = Screen.PrimaryScreen.Bounds;
             form.BackColor = Color.FromArgb(5, 8, 8);
-            Label title = null, line = null, hint = null;
+            Label hint = null;
+            var titles = new List<Label>();
+            var lines = new List<Label>();
+            Rectangle[] built = null;
             Panel back = null, bar = null;
             Action build = () =>
             {
                 form.Controls.Clear();
-                title = Line(form, form.Height / 22f, Color.FromArgb(158, 219, 122), 0.42f);
-                title.Text = m_title;
-                line = Line(form, form.Height / 48f, Color.Gainsboro, 0.53f);
+                titles.Clear(); lines.Clear();
+                built = Views;
+                Color green = Color.FromArgb(158, 219, 122);
+                if (built == null)
+                {
+                    titles.Add(Line(form, form.Height / 22f, green, 0.42f));
+                    lines.Add(Line(form, form.Height / 48f, Color.Gainsboro, 0.53f));
+                }
+                else foreach (Rectangle view in built)
+                {
+                    var part = new Rectangle(view.X - form.Left, view.Y - form.Top, view.Width, view.Height);
+                    titles.Add(Line(form, part, Math.Min(form.Height / 22f, Math.Min(part.Height / 14f, part.Width / 25f)), green, 0.4f));
+                    lines.Add(Line(form, part, Math.Min(form.Height / 48f, Math.Min(part.Height / 26f, part.Width / 46f)), Color.Gainsboro, 0.53f));
+                }
                 hint = Line(form, form.Height / 60f, Color.Gray, 0.93f);
                 back = new Panel { BackColor = Color.FromArgb(30, 38, 34), Visible = false };
                 back.SetBounds((int)(form.Width * 0.3f), (int)(form.Height * 0.6f), (int)(form.Width * 0.4f), Math.Max(4, form.Height / 140));
@@ -231,7 +249,10 @@ class Splash
                 if (Front) { Front = false; form.Activate(); }
                 Size now = SystemInformation.PrimaryMonitorSize;
                 if (form.Size != now) { form.Bounds = new Rectangle(0, 0, now.Width, now.Height); build(); }
-                if (line.Text != Text) line.Text = Text;
+                if (built != Views) build();
+                if (form.TopMost != Over) form.TopMost = Over;
+                foreach (Label title in titles) if (title.Text != (Title ?? m_title)) title.Text = Title ?? m_title;
+                foreach (Label line in lines) if (line.Text != Text) line.Text = Text;
                 int wide = (int)(back.Width * Part);
                 if (bar.Width != wide) { bar.Width = wide; back.Visible = wide > 0; }
                 string say = Normal ? "The normal Crysis starts." : Keys ? "For the normal Crysis, press SHIFT now, or hold it while you press PLAY." : "";

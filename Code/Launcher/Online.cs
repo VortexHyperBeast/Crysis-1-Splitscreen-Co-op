@@ -325,6 +325,8 @@ class OnlineHost
     // The server's port on this PC. A new server knows none of the old connections.
     public int ServerPort { set { lock (m_lock) { m_serverPort = value; foreach (Guest guest in m_guests) CloseStreams(guest); } } }
     public bool Ready { set { m_ready = value; } }
+    volatile bool m_fresh;
+    public bool Fresh { set { m_fresh = value; } }                  // not ready because of a fresh start at a chapter's end: the guests are told
     public bool Complete { set { m_complete = value; } }
     // The lobby: what the guests' menus show. They wait for as long as it is open.
     volatile string m_lobby;
@@ -399,7 +401,7 @@ class OnlineHost
                 }
                 byte taken = (byte)Places();
                 for (int p = 1; p <= 4; ++p) if (m_own[p]) taken |= (byte)(1 << (p - 1));
-                byte flags = (byte)((m_ready ? 1 : 0) | (m_complete ? 2 : 0) | (m_gathering ? 4 : 0));
+                byte flags = (byte)((m_ready ? 1 : 0) | (m_complete ? 2 : 0) | (m_gathering ? 4 : 0) | (m_fresh && !m_ready ? 8 : 0));
                 string lobby = m_gathering ? m_lobby : null;
                 foreach (Guest guest in m_guests)
                 {
@@ -658,6 +660,8 @@ class OnlineGuest
         }
     }
 
+    volatile bool m_restarting;
+    public bool Restarting { get { return m_restarting; } }          // the host's game makes a fresh start
     public bool Ready { get { return m_ready && Silent < 5; } }      // the host's server takes players
     public bool Complete { get { return m_complete; } }
     public bool Ended { get { return m_ended; } }                    // the host said goodbye
@@ -935,6 +939,7 @@ class OnlineGuest
         case Wire.Status:
             if (length < 7) break;
             m_ready = (data[5] & 1) != 0;
+            m_restarting = (data[5] & 8) != 0;
             m_complete = (data[5] & 2) != 0;
             m_gathering = (data[5] & 4) != 0;   // before the places: they say that the host has spoken
             m_taken = data[6];

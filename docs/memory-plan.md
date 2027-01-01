@@ -32,6 +32,7 @@ When the PC runs out of memory, a chapter begins with a fresh start of the serve
 2. `CCoopRules::EndLevel` asks `SplitScreen::FreshStart`: chapter and weapons are written, then `fresh-go.txt`.
 3. The launcher ends the server and starts everything at that chapter ("Loading the next chapter with a fresh start..."), not counted as a fault. Should it not answer, the server ends itself and is started again as after a fault.
 4. `-FreshStart 0` = never, 1 (default) = when memory runs out, 2 = every time (group `fresh`, 2 players, 10 minutes). Never inside a chapter.
+5. The players read why (the owner's wish): "Starting the next chapter", below it "Restarting the game to free up memory", over everything until the server is ready (`FreshNotice`), then in each player's part of the screen until their window is there (`FreshWindows`). A guest's launcher is told by the host (flag 8 of `Wire.Status`), closes its windows at once with the same notice ("The host is restarting the game...") and opens them when the host's server takes players (`FollowFreshStart`). Compiled only; `fresh` and `freshonline` take two pictures of it each time.
 
 Risks
 - A load of about 24 s becomes an estimated 40 to 60 s, and the windows close for a moment: the launcher's picture has to cover the whole screen.
