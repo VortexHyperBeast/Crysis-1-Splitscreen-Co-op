@@ -33,8 +33,8 @@ const Kind kKinds[] =
 {
     { "US_tank",       "turret",       "cannon_base", "cannonViewPos", 39, 32, 120, 100, -5, 35, Vec3(-0.7f, 2.4f, 1.8f),   7.0f, 2.7f },
     { "Asian_tank",    "turret",       "cannon_base", "cannonViewPos", 37, 31, 115, 85,  -5, 35, Vec3(-0.7f, 2.4f, 1.8f),   7.0f, 2.7f },
-    { "US_apc",        "turret",       "cannon_base", "cannonViewPos", 28, 28, 90, 80,   -5, 25, Vec3(-0.7f, 3.05f, 2.25f), 6.5f, 1.7f },
-    { "Asian_apc",     "turret",       "cannon_base", "cannonViewPos", 28, 28, 90, 80,   -5, 25, Vec3(-0.7f, 3.05f, 2.25f), 6.5f, 1.7f },
+    { "US_apc",        "turret",       "cannon_base", "cannonViewPos", 28, 28, 90, 80,   -5, 25, Vec3(-0.7f, 3.05f, 2.25f), 6.5f, 2.5f },
+    { "Asian_apc",     "turret",       "cannon_base", "cannonViewPos", 28, 28, 90, 80,   -5, 25, Vec3(-0.7f, 3.05f, 2.25f), 6.5f, 2.5f },
     { "US_hovercraft", "shitenTurret", "shiten",      "driverEyePos",  130, 60, 0, 0,    -15, 60, Vec3(0, 0, 0),             7.0f, 1.9f },
 };
 
@@ -343,6 +343,18 @@ struct Shots : IWeaponEventListener
     void OnSelected(IWeapon*, bool) override {}
 } g_shots;
 
+// The vehicle's own IsPlayerPassenger only knows this machine's player: the server has none.
+bool HasPlayer(IVehicle* vehicle)
+{
+    for (TVehicleSeatId id = 1; id <= vehicle->GetLastSeatId(); ++id)
+    {
+        IVehicleSeat* seat = vehicle->GetSeatById(id);
+        IActor* actor = seat ? ActorOf(seat->GetPassenger()) : nullptr;
+        if (actor && actor->IsPlayer()) return true;
+    }
+    return false;
+}
+
 void Log(IVehicle* vehicle, const Kind& kind, const Turret* turret)
 {
     string guns;
@@ -467,8 +479,7 @@ void SplitTurret::Update()
                 mineDrives = drives;
             }
         }
-        if (log && vehicle->IsPlayerPassenger()) Log(vehicle, *kind, aims ? &kept.find(id)->second : nullptr);
-        else if (log && aims) Log(vehicle, *kind, &kept.find(id)->second);
+        if (log && (aims || HasPlayer(vehicle))) Log(vehicle, *kind, aims ? &kept.find(id)->second : nullptr);
     }
     g_turrets.swap(kept);   // a vehicle that is gone took its guns with it
     if (!gEnv->bClient) return;
