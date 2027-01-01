@@ -2,6 +2,9 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## When the PC runs out of memory (compiled only, not tested)
+- The engine keeps about 50 MB more in every window for each chapter. If Windows has less than 1 GB left to give, the next chapter begins with a fresh start of the whole game: same players, pads and weapons, a longer loading time. Never inside a chapter; `-FreshStart 0` switches it off.
+
 ## Smoother play (not in the game yet, compiled only)
 - A controller that is switched off or has an empty battery is asked for four times a second instead of several times a frame. Windows can be slow to answer for a missing one.
 - Less work every frame on the server and four times a second in every window (looking through all things of a chapter by name).
