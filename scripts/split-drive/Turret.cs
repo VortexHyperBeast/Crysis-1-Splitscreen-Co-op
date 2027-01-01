@@ -46,15 +46,26 @@ public partial class Driver
         return now;
     }
     TurretNow TurretServer(Thing vehicle) { return TurretOf(Path.Combine(m_data, "Server", "CoopServer.log"), vehicle, "the server"); }
+    // Up to test194 the server wrote its line only while two sat in the vehicle: null then, and the windows alone have to do.
+    bool m_serverMute;
+    TurretNow TurretServerAlone(Thing vehicle)
+    {
+        if (m_serverMute) return null;
+        try { return TurretServer(vehicle); }
+        catch (Fail) { m_serverMute = true; return null; }
+    }
+    string MuteNote { get { return m_serverMute ? "(only the windows: this build's server says nothing about a driver alone) " : ""; } }
     TurretNow TurretWindow(Thing vehicle, int player) { return TurretOf(m_player[player].FullName, vehicle, "player " + player + "'s window"); }
 
     // Does everybody say the same: who has the turret, who the wheel, whose guns they are, and (at rest) where it points?
     string TurretAgree(Thing vehicle, int aims, int drives, int owner)
     {
         string bad = "", a = aims == 0 ? "none" : "Player" + aims, d = drives == 0 ? "none" : "Player" + drives;
-        TurretNow server = TurretServer(vehicle);
-        var all = new List<KeyValuePair<string, TurretNow>> { new KeyValuePair<string, TurretNow>("the server", server) };
-        foreach (int p in All) all.Add(new KeyValuePair<string, TurretNow>("window " + p, TurretWindow(vehicle, p)));
+        TurretNow server = aims == 0 ? TurretServerAlone(vehicle) : TurretServer(vehicle);
+        var all = new List<KeyValuePair<string, TurretNow>>();
+        if (server != null) all.Add(new KeyValuePair<string, TurretNow>("the server", server));
+        else if (owner > 0) server = TurretWindow(vehicle, owner);
+        foreach (int p in All) if (aims != 0 || p == owner || !m_serverMute) all.Add(new KeyValuePair<string, TurretNow>("window " + p, TurretWindow(vehicle, p)));
         foreach (var one in all)
         {
             if (one.Value.Aims != a || one.Value.Drives != d) bad += one.Key + " says " + one.Value.Who + " instead of turret " + a + ", wheel " + d + "; ";
@@ -69,7 +80,7 @@ public partial class Driver
     // Right stick to one side for 1.5 s, then the fire button for 2 s, and the second weapon's for 2 s. Counted in that player's own window.
     TurretTry TurretUse(Thing vehicle, int player, bool right, string picture)
     {
-        TurretNow before = TurretWindow(vehicle, player);
+        TurretNow before = TurretWindow(vehicle, player), serverBefore = TurretServerAlone(vehicle);
         m_pads.RightStick(Slot(player), right ? 1 : -1, 0);
         Thread.Sleep(1500);
         m_pads.RightStick(Slot(player), 0, 0);
@@ -84,9 +95,10 @@ public partial class Driver
         Thread.Sleep(2000);
         m_pads.Set(Slot(player), Xbox360Button.RightShoulder, false);
         Thread.Sleep(1200);
-        TurretNow after = TurretWindow(vehicle, player);
+        TurretNow after = TurretWindow(vehicle, player), serverAfter = TurretServerAlone(vehicle);
         var tried = new TurretTry { Turned = Apart(before.Yaw, turned.Yaw), Looked = Apart(before.LookYaw - before.Hull, turned.LookYaw - turned.Hull), Shots = after.Guns.Select((g, i) => i < before.Guns.Count ? g.Shots - before.Guns[i].Shots : 0).ToArray() };
-        tried.Text = "player " + player + ": turret turned " + Text(tried.Turned) + " degrees, look " + Text(tried.Looked) + ", shots " + string.Join(", ", after.Guns.Select((g, i) => g.Class + " " + tried.Shots[i])) + shot;
+        tried.Text = "player " + player + ": turret turned " + Text(tried.Turned) + " degrees, look " + Text(tried.Looked) + ", shots " + string.Join(", ", after.Guns.Select((g, i) => g.Class + " " + tried.Shots[i])) +
+            (serverBefore == null || serverAfter == null ? "" : ", the server saw " + string.Join(", ", serverAfter.Guns.Select((g, i) => i < serverBefore.Guns.Count ? g.Shots - serverBefore.Guns[i].Shots : 0))) + shot;
         return tried;
     }
     // Rockets may want a target first: their number is only told.
@@ -123,7 +135,7 @@ public partial class Driver
             Sit(vehicle, one, wheel);
             TurretTry tried = TurretUse(vehicle, one, true, "");
             string bad = TurretAgree(vehicle, 0, 0, one);
-            Check(name + "alone the driver has both", TurretWorks(vehicle, tried) && bad == "", tried.Text + "; " + bad);
+            Check(name + "alone the driver has both", TurretWorks(vehicle, tried) && bad == "", MuteNote + tried.Text + "; " + bad);
         });
         Point(name + "the driver only looks around", () =>
         {
@@ -190,7 +202,7 @@ public partial class Driver
             Thread.Sleep(4000);
             string bad = TurretAgree(vehicle, 0, 0, one);
             TurretTry tried = TurretUse(vehicle, one, false, "");
-            Check(name + "the second player gets out", bad == "" && TurretWorks(vehicle, tried), tried.Text + "; " + bad);
+            Check(name + "the second player gets out", bad == "" && TurretWorks(vehicle, tried), MuteNote + tried.Text + "; " + bad);
         });
         Point(name + "the second player dies", () =>
         {
@@ -199,7 +211,7 @@ public partial class Driver
             Thread.Sleep(5000);
             string bad = TurretAgree(vehicle, 0, 0, one);
             TurretTry tried = TurretUse(vehicle, one, true, "");
-            Check(name + "the second player dies", bad == "" && TurretWorks(vehicle, tried), tried.Text + "; " + bad);
+            Check(name + "the second player dies", bad == "" && TurretWorks(vehicle, tried), MuteNote + tried.Text + "; " + bad);
         });
         if (!m_turretLeft) Point(name + "the second player leaves the game", () =>
         {
@@ -211,8 +223,8 @@ public partial class Driver
             TurretTry tried;
             try
             {
-                TurretNow server = TurretServer(vehicle), window = TurretWindow(vehicle, one);
-                foreach (TurretNow now in new[] { server, window }) if (now.Aims != "none" || !now.Owned("Player" + one)) bad += now.Who + "; ";
+                TurretNow server = TurretServerAlone(vehicle), window = TurretWindow(vehicle, one);
+                foreach (TurretNow now in new[] { server, window }) if (now != null && (now.Aims != "none" || !now.Owned("Player" + one))) bad += now.Who + "; ";
                 tried = TurretUse(vehicle, one, false, "");
             }
             finally
@@ -223,7 +235,7 @@ public partial class Driver
                 if (m_player[two].Wait(@"\[SplitTest\] HANDS (?!no player)(\w+)", 180) == null) Say("player " + two + " did not come back");
                 Thread.Sleep(15000);
             }
-            Check(name + "the second player leaves the game", bad == "" && TurretWorks(vehicle, tried), tried.Text + "; " + bad);
+            Check(name + "the second player leaves the game", bad == "" && TurretWorks(vehicle, tried), MuteNote + tried.Text + "; " + bad);
         });
         Empty(vehicle);
         Spot[] left = Spots();
@@ -232,7 +244,7 @@ public partial class Driver
     }
     void TurretTour(string group)
     {
-        m_turretLeft = false;
+        m_turretLeft = m_serverMute = false;
         var done = new HashSet<string>();
         var refused = new Dictionary<string, string>();
         EachLevel(group, level =>
@@ -248,7 +260,7 @@ public partial class Driver
                 else refused[one.Class] = level + ": see its line above";
             }
         }, () => TurretKinds.All(done.Contains));
-        foreach (string kind in TurretKinds.Where(k => !done.Contains(k))) { string why; Result(group + " " + kind, "NOT RUN", refused.TryGetValue(kind, out why) ? why : "not in the chosen chapters"); }
+        foreach (string kind in TurretKinds.Where(k => !done.Contains(k))) { string why; Result(group + " " + kind, "NOT RUN", refused.TryGetValue(kind, out why) ? why : "in none of the chapters that were looked at: " + string.Join(", ", ChosenLevels)); }
     }
     void TurretGroup() { Together("turret start", 3, () => TurretTour("turret")); }
     void TurretOnlineGroup() { TwoPcs("turretonline start", (a, b, c, guest) =>
