@@ -12,7 +12,7 @@ namespace SplitDrive
 {
 public partial class Driver
 {
-    static readonly string[] TurretKinds = { "US_tank", "Asian_tank", "US_apc", "Asian_apc", "US_hovercraft" };
+    static readonly string[] TurretKinds = { "US_tank", "Asian_tank", "US_apc" };   // Asian_apc and US_hovercraft are in no chapter of the campaign
     static bool Splits(Thing vehicle) { return TurretKinds.Contains(vehicle.Class); }
 
     // One line "[SplitTest] TURRET": what the server or a window says about a vehicle, twice a second.
