@@ -14,6 +14,10 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 ## A window that stays between two chapters (tested on test194)
 - Once (test187, online, after 70 minutes) both windows of a guest did not follow into the next chapter and stayed like that. The cause is repaired (see above). Should it ever happen again, such a window now closes by itself once nothing has moved on for 10 seconds (the loading never counts) and comes back into the new chapter, with the player's weapons.
 
+## Coming back into a running online game over a slow line (compiled only)
+- It took about 100 seconds at 170 ms and 3 % loss, and on test194 to test196 the check above closed such a window again each time until the player stayed out. A window that was just opened now gets two minutes, and the launcher tries up to ten times.
+- The server now tells a joining window only the settings that differ, not every setting of the engine. That should make joining faster; not measured yet.
+
 ## When the PC runs out of memory (tested on test185 and test187, with a raised limit)
 - The engine keeps about 50 MB more in every window for each chapter. If Windows has less than 1 GB left to give, the next chapter now begins with a fresh start of the whole game: same players, pads and weapons, a longer loading time. Never inside a chapter. `-FreshStart 0` switches it off. Tested on test185 by asking for the restart every time: four players on one PC, and two launchers on one PC.
 - While the windows are closed for it, the screen says "Starting the next chapter" and "Restarting the game to free up memory". Players on other PCs read it too; their windows close at once and no longer stand still first (tested on test188).

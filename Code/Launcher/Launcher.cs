@@ -1557,7 +1557,7 @@ class Launcher
             {
                 m_gone[player] = now;
                 if ((now - m_born[player]).TotalMinutes >= 10) m_returns[player] = 0;
-                if (m_returns[player] < 3) Say("Player " + player + " dropped out (code " + process.ExitCode + "). Bringing them back...");
+                if (m_returns[player] < Returns(lost)) Say("Player " + player + " dropped out (code " + process.ExitCode + "). Bringing them back...");
                 // Never got in, and nobody else has been in for a while either: the server does not answer.
                 bool othersPlay = m_clients.Any(c => !c.Value.HasExited && (now - m_born[c.Key]).TotalSeconds > 180);
                 if (lost && !othersPlay && Contains(rejoin, "connected 0"))
@@ -1570,10 +1570,10 @@ class Launcher
             }
             // The host starts its server again, or the connection is just gone: wait for it (CheckHost).
             if (m_guest != null && !m_guest.Ready) return true;
-            if (m_returns[player] < 3)
+            if (m_returns[player] < Returns(lost))
             {
                 // The server keeps a crashed player's place for 30 seconds; a second copy would not fit in.
-                if ((now - m_gone[player]).TotalSeconds < (lost ? 5 : 30)) return true;
+                if ((now - m_gone[player]).TotalSeconds < (!lost ? 30 : m_returns[player] < 3 ? 5 : 20)) return true;
                 ++m_returns[player];
                 // As in AddPlayer: the others play on. Tried again after another wait.
                 try { m_clients[player] = StartPlayer(player); }
@@ -1592,6 +1592,10 @@ class Launcher
         Say("Player " + player + " left. " + (m_padOf[player - 1] >= 0 ? "START on their pad" : "F2") + " joins again.");
         return true;
     }
+
+    // A window that crashes again and again is left alone after three times. One that only lost the server, or closed itself because the
+    // chapter did not begin in it, is well: on a poor line it may need more tries, and nobody should have to press START for that.
+    static int Returns(bool lost) { return lost ? 10 : 3; }
 
     // Player 1 is the host: when they quit, the game is over for everyone. A crash is not quitting (see LookAfter).
     void EndForAll(string left)

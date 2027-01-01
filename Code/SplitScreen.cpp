@@ -1374,7 +1374,7 @@ void LogBusyVars()
     if (now < s_next) return;
     s_next = now + 10;
     for (const auto& entry : g_busyVars->changes)
-        if (entry.second >= 20)
+        if (entry.second >= 4)
             if (ICVar* var = gEnv->pConsole->GetCVar(entry.first.c_str()))
                 CryLogAlways("[SplitTest] BUSY %s changed %d times in 10 s, now %s, %s", entry.first.c_str(), entry.second, var->GetString(), var->GetFlags() & VF_NOT_NET_SYNCED ? "local" : "SENT TO ALL");
     g_busyVars->changes.clear();
@@ -1428,9 +1428,10 @@ void UpdateBetween()
     if (moved || s_serverLoads) s_still = 0;
     else if (!net->IsSufferingHighLatency(gEnv->pTimer->GetAsyncTime())) s_still += waited;
     if (s_still > s_stillest) { s_stillest = s_still; s_stillestStep = step[0]; }
-    // Before its own loading begins: there the two stood. A window that was just opened has more to do then. After it a healthy one waited
+    // Before its own loading begins: there the two stood. A window that was just opened has more to do then, and on a slow line (170 ms, 3 %
+    // lost, test194) one stood for 20 s, and healthy ones needed up to 100 s on earlier builds; another new one has no better chance, so it gets two minutes. After its loading a healthy one waited
     // for up to 8.9 s in all on the test handheld (test192), and nobody was ever seen to stay there: room for slower PCs.
-    float limit = s_loaded ? 30.0f : s_played ? 10.0f : 20.0f;
+    float limit = !s_played ? 120.0f : s_loaded ? 30.0f : 10.0f;
     // Our tests: as if it had stayed.
     if (SplitTest::Enabled() && s_waited > 0.3f && GetFileAttributesA(PlayerFile("stay.txt").c_str()) != INVALID_FILE_ATTRIBUTES)
     {

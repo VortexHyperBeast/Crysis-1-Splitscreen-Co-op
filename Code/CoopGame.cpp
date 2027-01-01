@@ -18,6 +18,8 @@
 #include <ScriptHelpers.h>
 #include <windows.h>
 #include <algorithm>
+#include <map>
+#include <set>
 #include <vector>
 #include <string>
 
@@ -107,6 +109,66 @@ void KeepSpecSettingsLocal()
         if (var) var->SetFlags(var->GetFlags() | VF_NOT_NET_SYNCED);
     }
     CryLogAlways("[CrysisCoop] Spec settings kept local groups=%u cvars=%d", unsigned(groups.size()), marked);
+}
+
+// What a joining window gets told first, before anything else: every variable left over by the two lists above, one
+// after the other. Over a slow line (170 ms, 3 % lost) coming back into a running game took about 100 s on test185 to
+// test188, and the window stood still at exactly this step. Most of them hold the value the window has as well, from the
+// same program and the same files. An online server tells only the others: whatever was changed here, whatever a level of
+// difficulty sets, and from then on everything that changes. -split_tellall 1 is the old way, for comparing.
+struct UntoldVars : IConsoleVarSink, ILoadConfigurationEntrySink
+{
+    std::set<string> names, settable;
+    void OnLoadConfigurationEntry(const char* key, const char*, const char*) override { settable.insert(string(key).MakeLower()); }
+    void Tell(ICVar* var)
+    {
+        if (!var) return;
+        const auto found = names.find(string(var->GetName()).MakeLower());
+        if (found == names.end()) return;
+        names.erase(found);
+        var->SetFlags(var->GetFlags() & ~VF_NOT_NET_SYNCED);
+    }
+    bool OnBeforeVarChange(ICVar* var, const char*) override { Tell(var); return true; }
+    void OnAfterVarChange(ICVar* var) override { Tell(var); }
+};
+UntoldVars* g_untold = nullptr;
+
+void TellOnlyWhatDiffers()
+{
+    ICmdLine* line = gEnv->pSystem->GetICmdLine();
+    if (g_untold || !gEnv->pSystem->IsDedicated() || !line->FindArg(eCLAT_Pre, "split_online")) return;
+    UntoldVars* untold = new UntoldVars;
+    for (const char* file : { "config/diff_easy.cfg", "config/diff_normal.cfg", "config/diff_hard.cfg", "config/diff_bauer.cfg", "config/singleplayer.cfg", "config/multiplayer.cfg" })
+        gEnv->pSystem->LoadConfiguration(file, untold);
+    // These two the game's own code writes without the console noticing.
+    for (const char* name : { "g_difficultylevel", "hud_enablealieninterference", "hud_alieninterferencestrength" }) untold->settable.insert(name);
+    const bool all = line->FindArg(eCLAT_Pre, "split_tellall") != nullptr;
+    std::vector<const char*> vars(gEnv->pConsole->GetSortedVars(nullptr, 0));
+    vars.resize(gEnv->pConsole->GetSortedVars(vars.data(), vars.size()));
+    std::map<string, int> untoldOf;
+    string told;
+    int toldCount = 0;
+    for (const char* name : vars)
+    {
+        ICVar* var = gEnv->pConsole->GetCVar(name);
+        if (!var || var->GetFlags() & VF_NOT_NET_SYNCED) continue;
+        const string lower = string(name).MakeLower();
+        if (all || var->GetFlags() & VF_MODIFIED || untold->settable.count(lower))
+        {
+            ++toldCount;
+            if (told.length() < 1500) told += string(" ") + name;
+            continue;
+        }
+        var->SetFlags(var->GetFlags() | VF_NOT_NET_SYNCED);
+        untold->names.insert(lower);
+        ++untoldOf[lower.substr(0, lower.find('_'))];
+    }
+    gEnv->pConsole->AddConsoleVarSink(untold);
+    g_untold = untold;
+    string groups;
+    for (const auto& entry : untoldOf) groups += string().Format(" %s %d", entry.first.c_str(), entry.second);
+    CryLogAlways("[CrysisCoop] VARS a joining window is told %d, not told %u (of %u):%s", toldCount, unsigned(untold->names.size()), unsigned(vars.size()), groups.c_str());
+    if (SplitTest::Enabled()) CryLogAlways("[SplitTest] VARS told:%s", told.c_str());
 }
 
 void ApplyVehicleRules()
@@ -230,6 +292,7 @@ bool CCoopGame::CompleteInit()
         return false;
 
     CoopSpawnTemplates::Init();
+    TellOnlyWhatDiffers();
     m_ready = true;
     CryLogAlways("[CrysisCoop] CompleteInit OK");
     return true;
@@ -393,6 +456,7 @@ void CCoopGame::Shutdown()
 {
     CryLogAlways("[CrysisCoop] Shutdown begin");
     SplitScreen::OnClosing();
+    if (g_untold && gEnv->pConsole) gEnv->pConsole->RemoveConsoleVarSink(g_untold);
     CCoopMaster::Shutdown();
     CCoopNat::Shutdown();
     CoopSpawnTemplates::Shutdown();
