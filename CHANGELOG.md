@@ -8,8 +8,8 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - In a tank the second player has the big turret instead of the machine gun on its roof.
 - Nothing changes where the gun already has its own seat (jeeps, trucks, boats, helicopter, VTOL) or where there is only one seat (anti-air tank).
 
-## Guests and the chapter in the mine (compiled only)
-- Players on another PC did not get into the mine chapter (and now and then not out of it) when their connection had any real delay. Probable cause: the mine moves the sun in every frame, and each time the server sent the clock to everybody again, which a joining window waits for. The clock is now sent twice a second at most, and the sky still moves smoothly.
+## Guests and the chapter in the mine (tested on test194 with a made-up connection on one PC)
+- Players on another PC did not get into the mine chapter (and now and then not out of it) when their connection had any real delay. The server changed the speed of the sun twice in every frame there and sent it to everybody each time, and a joining window waits for that. The clock is now sent twice a second at most, and the sky still moves smoothly.
 
 ## A window that stays between two chapters (compiled only)
 - Once (test187, online, after 70 minutes) both windows of a guest did not follow into the next chapter and stayed like that. Why the game stopped there is not known. Such a window now closes by itself once nothing has moved on for 10 seconds (the loading never counts) and comes back into the new chapter, with the player's weapons.
