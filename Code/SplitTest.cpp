@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "SplitTest.h"
 #include "SplitScreen.h"
+#include "SplitLook.h"
 #include "Actor.h"
 #include "CoopCombat.h"
 #include "CoopRules.h"
@@ -847,22 +848,24 @@ void Shoot(CActor* target, float seconds, const char* name)
 {
     IActor* best = nullptr;
     float nearest = 1e9f;
+    int dead = 0, hidden = 0, unarmed = 0;
     IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
     while (IActor* actor = actors->Next())
     {
         IEntity* entity = actor->GetEntity();
+        if (!actor->IsPlayer()) { if (actor->GetHealth() <= 0) ++dead; else if (entity->IsHidden()) ++hidden; }
         if (actor->IsPlayer() || actor->GetHealth() <= 0 || entity->IsHidden() || !entity->GetAI() || actor->GetLinkedVehicle() ||
             CoopCombat::IsFriendlyNpc(entity, target)) continue;
         if (name && *name) { if (stricmp(entity->GetName(), name)) continue; }
         else
         {
             IItem* item = actor->GetCurrentItem();
-            if (!item || !item->GetIWeapon()) continue;
+            if (!item || !item->GetIWeapon()) { ++unarmed; continue; }
         }
         const float distance = entity->GetWorldPos().GetDistance(target->GetEntity()->GetWorldPos());
         if (distance < nearest) { nearest = distance; best = actor; }
     }
-    if (!best) { CryLogAlways("[SplitTest] shoot: no living armed enemy in the level right now"); return; }
+    if (!best) { CryLogAlways("[SplitTest] shoot: no living armed enemy in the level right now (dead %d, hidden %d, nothing in the hands %d)", dead, hidden, unarmed); return; }
     g_shooter = best->GetEntityId();
     g_shootAt = target->GetEntityId();
     const float now = gEnv->pTimer->GetCurrTime();
@@ -938,12 +941,12 @@ void LogSpeed(IActor* actor)
     const bool moves = body && body->GetStatus(&motion);
     const Vec3 at = entity->GetWorldPos();
     CryLogAlways("[SplitTest] speed %s vehicle=%s seat=%d driver=%d pos=%.1f,%.1f,%.1f slope=%.0f speed=%.1f engine=%d throttle=%.2f steer=%.2f brake=%d "
-        "pedal=%.2f handbrake=%d awake=%d contacts=%d enginedamage=%.2f submerged=%.2f",
+        "pedal=%.2f handbrake=%d awake=%d contacts=%d enginedamage=%.2f submerged=%.2f watched=%.2f body=%.2f",
         actor->GetEntity()->GetName(), entity->GetName(), seat ? int(seat->GetSeatId()) : 0, seat && seat->IsDriver() ? 1 : 0, at.x, at.y, at.z,
         RAD2DEG(asin_tpl(clamp_tpl(entity->GetWorldTM().GetColumn1().z, -1.0f, 1.0f))), moves ? motion.v.GetLength() : -1.0f,
         movement && movement->IsPowered() ? 1 : 0, input->power, input->rotateYaw, input->brake ? 1 : 0,
         wheels ? state.pedal : 0.0f, wheels ? state.bHandBrake : -1, body ? body->GetStatus(&awake) : -1, movement ? movement->GetWheelContacts() : -1,
-        movement ? movement->GetDamageRatio() : 0.0f, moves ? motion.submergedFraction : 0.0f);
+        movement ? movement->GetDamageRatio() : 0.0f, moves ? motion.submergedFraction : 0.0f, SplitTest::CarSeen(entity->GetId()), vehicle->GetDamageRatio());
 }
 
 // The shapes of the level that report to a ForbiddenArea, which has none of its own: only the level's file names both.
@@ -1679,7 +1682,7 @@ void Command(IConsoleCmdArgs* args)
     // "split_test suit 2 korean": as if that player had chosen it; until their window says something else.
     else if (!stricmp(verb, "suit") && *arg(3))
     {
-        if (CActor* actor = PlayerArg(arg(2))) Rules()->SetPlayerSuit(actor->GetChannelId(), !stricmp(arg(3), "korean"));
+        if (CActor* actor = PlayerArg(arg(2))) Rules()->SetPlayerSuit(actor->GetChannelId(), SplitLook::Named(arg(3)));
     }
     else if (!stricmp(verb, "gun") && *arg(2))
     {
@@ -1899,7 +1902,7 @@ void SplitTest::UpdateGun()
     const bool mine = actor && !gEnv->bServer && actor == g_pGame->GetIGameFramework()->GetClientActor();
     IVehicle* vehicle = actor && (gEnv->bServer || mine) ? actor->GetLinkedVehicle() : nullptr;
     IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(actor->GetEntityId()) : nullptr;
-    if (!seat || at > 10 || at < 0)
+    if (!seat || at > 12 || at < 0)
     {
         if (!seat && (gEnv->bServer || mine)) CryLogAlways("[SplitTest] GUN %s sits in no vehicle", g_gunPlayer.c_str());
         if (mine) SplitScreen::TestHoldAim(0);
@@ -1911,13 +1914,34 @@ void SplitTest::UpdateGun()
         g_gunNext = now + 0.5f;
         LogGun(vehicle, seat, at);
     }
-    const int stage = at < 1 ? 0 : at < 4 ? 1 : at < 5 ? 2 : at < 8 ? 3 : 4;
+    // A gun that stays silent: who refuses? The same press to the weapon itself, past the vehicle, and what its own checks look at.
+    static bool s_direct = false;
+    if (at < 6.5f) s_direct = false;
+    else if (mine && !s_direct && at < 8)
+    {
+        s_direct = true;
+        IItem* item = g_pGame->GetIGameFramework()->GetIItemSystem()->GetItem(vehicle->GetCurrentWeaponId(actor->GetEntityId()));
+        if (CWeapon* weapon = item && item->GetIWeapon() ? static_cast<CWeapon*>(item->GetIWeapon()) : nullptr)
+            if (!g_gunShots.shots[weapon])
+            {
+                const Vec3 gun = item->GetEntity()->GetWorldPos();
+                CryLogAlways("[SplitTest] GUN silent: weapon destroyed=%d owner=%u player=%u health=%d playercanfire=%d busy=%d vehicle damage=%.2f destroyed=%d submerged=%.2f underwater=%d",
+                    weapon->IsDestroyed() ? 1 : 0, unsigned(weapon->GetOwnerId()), unsigned(actor->GetEntityId()), actor->GetHealth(), static_cast<CActor*>(actor)->CanFire() ? 1 : 0, weapon->IsBusy() ? 1 : 0,
+                    vehicle->GetDamageRatio(), vehicle->IsDestroyed() ? 1 : 0, vehicle->GetStatus().submergedRatio, gEnv->p3DEngine->IsUnderWater(gun) ? 1 : 0);
+                weapon->StartFire();
+                IFireMode* mode = weapon->GetFireMode(weapon->GetCurrentFireMode());
+                CryLogAlways("[SplitTest] GUN pressed the weapon itself: firing=%d shots=%d", mode && mode->IsFiring() ? 1 : 0, g_gunShots.shots[weapon]);
+                weapon->StopFire();
+            }
+    }
+    const int stage = at < 1 ? 0 : at < 4 ? 1 : at < 5 ? 2 : at < 8 ? 3 : at < 9 ? 4 : at < 11 ? 5 : 6;
     if (!mine || stage == g_gunStage) return;
     g_gunStage = stage;
-    CryLogAlways("[SplitTest] GUN %s", stage == 1 ? "presses on the pad" : stage == 3 ? "presses straight to the vehicle" : "lets go");
+    CryLogAlways("[SplitTest] GUN %s", stage == 1 ? "presses on the pad" : stage == 3 ? "presses straight to the vehicle" : stage == 5 ? "presses LT for the second weapon" : "lets go");
     if (stage == 1) { LogGunInput(actor, vehicle); SplitScreen::TestHoldAim(3); }
     if (stage == 3) PressGun(actor, vehicle, true);
     if (stage == 4) PressGun(actor, vehicle, false);
+    if (stage == 5) SplitScreen::TestHoldAim(2, true);
 }
 
 namespace

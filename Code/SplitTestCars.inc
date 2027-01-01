@@ -21,6 +21,23 @@ string Ago(const string& what, float at, float now)
 
 }
 
+// What UpdateCars had as this engine's damage last; -1: never looked at it.
+float SplitTest::CarSeen(EntityId vehicle)
+{
+    const auto found = g_cars.find(vehicle);
+    return found == g_cars.end() ? -1 : found->second.engine;
+}
+
+// From CVehicleMovementBase::SetDamage itself (cmake/PatchVehicleMovement.cmake): no way past it but a reset or a load.
+// Water adds a little every frame: a line for each tenth.
+void CoopEngineDamage(IVehicle* vehicle, float before, float after, bool fatal)
+{
+    if (!SplitTest::Enabled() || !vehicle || after <= before || (int(after * 10) == int(before * 10) && after < 1)) return;
+    const Vec3 pos = vehicle->GetEntity()->GetWorldPos();
+    CryLogAlways("[SplitTest] CAR %s engine damage set: %.2f->%.2f fatal=%d body=%.2f destroyed=%d submerged=%.2f of %.2f pos=%.1f,%.1f,%.1f", vehicle->GetEntity()->GetName(), before, after, fatal ? 1 : 0,
+        vehicle->GetDamageRatio(), vehicle->IsDestroyed() ? 1 : 0, vehicle->GetStatus().submergedRatio, vehicle->GetDamageParams().submergedRatioMax, pos.x, pos.y, pos.z);
+}
+
 void SplitTest::UpdateCars()
 {
     if (!Enabled()) return;

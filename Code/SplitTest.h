@@ -46,10 +46,10 @@ class CCoopRules;
 //                                        Barrels, crates and soldiers can't be picked up or thrown in multiplayer, so there is no test for it
 //   split_test goto <player> <x> <y> <z> [yaw]  moves a player on foot, on the floor below that point (up to 5 m), with the view turned;
 //                                        yaw in degrees: 0 = +y, 90 = -x, 180 = -y, 270 = +x. Starts WATCH and LOOK
-//   split_test gun <player>              for a player in a vehicle, 10 s, in the server log and the player's own ("[SplitTest] GUN"): the seat's
+//   split_test gun <player>              for a player in a vehicle, 12 s, in the server log and the player's own ("[SplitTest] GUN"): the seat's
 //                                        weapons with their aim angles, shots and ammo. Presses by itself: 1-4 s right stick + RT on the pad,
-//                                        5-8 s the same given straight to the vehicle. Only the second moves the gun = the pad bindings are at fault
-//   split_test suit <player> korean|american  as if that player had chosen this suit in the pause menu (not saved)
+//                                        5-8 s the same given straight to the vehicle, 9-11 s LT for the seat's second weapon. Only the second moves the gun = the pad bindings are at fault
+//   split_test suit <player> korean|american|prophet|psycho|jester|aztec  as if that player had chosen this suit in the pause menu (not saved)
 //   split_test vehicles                  every vehicle ("VEHICLE"), each of its seats ("VSEAT") and every fixed gun ("MOUNT") of the level as it is now
 //   split_test place <id> [crew]         that empty vehicle to flat open ground, a boat to open water, near to where it stood; <id> from "vehicles";
 //                                        crew = also with people in it, to have an aircraft on the ground again
@@ -84,6 +84,7 @@ bool Enabled();
 // What a vehicle ran into and what hit it, for the "CAR" lines (SplitTestCars.inc).
 void CarKnock(const IGameRules::SGameCollision& event);
 void CarHit(const HitInfo& hit, const char* type);
+float CarSeen(EntityId vehicle);
 void UpdateCars();   // server and windows, every frame
 void Init();
 void Shutdown();

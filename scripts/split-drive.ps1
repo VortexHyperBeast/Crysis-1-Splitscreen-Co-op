@@ -13,7 +13,7 @@
 # by a guest with two launchers, -Connection),
 # engine (what breaks a car: the ground, the test's moving, or the mod; 5 minutes, 2 controllers),
 # controls (the CONTROLS page: buttons, hold, layouts, look speed, leave and come back, vehicle, keyboard keys; 10 minutes, 2 controllers),
-# names (own names, list of players, button names; 6 minutes), vehlist (every vehicle, seat and fixed gun of every chapter, written to vehicles.txt), vehicles (every kind: X, all seats, guns, drive, get out,
+# squad (the looks of the squad, not in the menu yet; 6 minutes, 2 controllers), names (own names, list of players, button names; 6 minutes), vehlist (every vehicle, seat and fixed gun of every chapter, written to vehicles.txt), vehicles (every kind: X, all seats, guns, drive, get out,
 # windows compared), vehdeath (driver, gunner, passenger die; destroyed with the crew in it), vehback (leave the game in a seat and come
 # back, window killed), seats (two press X together, 20 changes, the seat keys), latejoin (vehicles moved while somebody was away), guns (every
 # kind of fixed gun). These take -Levels and -Players. count (vehicles and vehdeath with 1, 2 and 3 players), vehonline (the same with two
@@ -27,7 +27,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,
-    [ValidateSet('setup', 'front', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'names', 'suit', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'engine', 'edge', 'edgeonline', 'tour', 'long', 'endurance', 'enduronline', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'count', 'onlinefaults', 'chat', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
+    [ValidateSet('setup', 'front', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'names', 'suit', 'squad', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'engine', 'edge', 'edgeonline', 'tour', 'long', 'endurance', 'enduronline', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'count', 'onlinefaults', 'chat', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
     [string]$Out,
     [ValidateSet('village', 'rescue', 'harbor', 'tank', 'mine', 'core', 'ice', 'sphere', 'ascension', 'fleet')][string[]]$Levels = @(),
     [ValidateRange(1, 4)][int]$Players = 4,

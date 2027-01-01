@@ -87,6 +87,14 @@ if(found LESS 0)
 endif()
 string(REPLACE "${coop_nanosuit_old}" "\tif (m_pOwner->IsPlayer())\n\t\tPrecache();\n\n${coop_nanosuit_old}" coop_nanosuit_source "${coop_nanosuit_source}")
 
+# The bodies of the squad (SplitLook.cpp) wear the American suit, whatever folder they stand in.
+set(coop_nanosuit_old "if (strstr(filePath, \"/us/\") == NULL)")
+string(FIND "${coop_nanosuit_source}" "${coop_nanosuit_old}" found)
+if(found LESS 0)
+    message(FATAL_ERROR "The pinned NanoSuit squad patch no longer matches its source.")
+endif()
+string(REPLACE "${coop_nanosuit_old}" "if (strstr(filePath, \"/us/\") == NULL && !(m_pOwner->IsPlayer() && strstr(filePath, \"/story/\")))" coop_nanosuit_source "${coop_nanosuit_source}")
+
 set(COOP_NANOSUIT "${CMAKE_BINARY_DIR}/generated/NanoSuit.cpp")
 set(coop_previous_nanosuit_source "")
 if(EXISTS "${COOP_NANOSUIT}")

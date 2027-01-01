@@ -37,7 +37,38 @@ string Swap(const char* file, bool korean)
 
 struct SFile { string key, from, to; };
 
-bool Files(IScriptTable* properties, bool korean, std::vector<SFile>& files)
+// The bodies of the squad as the campaign has them, for the key under which the body that others see stands.
+const char* const kBodyKey = "fileModel";
+// Not the ..._helmet.cdf files: all three are the same helmeted soldier, nobody could tell them apart.
+const char* Body(int suit)
+{
+    switch (suit)
+    {
+    case SplitLook::Suit_Prophet: return "objects/characters/human/story/laurence_barnes/laurence_barnes.cdf";
+    case SplitLook::Suit_Psycho: return "objects/characters/human/story/michael_sykes/michael_sykes.cdf";
+    case SplitLook::Suit_Jester: return "objects/characters/human/story/martin_hawker/martin_hawker.cdf";
+    case SplitLook::Suit_Aztec: return "objects/characters/human/story/harry_cortez/harry_cortez.cdf";
+    }
+    return nullptr;
+}
+
+// What this file becomes for that suit, or nothing if it stays.
+string Target(const char* key, const char* file, int suit)
+{
+    static string s_plain = "objects/characters/human/us/nanosuit/nanosuit_us_multiplayer.cdf";   // the body before one of the squad's
+    const bool korean = suit == SplitLook::Suit_Korean;
+    if (stricmp(key, kBodyKey)) return Swap(file, korean);
+    string now = file;
+    now.MakeLower();
+    now.replace('\\', '/');
+    const bool story = now.find("/story/") != string::npos;
+    if (!story) s_plain = now;
+    const string plain = story ? s_plain : now, other = Swap(plain.c_str(), korean);
+    const string to = Body(suit) ? string(Body(suit)) : other.empty() ? plain : other;
+    return to == now ? string() : to;
+}
+
+bool Files(IScriptTable* properties, int suit, std::vector<SFile>& files)
 {
     bool missing = false;
     IScriptTable::Iterator it = properties->BeginIteration();
@@ -45,7 +76,7 @@ bool Files(IScriptTable* properties, bool korean, std::vector<SFile>& files)
     {
         const char* value = nullptr;
         if (!it.sKey || it.value.type != ANY_TSTRING || !it.value.CopyTo(value) || !value) continue;
-        const string to = Swap(value, korean);
+        const string to = Target(it.sKey, value, suit);
         if (to.empty()) continue;
         const bool there = gEnv->pCryPak->IsFileExist(to.c_str());
         // The splinters of a frozen body (.cgf) may stay the old ones; body and arms may not.
@@ -73,6 +104,27 @@ const char* Model(IEntity* entity)
     return character && character->GetICharacterModel() ? character->GetICharacterModel()->GetModelFilePath() : "";
 }
 
+// What hangs on the body: "helmet:nanosuit_helm_neck_sykes.chr ...". The squad's bodies stand on the same skeleton file, so these tell them apart.
+string Parts(IEntity* entity)
+{
+    string parts;
+    ICharacterInstance* character = entity->GetCharacter(0);
+    IAttachmentManager* manager = character ? character->GetIAttachmentManager() : nullptr;
+    for (int i = 0; manager && i < manager->GetAttachmentCount(); ++i)
+    {
+        IAttachment* part = manager->GetInterfaceByIndex(i);
+        IAttachmentObject* object = part ? part->GetIAttachmentObject() : nullptr;
+        if (!object) continue;
+        const char* file = "";
+        if (ICharacterInstance* skin = object->GetICharacterInstance()) file = skin->GetFilePath();
+        else if (IStatObj* piece = object->GetIStatObj()) file = piece->GetFilePath();
+        if (!file || !*file) continue;
+        parts += string(" ") + part->GetName() + ":" + file;
+    }
+    parts.MakeLower();
+    return parts;
+}
+
 // Not in the middle of something that holds on to the old model.
 bool Busy(CPlayer* player)
 {
@@ -90,7 +142,7 @@ void Wear(CPlayer* player, int suit)
     SmartScriptTable properties;
     if (!script || !script->GetValue("Properties", properties)) return;
     std::vector<SFile> files;
-    const bool complete = Files(properties, suit == SplitLook::Suit_Korean, files);
+    const bool complete = Files(properties, suit, files);
     if (files.empty()) return;   // wears it already
     if (!complete) { g_failed[entity->GetId()] = suit; return; }
     if (Busy(player)) return;
@@ -114,11 +166,14 @@ void Wear(CPlayer* player, int suit)
     if (held) item->Select(true);
 
     const string model = Model(entity);
-    const bool worn = strstr(model.c_str(), suit == SplitLook::Suit_Korean ? "/asian/" : "/us/") != nullptr;
+    const bool squad = Body(suit) && !player->IsClient();
+    const string parts = Parts(entity);
+    const bool worn = squad ? (model + parts).find("/story/") != string::npos : strstr(model.c_str(), suit == SplitLook::Suit_Korean ? "/asian/" : "/us/") != nullptr;
     if (!worn) g_failed[entity->GetId()] = suit;
     CryLogAlways("[SplitScreen] Suit of %s: %s %s (%s, %d files, item %s)", entity->GetName(), SplitLook::Name(suit),
         worn ? "on" : "FAILED", model.c_str(), int(files.size()), held ? item->GetEntity()->GetClass()->GetName() : "none");
     for (const SFile& file : files) CryLogAlways("[SplitScreen]   %s: %s", file.key.c_str(), file.to.c_str());
+    if (squad) CryLogAlways("[SplitScreen]   parts:%s", parts.c_str());
 }
 
 string File()
@@ -133,23 +188,33 @@ string File()
 
 int SplitLook::Own() { return g_own; }
 
+int SplitLook::Named(const char* name)
+{
+    for (int suit = 0; suit < Suit_Count; ++suit) if (!stricmp(name, Name(suit))) return suit;
+    return Suit_American;
+}
+
 void SplitLook::Load()
 {
     const string path = File();
     FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "r");
     if (!file) return;
     char word[32] = {};
-    if (fscanf(file, "suit %31s", word) == 1 && !stricmp(word, "korean")) g_own = Suit_Korean;
+    if (fscanf(file, "suit %31s", word) == 1 ) g_own = Named(word) < kOffered ? Named(word) : Suit_American;
     fclose(file);
 }
 
 void SplitLook::SetOwn(int suit)
 {
-    g_own = suit == Suit_Korean ? Suit_Korean : Suit_American;
+    g_own = suit > 0 && suit < kOffered ? suit : Suit_American;
     SplitScreen::SendOwnAgain();
     CryLogAlways("[SplitScreen] Own suit: %s", Name(g_own));
     const string path = File();
-    if (!path.empty()) SplitScreen::SaveText(path, g_own == Suit_Korean ? "suit korean\n" : "suit american\n");
+    if (path.empty()) return;
+    string text;
+    text.Format("suit %s\n", Name(g_own));
+    text.MakeLower();
+    SplitScreen::SaveText(path, text);
 }
 
 void SplitLook::Update()

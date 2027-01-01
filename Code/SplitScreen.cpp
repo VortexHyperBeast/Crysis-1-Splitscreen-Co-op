@@ -228,6 +228,7 @@ bool g_leftWaits = false, g_rightWaits = false;   // the same for the triggers
 DWORD g_backSeen = 0;   // BACK was last down on the player's own pad
 DWORD g_testBackAt = 0, g_testBackFor = 0;   // SplitScreen::TestHoldBack
 DWORD g_testAimAt = 0, g_testAimFor = 0;     // SplitScreen::TestHoldAim
+bool g_testAimSecond = false;
 // In a scene that can be skipped B, START and BACK belong to the vote (TakeSkipPress).
 const WORD kSkipButtons = 0x2000 | 0x0010 | 0x0020;
 bool g_skipVote = false, g_skipPressed = false;
@@ -275,9 +276,9 @@ DWORD ReadOwnPad(DWORD user, void* state)
         }
         if (g_testAimFor && GetTickCount() - g_testAimAt < g_testAimFor)
         {
-            read.rx = 32767;
+            if (!g_testAimSecond) read.rx = 32767;
             read.ry = 0;
-            read.rt = 255;
+            (g_testAimSecond ? read.lt : read.rt) = 255;
             read.packet = GetTickCount();
         }
         // The same for BACK, with how long it was held: the vote, the map and the pause menu share it.
@@ -1728,8 +1729,9 @@ void SplitScreen::TestHoldBack(float after, float hold)
     g_testBackAt = GetTickCount() + DWORD(after * 1000);
     g_testBackFor = DWORD(hold * 1000);
 }
-void SplitScreen::TestHoldAim(float hold)
+void SplitScreen::TestHoldAim(float hold, bool second)
 {
+    g_testAimSecond = second;
     g_testAimAt = GetTickCount();
     g_testAimFor = DWORD(hold * 1000);
 }

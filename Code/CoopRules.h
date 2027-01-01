@@ -459,7 +459,7 @@ private:
     // Who is in the game, under which name and how good their connection is: for the pause menu of every window.
     void SendPlayers();
 public:
-    void SetPlayerSuit(int channel, int suit) { m_playerSuits[channel] = suit == 1 ? 1 : 0; }
+    void SetPlayerSuit(int channel, int suit) { m_playerSuits[channel] = suit > 0 && suit < 8 ? suit : 0; }
 private:
     std::map<int, int> m_playerSuits;         // server: by channel, SplitLook::ESuit
     std::map<int, SplitChat::Limit> m_chatLimits;   // server: by channel

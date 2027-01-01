@@ -992,6 +992,71 @@ public partial class Driver
             foreach (var old in kept) File.WriteAllText(old.Key, old.Value);
         }
     }
+    // The looks of the squad, before the pause menu offers them (SplitLook.cpp, kOffered). docs/online-check.md, "squad"
+    void SquadGroup()
+    {
+        m_pads.Connect(2);
+        Play(2, "Vertical", 0, m_pads.List(2));
+        SkipByAll();
+        Settle();
+        try
+        {
+            foreach (string name in new[] { "prophet", "psycho", "jester", "aztec" })
+            {
+                string look = name;
+                Point("squad " + look, () =>
+                {
+                    Alive(2);
+                    for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                    Server("split_test suit 2 " + look);
+                    Worn("squad " + look, 2, look.ToUpperInvariant(), 15);
+                    Match parts = m_player[1].Last(@"\[SplitScreen\]   parts:[^\r\n]*");
+                    Say("     " + Line(parts, "no parts"));
+                    Server("split_test front 1 2");
+                    Thread.Sleep(3000);
+                    string front = Shot("squad-" + look);
+                    m_server.Mark();
+                    Server("split_test fired 2 4");
+                    Thread.Sleep(700);
+                    m_pads.Trigger(Slot(2), true, true); Thread.Sleep(1200); m_pads.Trigger(Slot(2), true, false);
+                    Match shots = m_server.Wait(@"FIRED Player2 [^\r\n]*shots=(\d+)", 12);
+                    Check("squad " + look + " fires", shots != null && shots.Groups[1].Value != "0", Line(shots, "no answer"));
+                    Server("split_test down 2");
+                    Thread.Sleep(2500);
+                    string down = Shot("squad-" + look + "-down");
+                    Server("split_test revive 2");
+                    Thread.Sleep(2500);
+                    Result("squad " + look + " looks", "LOOK", "pictures " + front + ", " + down + ", " + Shot("squad-" + look + "-up") + ": whole body with head, no T-pose, no holes or pink parts, gun in the hand; the view of player 2 unchanged");
+                });
+            }
+            Point("squad back to the plain suits", () =>
+            {
+                Alive(2);
+                foreach (string suit in new[] { "korean", "american" })
+                {
+                    for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                    Server("split_test suit 2 " + suit);
+                    Worn("squad then " + suit, 2, suit.ToUpperInvariant(), 15);
+                }
+                Shot("squad-back");
+            });
+            Point("squad in a car", () =>
+            {
+                for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                Server("split_test suit 2 psycho");
+                Worn("squad before the car", 2, "PSYCHO", 15);
+                m_server.Mark();
+                Server("split_test flat 2");
+                m_server.Need(@"\[SplitTest\] ride seated=1", 15, "player 2 did not get into the car");
+                Thread.Sleep(2000);
+                string seat = Shot("squad-seat");
+                m_pads.Tap(Slot(2), Xbox360Button.X, 700);
+                Thread.Sleep(3000);
+                Result("squad in a car looks", "LOOK", "pictures " + seat + ", " + Shot("squad-out"));
+            });
+        }
+        finally { CloseGame(); }
+    }
     // Every window has to change the model by itself.
     void Worn(string point, int player, string suit, int seconds)
     {
@@ -1376,17 +1441,19 @@ public partial class Driver
     // Puts a player beside the car that "flat" named and lets them get in.
     Place[] Beside(Match car, int rider)
     {
-        double x = Number(car.Groups[2].Value), y = Number(car.Groups[3].Value), z = Number(car.Groups[4].Value), ax = Number(car.Groups[5].Value), ay = Number(car.Groups[6].Value);
-        // Beside the car, looking at it: to its right first, then a little further off (never nearer: it may push them), then to its left.
+        // Beside the car where it is at that moment, looking at it. Up to test175 this went by the place "flat" had put it: a car that had
+        // rolled or turned since then stood somewhere else, and the player looked past it.
         Place[] before = null;
-        foreach (double side in new[] { 2.8, 3.4, -2.8, -3.4 })
+        foreach (string side in new[] { "0 0.9", "1 0.9", "0 1.5", "1 1.5" })
         {
-            Server("split_test goto " + rider + " " + Text(x + ay * side) + " " + Text(y - ax * side) + " " + Text(z) + " " + Text(Math.Atan2(side > 0 ? ay : -ay, side > 0 ? ax : -ax) * 180 / Math.PI));
+            Log log = ServerNow();
+            Server("split_test beside " + rider + " " + car.Groups[1].Value + " " + side);
             Thread.Sleep(3000);
             if (rider == 1) KeyOne(0x21, 200, false); else m_pads.Tap(Slot(rider), Xbox360Button.X, 200);
             Thread.Sleep(2500);
             before = Places();
             if (before[rider].Vehicle != "none") break;
+            Say("Player " + rider + " beside " + car.Groups[1].Value + " (side and gap " + side + "), not in: " + Line(m_player[rider].Last("VEHICLE use on foot[^\\r\\n]*"), "no press seen in their window") + "; " + Line(log.Last(@"\[SplitTest\] beside[^\r\n]*"), "no answer from the server"));
         }
         return before;
     }
@@ -2225,7 +2292,7 @@ public partial class Driver
         {
             m_pads = new Pads();
             Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
-            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "front", FrontGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "engine", EngineGroup }, { "edge", EdgeGroup }, { "edgeonline", EdgeOnlineGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "endurance", EnduranceGroup }, { "enduronline", EnduranceOnlineGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "chat", ChatGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
+            var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "front", FrontGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "squad", SquadGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "engine", EngineGroup }, { "edge", EdgeGroup }, { "edgeonline", EdgeOnlineGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "endurance", EnduranceGroup }, { "enduronline", EnduranceOnlineGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "chat", ChatGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
             foreach (string group in groups)
             {
                 Say("== " + group);
