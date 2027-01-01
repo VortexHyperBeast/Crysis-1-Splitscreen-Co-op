@@ -357,7 +357,10 @@ public partial class Driver
                 for (int side = 0; side < 4 && way < 0.5; ++side) { from = Spots(); Walk(p, side, 400); Thread.Sleep(500); to = Spots(); way = Way(from[p], to[p]); Walk(p, side ^ 1, 400); Thread.Sleep(700); }
                 double others = staying.Where(o => o != p).Max(o => Way(from[o], to[o]));
                 walks += "player " + p + " " + Text(way) + " m, others " + Text(others) + "; ";
-                if (way < 0.5 || others >= Math.Min(0.5, way / 2)) wrong += "player " + p + "'s own controls do not move them alone; ";
+                // In Harbor's narrow cabin they push each other (test184: a 3.93 m walk moved a neighbour 0.42 m; test185: 0.51 and 0.36 m).
+                // A pad that reaches somebody else moves them as far as its own player, or moves one who stands out of reach.
+                bool wrongOne = staying.Any(o => o != p && Way(from[o], to[o]) >= Math.Min(0.5, way / 2) && (Way(from[o], from[p]) > 1.5 || Way(from[o], to[o]) >= way));
+                if (way < 0.5 || wrongOne) wrong += "player " + p + "'s own controls do not move them alone; ";
             }
             string dead = string.Join(", ", staying.Where(p => begin[p] == null || begin[p].Health <= 0).Select(p => "player " + p));
             bool right = now.IndexOf(chapter, StringComparison.OrdinalIgnoreCase) >= 0, seen = !stored.Contains(" none"), same = !read.Contains(" none") && (!seen || stored == read);
