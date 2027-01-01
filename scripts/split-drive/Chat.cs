@@ -79,10 +79,10 @@ public partial class Driver
         Point("chat 1 host writes", () =>
         {
             MarkAll();
-            Keys(1, "key y", "wait 500", "type Hello, who takes the boat?");
+            Keys(1, "key y", "wait 500", "type Hello ~ who takes the boat?");
             string typed = ChatIs(1), picture = Shot("chat-typing");
             Keys(1, "key enter");
-            Said("chat 1 host writes", 1, "Hello, who takes the boat?", "chat-in-game");
+            Said("chat 1 host writes", 1, "Hello ~ who takes the boat?", "chat-in-game");
             Say("while typing: " + typed + ", picture " + picture);
         });
         Point("chat 1 joiner writes", () =>
@@ -333,11 +333,22 @@ public partial class Driver
             bool open = !ChatClosed(3);
             Win.Bring(Win.Player(1));
             Thread.Sleep(1000);
-            bool closed = m_player[3].Wait("Chat closed: the window is not in front", 4) != null && ChatClosed(3);
+            bool closed = m_player[3].Wait("Chat closed: the window is not in front", 4) != null;
+            Thread.Sleep(400);
+            closed &= ChatClosed(3);
             Win.Bring(Win.Player(3));
             Thread.Sleep(600);
             string after = Moves(3);
-            Check("chat 11 another window in front", open && closed && after == "", "open: " + open + ", closed by it: " + closed + "; " + (after == "" ? "the keys move the player" : after));
+            // What was typed is there again. Then a window of the same PC comes to the front for a moment: the line waits.
+            Keys(3, "key y", "wait 400");
+            bool kept = ChatIs(3).Contains("line=half a line");
+            m_player[3].Mark();
+            Win.Bring(Win.Player(4));
+            bool back = m_player[3].Wait("Keyboard focus taken back", 5) != null;
+            Thread.Sleep(3500);
+            bool waits = !ChatClosed(3) && m_player[3].First("Chat closed: ") == null;
+            Keys(3, "key escape", "wait 500");
+            Check("chat 11 another window in front", open && closed && after == "" && kept && back && waits, "open: " + open + ", closed by it: " + closed + "; " + (after == "" ? "the keys move the player" : after) + "; the text is there again: " + kept + "; window of player 4 in front: taken back " + back + ", the line stays open " + waits);
         });
         Point("chat 11 lost connection", () =>
         {
@@ -350,7 +361,7 @@ public partial class Driver
             Thread.Sleep(9000);
             MarkAll();
             string after = Moves(3);
-            Keys(3, "key y", "wait 300", "type Here again", "key enter");
+            Keys(3, "key y", "wait 300", "key escape", "wait 700", "key y", "wait 300", "type Here again", "key enter");
             string missing = Everywhere(3, "Here again");
             Check("chat 11 lost connection", closed && after == "" && missing == "", "closed by it: " + closed + "; " + (after == "" ? "the keys move the player" : after) + "; chat afterwards: " + (missing == "" ? "works" : "MISSING at " + missing));
         });
@@ -382,24 +393,24 @@ public partial class Driver
             MarkAll();
             Keys(1, "key y", "wait 300", "type half a line");
             Keys(3, "key y", "wait 300", "type half a line");
-            Server("split_test next rescue");
-            bool first = m_player[1].Wait("Chat closed: ", 90) != null, second = m_player[3].Wait("Chat closed: ", 60) != null;
             m_server.Mark();
+            m_scenes.Clear();
+            Server("split_test next village");
+            bool first = m_player[1].Wait("Chat closed: ", 90) != null, second = m_player[3].Wait("Chat closed: ", 60) != null;
             m_server.Need("SKIP begin", 300, "the next chapter did not begin");
             Thread.Sleep(6000);
-            m_scenes.Clear();
             SceneOn();
             SkipByAll();
             Settle();
             MarkAll();
             string one = Moves(1), three = Moves(3);
-            Keys(3, "key y", "wait 300", "type New chapter", "key enter");
+            Keys(3, "key y", "wait 300", "key escape", "wait 700", "key y", "wait 300", "type New chapter", "key enter");
             string missing = Everywhere(3, "New chapter");
             Check("chat 11 level change", first && second && one == "" && three == "" && missing == "", "closed: " + first + " and " + second + "; " + (one + three == "" ? "the keys move both players" : one + " " + three) + "; chat in the new chapter: " + (missing == "" ? "works" : "MISSING at " + missing) + "; picture " + Shot("chat-new-chapter"));
         });
         Point("chat errors in the logs", () =>
         {
-            string odd = string.Join(" / ", Enumerable.Range(1, 4).SelectMany(p => new Log(m_player[p].FullName).All(@"(Picture [^\r\n]*NOT loaded|CHAT DID [^\r\n]*NOT UNDERSTOOD|Malformed packet)").Select(m => "player " + p + ": " + m.Value)).Take(6));
+            string odd = string.Join(" / ", Enumerable.Range(1, 4).SelectMany(p => new Log(m_player[p].FullName).All(@"(The console opened while[^\r\n]*|Chat not opened: console|Picture [^\r\n]*NOT loaded|CHAT DID [^\r\n]*NOT UNDERSTOOD|Malformed packet)").Select(m => "player " + p + ": " + m.Value)).Take(6));
             Check("chat errors in the logs", odd == "", odd == "" ? "none" : odd);
         });
     }
@@ -414,7 +425,7 @@ public partial class Driver
         foreach (string file in new[] { "chat.cfg", "Player1\\chat.cfg" }) File.Delete(Path.Combine(m_data, file));
         File.WriteAllText(Path.Combine(m_data, "online.cfg"), "players 2\nlayout 0\nkeyboard 1\nsubtitles 0\npad1 " + m_pads.Place(0) + "\npad2 " + m_pads.Place(1) + "\npad3 -1\npad4 -1\nonlinesplit 1\n");
         File.WriteAllText(Path.Combine(b, "Player1", "name.cfg"), "BO\n");
-        foreach (string file in new[] { "lobby-ask.txt", "lobby-chat-ask.txt", "lobby-chat.cfg" }) File.Delete(Path.Combine(b, file));
+        foreach (string file in new[] { "lobby-ask.txt", "lobby-chat-ask.txt", "lobby-chat.cfg", "link.txt" }) File.Delete(Path.Combine(b, file));
         var guest = new Log(Path.Combine(b, "Launcher.log"));
         Process other = null;
         Point("chat 12 in the lobby", () =>
@@ -427,12 +438,12 @@ public partial class Driver
             guest.Need("In the game as player 3", 60, "the guest did not get in");
             if (State("lobby=open host=1 in=3 ", 10) == null) throw new Fail("the lobby does not show the guest");
             Action<string[]> keys = lines => { Feed(m_data, new Log(m_menu.FullName), lines); Thread.Sleep(300); };
-            keys(new[] { "key y", "wait 300", "type Hi, chapter 3 or 4?" });
+            keys(new[] { "key y", "wait 300", "type Hi, chapter 3 ~ 4?" });
             string typing = Shot("lobby-chat-typing");
             keys(new[] { "key enter", "wait 1500" });
             string chat = Path.Combine(b, "lobby-chat.cfg");
             bool there = false;
-            for (int i = 0; i < 20 && !there; ++i) { there = File.Exists(chat) && Regex.IsMatch(File.ReadAllText(chat), @"^\d+ 1 Hi, chapter 3 or 4\?", RegexOptions.Multiline); Thread.Sleep(300); }
+            for (int i = 0; i < 20 && !there; ++i) { there = File.Exists(chat) && Regex.IsMatch(File.ReadAllText(chat), @"^\d+ 1 Hi, chapter 3 ~7E 4\?", RegexOptions.Multiline); Thread.Sleep(300); }
             m_menu.Mark();
             File.WriteAllText(Path.Combine(b, "lobby-chat-ask.txt"), "1 ~0A$4Chapter 4, f~FCr mich\nend\n");
             bool back = m_menu.Wait(@"LOBBYCHAT GOT number=3 name=BO text=4Chapter 4, f~FCr mich", 10) != null;

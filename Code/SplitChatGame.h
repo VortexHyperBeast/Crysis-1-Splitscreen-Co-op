@@ -13,7 +13,8 @@ struct Typist
 {
     enum Result { Nothing, Send, Cancel };
     Line line;
-    void Begin();                                  // an empty line; SHIFT and CAPS LOCK as they are now
+    void Begin();                                  // an empty line; SHIFT and the like as they are now
+    void Modifiers();                              // SHIFT and the like as they are now, nothing held
     Result OnKey(const SInputEvent& event);
     void Repeat();                                 // every frame: a key that stays down
 
@@ -30,7 +31,8 @@ private:
 bool OnKey(const SInputEvent& event);              // the keyboard player's window: true = taken
 void Update();                                     // every frame, also without rules or a level
 void TestMenu();                                   // -split_test, main menu: keys from chat.txt
-void Close(const char* why);                       // at once; the keys are the game's again
+void Close(const char* why);                       // at once; the keys are the game's again. What was typed is there again for a while
+void KeepConsoleShut(bool on);                     // while somebody types: the console's key is a letter like the others
 bool Typing();                                     // the keyboard and mouse are the chat's
 void Receive(const char* number, const char* coded);   // from the server; number "0" = only close the line
 void DrawInGame(SplitArt::Canvas& canvas);
