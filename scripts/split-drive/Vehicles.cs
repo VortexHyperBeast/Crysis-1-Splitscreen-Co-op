@@ -313,7 +313,7 @@ public partial class Driver
     {
         foreach (var kind in Vehicles().Where(v => !done.Contains(v.Class)).GroupBy(v => v.Class).ToList())
         {
-            Thing best = kind.Where(Usable).OrderBy(v => v.Hidden).ThenBy(v => v.Seats.Count(s => s.Locked)).FirstOrDefault();
+            Thing best = kind.Where(Usable).OrderBy(v => v.Name.StartsWith("Background_")).ThenBy(v => v.Hidden).ThenBy(v => v.Seats.Count(s => s.Locked)).FirstOrDefault();
             if (best != null) { yield return best; continue; }
             Thing one = kind.First();
             refused[one.Class] = level + ": " + (kind.All(v => v.Wreck) ? "only wrecks" : kind.All(v => !v.Empty) ? "somebody sits in all of them" : kind.All(v => v.Seats.Count == 0) ? "no seats" : kind.All(v => v.Seats.All(s => s.Locked)) ? "all seats locked" : "attached, spawned by the story or taken");
