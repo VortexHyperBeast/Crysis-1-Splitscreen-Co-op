@@ -53,7 +53,7 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2027-01-01)
-- **Newest finished round: test176** (565a553, scans clean): setup, skips, engine, squad looks pass; vehicles 49 PASS 0 FAIL (village, sphere); chat 16 of 19 (the 3 were the test's mistakes); online 9 PASS, 1 FAIL (the test put the car down on top of player 4, who was down then; repaired). vehdeath, endurance, enduronline are running on it. Next build: test177.
+- **Newest finished round: test176** (565a553, scans clean): setup, skips, engine, squad looks pass; vehicles 49 PASS 0 FAIL (village, sphere); chat 16 of 19 (the 3 were the test's mistakes); online 9 PASS, 1 FAIL (the test put the car down on top of player 4, who was down then; repaired). vehdeath, endurance, enduronline were running on it. Newest build: test177.
 - **Release candidate of split-screen alone: test153** (`release-0.1.0-beta` in the project files). The owner publishes; then `docs/release/README-main.md` and `THIRD_PARTY-main.md` go to `main`, after the owner's OK.
 - Seen working in the game by the test driver (virtual pads, one PC; online = two launchers on that PC with made-up delay and loss): split-screen 1-4 players, start from Steam, menus, skips, CONTINUE, leave and come back, scopes (test153); online hosting, joining by 6 digits, lobby, names and list, button names, suits, controls page, all revives, people far apart (test169-171); vehicles 84 of 96 points (test171).
 - Built, not seen in the game yet (test172): out of boats and helicopters (`CCoopPlayer::LinkToVehicle`), a nearly standing car hurts nobody beside it (`OnCollision`), a standing car with a driver is corrected in all windows (`SendParkChecks`), test clicks.
@@ -64,7 +64,7 @@ fed by its own pad.
 - Also test175, not run: the mission's edge (`UpdateEdge`, `EdgeHurts` in CoopRules.cpp): our own countdown in the player's view, damage only after it, none while down; driver groups `edge`, `edgeonline`.
 
 ## Next steps
-1. test177: `squad`, `suit`, `chat`, `vehicles` (second weapons: their button is RB, LT is the suit menu), `online` point 3, `edge`, `edgeonline`. Real cause, fix, one build.
+1. test177 (c04bf0d, driver 73c69e9): setup, skips pass, online 10 PASS (point 3 too); `squad`, `suit`, `chat`, `vehicles` (second weapons: RB, LT is the suit menu) are running. Then test178: `vehdeath -Levels village,harbor,sphere`, `edge`, `edgeonline`, `online` (enemy to shoot at).
 2. Squad looks for SUIT (`Body` in `SplitLook.cpp`, seen by the others only): test176 11 PASS, pictures good (own heads, body, gun, seat), offered in the menu from the next build on (`kOffered`); `squad` once more with near pictures and the seat from the driver's side, then `suit`.
 3. Check list of the build after test176: whole group `chat` again (fc993fd), its pictures to the project files `chat/` (the lobby picture shows addresses: crop before it goes anywhere).
 4. `docs/two-pc-test.md` with the final build's link, for the owner.

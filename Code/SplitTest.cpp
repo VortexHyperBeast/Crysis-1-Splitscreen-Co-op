@@ -847,13 +847,21 @@ bool PlaceBefore(CActor* target, IEntity* enemy)
 void Shoot(CActor* target, float seconds, const char* name)
 {
     IActor* best = nullptr;
-    float nearest = 1e9f;
+    IActor* waiting = nullptr;
+    float nearest = 1e9f, nearestWaiting = 1e9f;
     int dead = 0, hidden = 0, unarmed = 0;
     IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
     while (IActor* actor = actors->Next())
     {
         IEntity* entity = actor->GetEntity();
         if (!actor->IsPlayer()) { if (actor->GetHealth() <= 0) ++dead; else if (entity->IsHidden()) ++hidden; }
+        // One that the chapter has not called yet.
+        if (!actor->IsPlayer() && actor->GetHealth() > 0 && entity->IsHidden() && entity->GetAI() && !actor->GetLinkedVehicle() && !(name && *name) &&
+            !strcmp(entity->GetClass()->GetName(), "Grunt") && !CoopCombat::IsFriendlyNpc(entity, target))
+        {
+            const float off = entity->GetWorldPos().GetDistance(target->GetEntity()->GetWorldPos());
+            if (off < nearestWaiting) { nearestWaiting = off; waiting = actor; }
+        }
         if (actor->IsPlayer() || actor->GetHealth() <= 0 || entity->IsHidden() || !entity->GetAI() || actor->GetLinkedVehicle() ||
             CoopCombat::IsFriendlyNpc(entity, target)) continue;
         if (name && *name) { if (stricmp(entity->GetName(), name)) continue; }
@@ -864,6 +872,17 @@ void Shoot(CActor* target, float seconds, const char* name)
         }
         const float distance = entity->GetWorldPos().GetDistance(target->GetEntity()->GetWorldPos());
         if (distance < nearest) { nearest = distance; best = actor; }
+    }
+    if (!best && waiting)
+    {
+        // Called in the way the chapter does it; it takes its weapon then.
+        best = waiting;
+        nearest = nearestWaiting;
+        IScriptTable* script = best->GetEntity()->GetScriptTable();
+        if (script && script->GetValueType("Event_Enable") == svtFunction) Script::CallMethod(script, "Event_Enable");
+        if (best->GetEntity()->IsHidden()) best->GetEntity()->Hide(false);
+        IItem* item = best->GetCurrentItem();
+        CryLogAlways("[SplitTest] nobody to shoot at, %s is called; in the hands: %s", best->GetEntity()->GetName(), item ? item->GetEntity()->GetClass()->GetName() : "nothing yet");
     }
     if (!best) { CryLogAlways("[SplitTest] shoot: no living armed enemy in the level right now (dead %d, hidden %d, nothing in the hands %d)", dead, hidden, unarmed); return; }
     g_shooter = best->GetEntityId();
