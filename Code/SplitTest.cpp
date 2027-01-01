@@ -2476,9 +2476,17 @@ void WriteActors()
         if (actor->IsPlayer())
         {
             CNanoSuit* suit = static_cast<CPlayer*>(actor)->GetNanoSuit();
-            fprintf(g_syncFile, "P %s %.2f %.2f %.2f %d %d %.0f %s %s %d %d %d\n", SyncKey(entity).c_str(), at.x, at.y, at.z, int(actor->GetHealth()),
+            // A teammate's health as this player sees it (name tag and list use the server's own value, CCoopRules::UpdateHealthSync).
+            // The engine's copy in the window can be seconds late (test179: 100 for 64) and stands at the end of the line. Dead or alive
+            // is always the engine's.
+            const int inside = int(actor->GetHealth());
+            int health = inside, shown = 0;
+            if (gEnv->bClient && !gEnv->bServer && inside > 0 && actor != g_pGame->GetIGameFramework()->GetClientActor())
+                if (auto* storage = g_pGame->GetSynchedStorage())
+                    if (storage->GetEntityValue(entity->GetId(), 32090, shown) && shown > 0) health = shown;
+            fprintf(g_syncFile, "P %s %.2f %.2f %.2f %d %d %.0f %s %s %d %d %d %d\n", SyncKey(entity).c_str(), at.x, at.y, at.z, health,
                 suit ? int(suit->GetMode()) : -1, Energy(actor), InHands(actor), vehicle ? SyncKey(vehicle->GetEntity()).c_str() : "none", seat ? int(seat->GetSeatId()) : 0,
-                actor->GetSpectatorMode() ? 1 : 0, actor == g_pGame->GetIGameFramework()->GetClientActor() ? 1 : 0);
+                actor->GetSpectatorMode() ? 1 : 0, actor == g_pGame->GetIGameFramework()->GetClientActor() ? 1 : 0, inside);
         }
         else
             fprintf(g_syncFile, "A %s %.2f %.2f %.2f %d %d %s %s\n", SyncKey(entity).c_str(), at.x, at.y, at.z, actor->GetHealth() > 0 ? 1 : 0,

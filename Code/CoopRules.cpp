@@ -541,25 +541,33 @@ void CCoopRules::UpdateCinematicViews()
     {
         m_cinematicLevel = levelName;
         m_cinematicViews.clear();
-        m_nextCinematicView = 0;
+        m_nextCinematicView = m_cinematicSearch = 0;
     }
     m_lastCinematicView = now;
     if (now < m_nextCinematicView) return;
     m_nextCinematicView = now + 0.25f;
     const SplitCost::Scope cost(SplitCost::P_Views);
-    // Few levels have any. Asked by the class itself: a name for each of thousands of entities, four times a second, is work.
-    IEntityClass* const cinematic = gEnv->pEntitySystem->GetClassRegistry()->FindClass("CinematicTrigger");
+    // Few levels have any, and they stand in the level from its start: looked for among all the thousands of entities every 2 seconds
+    // only (test179: a third of what our rules cost a window), asked four times a second.
+    if (m_cinematicSearch <= now)
+    {
+        m_cinematicSearch = now + 2;
+        m_cinematics.clear();
+        IEntityClass* const cinematic = gEnv->pEntitySystem->GetClassRegistry()->FindClass("CinematicTrigger");
+        for (IEntityItPtr all = gEnv->pEntitySystem->GetEntityIterator(); cinematic && !all->IsEnd();)
+            if (IEntity* entity = all->Next())
+                if (entity->GetClass() == cinematic && entity->GetGuid()) m_cinematics.push_back(entity->GetId());
+    }
     if (gEnv->bClient)
     {
         auto* actor = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetClientActor());
         CinematicViewParams params;
         if (actor && actor->GetHealth() > 0 && !actor->GetSpectatorMode())
         {
-            IEntityItPtr it = gEnv->pEntitySystem->GetEntityIterator();
-            while (!it->IsEnd() && params.visible.size() < 64)
+            for (size_t i = 0; i < m_cinematics.size() && params.visible.size() < 64; ++i)
             {
-                IEntity* entity = it->Next();
-                if (!entity || entity->GetClass() != cinematic || !entity->GetGuid()) continue;
+                IEntity* entity = gEnv->pEntitySystem->GetEntity(m_cinematics[i]);
+                if (!entity) continue;
                 IScriptTable* script = entity->GetScriptTable();
                 if (!script) continue;
                 bool passed = true;
@@ -586,11 +594,10 @@ void CCoopRules::UpdateCinematicViews()
             else
                 ++entry;
         }
-        IEntityItPtr it = gEnv->pEntitySystem->GetEntityIterator();
-        while (!it->IsEnd())
+        for (EntityId id : m_cinematics)
         {
-            IEntity* entity = it->Next();
-            if (!entity || entity->GetClass() != cinematic || !entity->GetGuid()) continue;
+            IEntity* entity = gEnv->pEntitySystem->GetEntity(id);
+            if (!entity) continue;
             IScriptTable* script = entity->GetScriptTable();
             if (!script) continue;
             bool visible = false;
@@ -4569,6 +4576,8 @@ void CCoopRules::EndLevel(const string& next)
         m_levelEnding = true;
         CryLogAlways("[CrysisCoop] COOP level end next=%s map=%s carried=%u", next.c_str(), map, unsigned(s_carried.size()));
         KeepTeamInventory(map);
+        // The launcher ends this server; if it does not, the server ends itself and the launcher starts it again as after a fault.
+        if (SplitScreen::FreshStart(map)) { framework->ExecuteCommandNextFrame("quit"); return; }
         string command;
         command.Format("map %s%s", map, framework->IsImmersiveMPEnabled() ? " x" : "");
         framework->ExecuteCommandNextFrame(command.c_str());

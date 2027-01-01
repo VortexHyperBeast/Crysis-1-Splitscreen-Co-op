@@ -212,6 +212,77 @@ public partial class Driver
     // Only changing chapters, again and again: does every change keep more memory, or is it kept once and used again?
     void ChaptersGroup() { Chapters(4, 5); }
     void ChaptersOneGroup() { Chapters(1, 3); }   // alone: do the others, their suits and the medium textures matter?
+    // The fresh start between two chapters, asked for every time (-FreshStart 2): new programs, the right chapter, everybody in, weapons kept.
+    void FreshGroup()
+    {
+        m_more = " -FreshStart 2";
+        try
+        {
+            Together("fresh start", 2, () =>
+            {
+                string old = m_syncServer.Newest().Level, now = null;
+                foreach (string next in new[] { "rescue", "ice" })
+                {
+                    string chapter = next;
+                    Point("fresh " + chapter, () =>
+                    {
+                        Thread.Sleep(15000);   // the launcher looks every 10 seconds
+                        Func<int[]> programs = () => Mine().Where(p => p.ProcessName.StartsWith("CrysisSplit") || p.ProcessName.StartsWith("CrysisHeadless")).Select(p => p.Id).ToArray();
+                        int[] before = programs();
+                        string stored = Weapons("stored");
+                        m_launcher.Mark(); m_server.Mark();
+                        var watch = Stopwatch.StartNew();
+                        Server("split_test next " + chapter);
+                        m_launcher.Need("Loading the next chapter with a fresh start", 60, "the launcher did not start afresh");
+                        stored = Weapons("stored");
+                        m_scenes.Clear();
+                        // A new server does not know yet that it has to write down places.
+                        m_syncServer.Delete();
+                        foreach (SyncFile file in m_syncWindow) file.Delete();
+                        while (true)
+                        {
+                            Thread.Sleep(5000);
+                            if (watch.Elapsed.TotalSeconds > 420) throw new Fail("not everybody is in the next chapter after 7 minutes");
+                            if (watch.Elapsed.TotalSeconds > 40) Server("split_test sync 28800\r\nsplit_test safe 1");
+                            SyncFrame server = m_syncServer.Newest();
+                            if (server == null || server.Level == old || Sync.Now - server.At > 3000) continue;
+                            if (m_syncWindow.Select(w => w.Newest()).All(w => w != null && w.Level == server.Level && Sync.Now - w.At < 3000)) { now = server.Level; break; }
+                        }
+                        double took = watch.Elapsed.TotalSeconds;
+                        NoScene();
+                        int[] after = programs();
+                        string read = Weapons("read"), fault = Line(m_launcher.Last(@"(dropped out|Starting it again|ERROR)[^\r\n]*"), "");
+                        Spot[] spots = Spots();
+                        bool alive = spots[1] != null && spots[1].Alive && spots[2] != null && spots[2].Alive;
+                        bool right = now.IndexOf(chapter, StringComparison.OrdinalIgnoreCase) >= 0;
+                        old = now;
+                        Check("fresh " + chapter, right && alive && read != "" && (stored == "" || stored == read) && after.Length == 3 && !after.Intersect(before).Any() && fault == "", now + " after " + (int)took + " s, " + after.Length + " programs, " + after.Intersect(before).Count() + " of them old; " + (alive ? "both alive" : "NOT both alive") + "; " + (fault == "" ? "no fault in the launcher's log" : fault) + "; weapons stored: " + stored + " read: " + read);
+                    });
+                }
+            });
+        }
+        finally { m_more = ""; }
+    }
+
+    // One player in Harbor, which has about 30 frames a second with one window and with four: processor or graphics card?
+    void HarborGroup()
+    {
+        m_speed.Clear();
+        m_speed.Add("players | moment | who | frames a second | middle, 95 %, 99 % frame, worst, ms | frames over 50 ms | processor cores | graphics card % | log lines a minute, ms each | the mod's parts, mean/worst ms a frame");
+        Together("harbor 1P start", 1, () =>
+        {
+            string now, level = m_syncServer.Newest().Level;
+            Server("split_test sync 1200");
+            if (level.IndexOf("harbor", StringComparison.OrdinalIgnoreCase) < 0) LoadNext("harbor", level, out now);
+            Thread.Sleep(8000);
+            m_scenes.Clear();
+            NoScene();
+            Server("split_test safe 1");
+            Thread.Sleep(15000);
+            Point("harbor 1P standing", () => Measure("harbor 1P ", "standing", 1, false));
+        });
+        File.WriteAllLines(Path.Combine(m_out, "harbor.txt"), m_speed);
+    }
     void Chapters(int players, int Rounds) { Together("chapters start", players, () =>
     {
         string[] tour = Levels.Length > 0 ? ChosenLevels : new[] { "village", "harbor", "ice" };
@@ -276,6 +347,23 @@ public partial class Driver
             foreach (Log log in logs) log.Mark();
             Server("split_test memory free");
             Thread.Sleep(15000);
+            // What the forgotten meshes hold: the same again, but without them.
+            Server("split_test memory held");
+            Thread.Sleep(10000);
+            foreach (Log log in logs) log.Mark();
+            Server("split_test memory drop");
+            Thread.Sleep(20000);
+            Result("chapters forgotten meshes", "LOOK", string.Join("; ", logs.Skip(1).Select((l, i) => "player " + (i + 1) + " " + Line(l.Last(@"\[SplitTest\] MEMORY proxies drop"), "says nothing") + ", " + Line(l.Last(@"\[SplitTest\] MEMORY drop "), "ended?"))));
+            foreach (Log log in logs) log.Mark();
+            Server("split_test memory after");
+            Thread.Sleep(35000);
+            foreach (int p in Enumerable.Range(1, players))
+            {
+                string after = Path.Combine(m_data, "Player" + p, "memory-after.txt"), held = Path.Combine(m_data, "Player" + p, "memory-held.txt");
+                if (File.Exists(after)) File.Copy(after, Path.Combine(m_out, "Player" + p + "-memory-after.txt"), true);
+                if (File.Exists(held)) File.Copy(held, Path.Combine(m_out, "Player" + p + "-memory-held.txt"), true);
+            }
+            Result("chapters without them", "LOOK", string.Join("; ", logs.Skip(1).Select((l, i) => "player " + (i + 1) + " " + Line(l.Last(FramesLine + ".*"), "says nothing"))) + "; windows " + Process.GetProcessesByName("CrysisSplitScreen").Length);
             Result("chapters tidied up", "LOOK", string.Join("; ", logs.Select((l, i) => (i == 0 ? "server" : "player " + i) + " " + Line(l.Last(@"\[SplitTest\] MEMORY free private"), "says nothing"))));
             Result("chapters memory", steady ? "PASS" : "LOOK", "in " + tour[0] + " at rest, every time: " + string.Join("; ", more.Select(m => m.Who + " " + string.Join(", ", m.All.Select(v => "" + (int)v)) + " MB (" + Number2(each(m.All)) + " a change)")));
         }
