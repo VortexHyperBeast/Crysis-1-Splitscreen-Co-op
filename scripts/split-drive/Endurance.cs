@@ -447,6 +447,7 @@ public partial class Driver
                 guest.Mark();
                 Server("split_test next " + chapter);
                 if (!GateOpens("gates " + chapter, old, 240)) LateHost("gates " + chapter);
+                else if (chapter == "mine") Late("gates mine", 4);
                 Thread.Sleep(8000);
                 m_scenes.Clear();
             }
@@ -527,29 +528,56 @@ public partial class Driver
             Thread.Sleep(1000);
             string level = Level(m_syncServer);
             if (level == old || level == "silent") continue;
-            if (m_syncWindow.All(w => Level(w) == level)) { Result(name, "LOOK", "OPEN: everybody in after " + (int)watch.Elapsed.TotalSeconds + " s"); return true; }
+            if (m_syncWindow.All(w => Level(w) == level)) { Result(name, "LOOK", "OPEN: everybody in after " + (int)watch.Elapsed.TotalSeconds + " s"); if (level.Contains("Mine")) Sky(name); return true; }
             if (!m_syncWindow.Take(2).All(w => Level(w) == level)) host = 0; else if (host == 0) host = Sync.Now;
             if (host > 0 && Sync.Now - host > 45000) break;
         }
         Result(name, "LOOK", "CLOSED: " + Where());
         return false;
     }
+    // The mine's graph moves the sun all the time. The clock is no longer among what the engine sends to everybody (test194): do all windows
+    // still have the server's, and does it move there too? With a picture, all windows at one moment.
+    void Sky(string name)
+    {
+        var apart = new double[4];
+        var from = new double[5];
+        var to = new double[5];
+        int seen = 0;
+        Thread.Sleep(10000);
+        for (int i = 0; i < 12; ++i)
+        {
+            Beat.Touch();
+            Thread.Sleep(2500);
+            var all = new[] { m_syncServer }.Concat(m_syncWindow).Select(f => f.Newest()).ToArray();
+            if (all.Length != 5 || all.Any(f => f == null || Sync.Now - f.At > 3000)) continue;
+            for (int w = 0; w < 5; ++w) { if (seen == 0) from[w] = all[w].Hour; to[w] = all[w].Hour; }
+            for (int w = 0; w < 4; ++w) { double d = Math.Abs(all[w + 1].Hour - all[0].Hour); apart[w] = Math.Max(apart[w], Math.Min(d, 24 - d)); }
+            ++seen;
+            if (i == 3 || i == 11) Shot("sky-" + name.Replace(' ', '-').Replace(",", "").Replace(":", "") + "-" + i);
+        }
+        Func<double, string> n = v => v.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+        string what = "server " + n(from[0]) + " to " + n(to[0]) + " h; windows " + string.Join(", ", Enumerable.Range(0, 4).Select(w => n(from[w + 1]) + " to " + n(to[w + 1]) + " (at most " + n(apart[w]) + " apart)"));
+        Result(name + ": the same light in all windows", seen < 6 ? "LOOK" : apart.All(d => d < 0.05) ? "PASS" : "FAIL", (seen < 6 ? "only " + seen + " of 12 looks; " : Math.Abs(to[0] - from[0]) < 0.001 ? "the server's clock stood still meanwhile; " : "") + what);
+    }
     // A window of the host ends and is brought back by its launcher: it talks to the server without the connection between the launchers.
-    void LateHost(string name)
+    void LateHost(string name) { Late(name, 2); }
+    // Player 2 is the host's, 3 and 4 are the guest's.
+    void Late(string name, int player)
     {
         string level = Level(m_syncServer);
         Server("net_log 1");
-        Win.Player(2).Kill();
+        Win.Player(player).Kill();
         var watch = Stopwatch.StartNew();
         bool gone = false, back = false;
         while (watch.Elapsed.TotalSeconds < 100 && !back)
         {
             Beat.Touch();
             Thread.Sleep(1000);
-            if (Level(m_syncWindow[1]) != level) gone = true; else back = gone;
+            if (Level(m_syncWindow[player - 1]) != level) gone = true; else back = gone;
         }
         Server("net_log 0");
-        Result(name + ", a host's window comes later", "LOOK", (back ? "it gets in after " + (int)watch.Elapsed.TotalSeconds + " s: only the guest's do not" : "it does NOT get in either: closed to everybody who comes later") + "; " + Where());
+        Result(name + (player > 2 ? ", a guest's window comes later" : ", a host's window comes later"), "LOOK", (back ? "it gets in after " + (int)watch.Elapsed.TotalSeconds + " s" : "it does NOT get in") + "; " + Where());
+        if (back && level.Contains("Mine")) Sky(name + " later");
     }
     void NetValues()
     {
