@@ -1882,6 +1882,22 @@ void PressGun(IActor* actor, IVehicle* vehicle, bool down)
 }
 }
 
+static void AskSilentGun(IActor* actor, IVehicle* vehicle, EntityId id)
+{
+    IItem* item = g_pGame->GetIGameFramework()->GetIItemSystem()->GetItem(id);
+    CWeapon* weapon = item && item->GetIWeapon() ? static_cast<CWeapon*>(item->GetIWeapon()) : nullptr;
+    if (!weapon || g_gunShots.shots[weapon]) return;
+    const Vec3 gun = item->GetEntity()->GetWorldPos();
+    const char* name = item->GetEntity()->GetClass()->GetName();
+    CryLogAlways("[SplitTest] GUN silent: %s destroyed=%d owner=%u player=%u health=%d playercanfire=%d busy=%d vehicle damage=%.2f destroyed=%d submerged=%.2f underwater=%d", name,
+        weapon->IsDestroyed() ? 1 : 0, unsigned(weapon->GetOwnerId()), unsigned(actor->GetEntityId()), actor->GetHealth(), static_cast<CActor*>(actor)->CanFire() ? 1 : 0, weapon->IsBusy() ? 1 : 0,
+        vehicle->GetDamageRatio(), vehicle->IsDestroyed() ? 1 : 0, vehicle->GetStatus().submergedRatio, gEnv->p3DEngine->IsUnderWater(gun) ? 1 : 0);
+    weapon->StartFire();
+    IFireMode* mode = weapon->GetFireMode(weapon->GetCurrentFireMode());
+    CryLogAlways("[SplitTest] GUN pressed the weapon itself: %s firing=%d shots=%d", name, mode && mode->IsFiring() ? 1 : 0, g_gunShots.shots[weapon]);
+    weapon->StopFire();
+}
+
 void SplitTest::Gun(const char* player)
 {
     if (!Enabled()) return;
@@ -1915,29 +1931,26 @@ void SplitTest::UpdateGun()
         LogGun(vehicle, seat, at);
     }
     // A gun that stays silent: who refuses? The same press to the weapon itself, past the vehicle, and what its own checks look at.
-    static bool s_direct = false;
-    if (at < 6.5f) s_direct = false;
+    static bool s_direct = false, s_second = false;
+    if (at < 6.5f) s_direct = s_second = false;
     else if (mine && !s_direct && at < 8)
     {
         s_direct = true;
-        IItem* item = g_pGame->GetIGameFramework()->GetIItemSystem()->GetItem(vehicle->GetCurrentWeaponId(actor->GetEntityId()));
-        if (CWeapon* weapon = item && item->GetIWeapon() ? static_cast<CWeapon*>(item->GetIWeapon()) : nullptr)
-            if (!g_gunShots.shots[weapon])
-            {
-                const Vec3 gun = item->GetEntity()->GetWorldPos();
-                CryLogAlways("[SplitTest] GUN silent: weapon destroyed=%d owner=%u player=%u health=%d playercanfire=%d busy=%d vehicle damage=%.2f destroyed=%d submerged=%.2f underwater=%d",
-                    weapon->IsDestroyed() ? 1 : 0, unsigned(weapon->GetOwnerId()), unsigned(actor->GetEntityId()), actor->GetHealth(), static_cast<CActor*>(actor)->CanFire() ? 1 : 0, weapon->IsBusy() ? 1 : 0,
-                    vehicle->GetDamageRatio(), vehicle->IsDestroyed() ? 1 : 0, vehicle->GetStatus().submergedRatio, gEnv->p3DEngine->IsUnderWater(gun) ? 1 : 0);
-                weapon->StartFire();
-                IFireMode* mode = weapon->GetFireMode(weapon->GetCurrentFireMode());
-                CryLogAlways("[SplitTest] GUN pressed the weapon itself: firing=%d shots=%d", mode && mode->IsFiring() ? 1 : 0, g_gunShots.shots[weapon]);
-                weapon->StopFire();
-            }
+        AskSilentGun(actor, vehicle, vehicle->GetCurrentWeaponId(actor->GetEntityId()));
+    }
+    else if (mine && !s_second && at >= 10.7f)
+    {
+        s_second = true;
+        for (int i = 0; i < vehicle->GetWeaponCount(); ++i)
+        {
+            const EntityId id = vehicle->GetWeaponId(i);
+            if (vehicle->GetWeaponParentSeat(id) == seat && id != vehicle->GetCurrentWeaponId(actor->GetEntityId())) AskSilentGun(actor, vehicle, id);
+        }
     }
     const int stage = at < 1 ? 0 : at < 4 ? 1 : at < 5 ? 2 : at < 8 ? 3 : at < 9 ? 4 : at < 11 ? 5 : 6;
     if (!mine || stage == g_gunStage) return;
     g_gunStage = stage;
-    CryLogAlways("[SplitTest] GUN %s", stage == 1 ? "presses on the pad" : stage == 3 ? "presses straight to the vehicle" : stage == 5 ? "presses LT for the second weapon" : "lets go");
+    CryLogAlways("[SplitTest] GUN %s", stage == 1 ? "presses on the pad" : stage == 3 ? "presses straight to the vehicle" : stage == 5 ? "presses the button of the second weapon" : "lets go");
     if (stage == 1) { LogGunInput(actor, vehicle); SplitScreen::TestHoldAim(3); }
     if (stage == 3) PressGun(actor, vehicle, true);
     if (stage == 4) PressGun(actor, vehicle, false);

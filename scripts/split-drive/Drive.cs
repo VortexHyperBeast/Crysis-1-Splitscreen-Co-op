@@ -1049,7 +1049,7 @@ public partial class Driver
             {
                 // On test176 only the head behind a window could be seen. Now from the driver's side, and a plain suit first, to compare.
                 string cars = "";
-                foreach (string who in new[] { "american", "psycho" })
+                foreach (string who in new[] { "korean", "psycho" })   // a change each time: only that leaves a line
                 {
                     Alive(2);
                     for (int p = 1; p <= 2; ++p) m_player[p].Mark();
@@ -1065,8 +1065,9 @@ public partial class Driver
                     cars += Shot("squad-seat-" + who) + ", ";
                     Thread.Sleep(5000);
                     cars += Shot("squad-seat-" + who + "-later") + ", ";
-                    Place[] now = Places();
-                    Say("     player 2 on the server: seat " + now[2].Seat + " of " + now[2].Vehicle);
+                    log = ServerNow();
+                    Server("split_test status");
+                    Say("     " + Line(log.Wait(@"\[SplitTest\] player Player2 [^\r\n]*", 12), "no status of player 2"));
                     m_pads.Tap(Slot(2), Xbox360Button.X, 700);
                     Thread.Sleep(3000);
                     cars += Shot("squad-out-" + who) + ", ";

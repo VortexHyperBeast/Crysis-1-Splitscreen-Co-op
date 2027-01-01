@@ -248,13 +248,14 @@ public partial class Driver
         Func<double, double, Match[]> between = (from, to) => used.Where(l => Number(l.Groups[1].Value) >= from && Number(l.Groups[1].Value) < to).ToArray();
         Func<Match[], int> shots = some => some.Length == 0 ? 0 : some.Max(l => int.Parse(l.Groups[5].Value));
         Func<Match[], double> turn = some => some.Length == 0 ? 0 : some.Max(l => Number(l.Groups[4].Value)) - some.Min(l => Number(l.Groups[4].Value));
-        int byPad = shots(between(0, 5)), all = shots(between(0, 9));
+        // From 6.5 s and 10.7 s on a silent gun is pressed by itself, past the vehicle: those shots don't count.
+        int byPad = shots(between(0, 5)), all = own.Last("GUN silent: " + used[0].Groups[3].Value + " ") != null ? shots(between(0, 6.5)) : shots(between(0, 9));
         string text = "player " + player + ", " + used[0].Groups[3].Value + ": " + byPad + " shots by RT, " + (all - byPad) + " straight to the vehicle, the gun turned " + Text(turn(between(0, 5))) + " degrees by the stick, ammunition " + used[0].Groups[7].Value + " -> " + used.Last().Groups[7].Value;
         if (all == 0) text += "; " + Line(own.Last(@"GUN silent: [^\r\n]*"), "") + " " + Line(own.Last(@"GUN pressed the weapon itself: [^\r\n]*"), "");
         if (used.Any(l => l.Groups[8].Value == "1")) text += "; lowered (aimed at a teammate) in " + used.Count(l => l.Groups[8].Value == "1") + " of " + used.Length + " lines";
-        // LT, 9 to 11 s: the seat's second weapon. Missiles may want a target first: for a person to look at.
-        foreach (var second in lines.Where(l => l.Groups[9].Value != "1").GroupBy(l => l.Groups[3].Value))
-            Result(name + ", second weapon " + second.Key, shots(second.ToArray()) > 0 ? "PASS" : "LOOK", shots(second.ToArray()) + " shots, LT held for 2 s; ammunition " + second.First().Groups[7].Value + " -> " + second.Last().Groups[7].Value + ", can fire: " + second.Last().Groups[6].Value);
+        // The button of SECOND WEAPON (RB unless the player moved it), 9 to 11 s. Missiles may want a target first: for a person to look at.
+        foreach (var second in lines.Where(l => l.Groups[9].Value != "1" && Number(l.Groups[1].Value) < 10.7).GroupBy(l => l.Groups[3].Value))
+            Result(name + ", second weapon " + second.Key, shots(second.ToArray()) > 0 ? "PASS" : "LOOK", shots(second.ToArray()) + " shots, its button held for 2 s; ammunition " + second.First().Groups[7].Value + " -> " + second.Last().Groups[7].Value + ", can fire: " + second.Last().Groups[6].Value + (shots(second.ToArray()) > 0 ? "" : "; " + Line(own.Last("GUN silent: " + second.Key + " [^\\r\\n]*"), "") + " " + Line(own.Last("GUN pressed the weapon itself: " + second.Key + " [^\\r\\n]*"), "")));
         if (byPad > 0) Result(name, "PASS", text);
         else if (used.All(l => l.Groups[6].Value == "0")) Result(name, "LOOK", text + "; it says all the time that it cannot fire");
         else Result(name, "FAIL", text);

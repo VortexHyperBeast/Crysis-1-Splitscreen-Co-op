@@ -276,9 +276,13 @@ DWORD ReadOwnPad(DWORD user, void* state)
         }
         if (g_testAimFor && GetTickCount() - g_testAimAt < g_testAimFor)
         {
-            if (!g_testAimSecond) read.rx = 32767;
+            // Up to test176 LT: on the standard layout that is the suit menu, no vehicle's second weapon ever got a press.
+            const int second = SplitControls::Own().slots[SplitPads::F_VAim].button;
+            if (!g_testAimSecond) { read.rx = 32767; read.rt = 255; }
+            else if (second == SplitPads::LT) read.lt = 255;
+            else if (second == SplitPads::RT) read.rt = 255;
+            else read.buttons |= SplitPads::Mask(second);
             read.ry = 0;
-            (g_testAimSecond ? read.lt : read.rt) = 255;
             read.packet = GetTickCount();
         }
         // The same for BACK, with how long it was held: the vote, the map and the pause menu share it.
