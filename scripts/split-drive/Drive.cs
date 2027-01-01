@@ -918,6 +918,19 @@ public partial class Driver
                 m_player[2].Need("Own suit: KOREAN", 4, "RIGHT on SUIT did not change it");
                 Worn("suit 1 pause menu", 2, "KOREAN", 12);
                 string picture = Shot("suit-pause");
+                // Every look the menu has, each kept at once and worn in both windows; after the last one the first again.
+                string wrong = "", looks = "";
+                foreach (string look in new[] { "PROPHET", "PSYCHO", "JESTER", "AZTEC", "AMERICAN", "KOREAN" })
+                {
+                    for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                    m_pads.Tap(Slot(2), Xbox360Button.Right);
+                    if (m_player[2].Wait("Own suit: " + look, 4) == null) { wrong += look + " did not come after RIGHT (" + Line(m_player[2].Last("Own suit: [^\\r\\n]*"), "no answer") + "); "; break; }
+                    Thread.Sleep(300);
+                    if (!File.Exists(files[1]) || !File.ReadAllText(files[1]).ToUpperInvariant().Contains(look)) wrong += look + " is not in suit.cfg; ";
+                    for (int p = 1; p <= 2; ++p) if (m_player[p].Wait("Suit of Player2: " + look + " on", 12) == null) wrong += look + " is not worn in window " + p + "; ";
+                    if (look == "AZTEC") looks = Shot("suit-pause-aztec");
+                }
+                Check("suit 1 all six looks", wrong == "", (wrong == "" ? "each chosen with RIGHT, saved, worn in both windows; " : wrong) + "picture " + looks);
                 m_pads.Tap(Slot(2), Xbox360Button.B);
                 Result("suit 1 saved", File.Exists(files[1]) && File.ReadAllText(files[1]).Contains("korean") ? "PASS" : "FAIL", "Player2\\suit.cfg; picture " + picture);
             });
@@ -1016,6 +1029,10 @@ public partial class Driver
                     Server("split_test front 1 2");
                     Thread.Sleep(3000);
                     string front = Shot("squad-" + look);
+                    // From 6 m the helmets look alike: the faces.
+                    Server("split_test front 1 2 0 1.3");
+                    Thread.Sleep(3000);
+                    front += ", " + Shot("squad-" + look + "-face");
                     m_server.Mark();
                     Server("split_test fired 2 4");
                     Thread.Sleep(700);
@@ -1043,17 +1060,33 @@ public partial class Driver
             });
             Point("squad in a car", () =>
             {
-                for (int p = 1; p <= 2; ++p) m_player[p].Mark();
-                Server("split_test suit 2 psycho");
-                Worn("squad before the car", 2, "PSYCHO", 15);
-                m_server.Mark();
-                Server("split_test flat 2");
-                m_server.Need(@"\[SplitTest\] ride seated=1", 15, "player 2 did not get into the car");
-                Thread.Sleep(2000);
-                string seat = Shot("squad-seat");
-                m_pads.Tap(Slot(2), Xbox360Button.X, 700);
-                Thread.Sleep(3000);
-                Result("squad in a car looks", "LOOK", "pictures " + seat + ", " + Shot("squad-out"));
+                // On test176 only the head behind a window could be seen. Now from the driver's side, and a plain suit first, to compare.
+                string cars = "";
+                foreach (string who in new[] { "korean", "psycho" })   // a change each time: only that leaves a line
+                {
+                    Alive(2);
+                    for (int p = 1; p <= 2; ++p) m_player[p].Mark();
+                    Server("split_test suit 2 " + who);
+                    Worn("squad before the car, " + who, 2, who.ToUpperInvariant(), 15);
+                    Log log = ServerNow();
+                    Server("split_test flat 2");
+                    Match car = log.Wait(@"\[SplitTest\] flat: Player2 with (\S+) at ", 10);
+                    if (car == null) throw new NotRun(Line(log.Last(@"\[SplitTest\] flat"), "no answer to \"flat\""));
+                    log.Need(@"\[SplitTest\] ride seated=1", 15, "player 2 did not get into the car");
+                    Alive(1);   // test177: the second car came down on top of them
+                    Server("split_test beside 1 " + car.Groups[1].Value + " 1 3");   // the driver's side
+                    Thread.Sleep(4000);
+                    cars += Shot("squad-seat-" + who) + ", ";
+                    Thread.Sleep(5000);
+                    cars += Shot("squad-seat-" + who + "-later") + ", ";
+                    log = ServerNow();
+                    Server("split_test status");
+                    Say("     " + Line(log.Wait(@"\[SplitTest\] player Player2 [^\r\n]*", 12), "no status of player 2"));
+                    m_pads.Tap(Slot(2), Xbox360Button.X, 700);
+                    Thread.Sleep(3000);
+                    cars += Shot("squad-out-" + who) + ", ";
+                }
+                Result("squad in a car looks", "LOOK", "player 2 sits at the wheel in window 1, with either look: " + cars.TrimEnd(',', ' '));
             });
         }
         finally { CloseGame(); }
@@ -1444,6 +1477,7 @@ public partial class Driver
     {
         // Beside the car where it is at that moment, looking at it. Up to test175 this went by the place "flat" had put it: a car that had
         // rolled or turned since then stood somewhere else, and the player looked past it.
+        Alive(rider);   // test175 and test176: "flat" had put the car down on top of them
         Place[] before = null;
         foreach (string side in new[] { "0 0.9", "1 0.9", "0 1.5", "1 1.5" })
         {

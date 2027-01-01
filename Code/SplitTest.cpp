@@ -847,13 +847,21 @@ bool PlaceBefore(CActor* target, IEntity* enemy)
 void Shoot(CActor* target, float seconds, const char* name)
 {
     IActor* best = nullptr;
-    float nearest = 1e9f;
+    IActor* waiting = nullptr;
+    float nearest = 1e9f, nearestWaiting = 1e9f;
     int dead = 0, hidden = 0, unarmed = 0;
     IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
     while (IActor* actor = actors->Next())
     {
         IEntity* entity = actor->GetEntity();
         if (!actor->IsPlayer()) { if (actor->GetHealth() <= 0) ++dead; else if (entity->IsHidden()) ++hidden; }
+        // One that the chapter has not called yet.
+        if (!actor->IsPlayer() && actor->GetHealth() > 0 && entity->IsHidden() && entity->GetAI() && !actor->GetLinkedVehicle() && !(name && *name) &&
+            !strcmp(entity->GetClass()->GetName(), "Grunt") && !CoopCombat::IsFriendlyNpc(entity, target))
+        {
+            const float off = entity->GetWorldPos().GetDistance(target->GetEntity()->GetWorldPos());
+            if (off < nearestWaiting) { nearestWaiting = off; waiting = actor; }
+        }
         if (actor->IsPlayer() || actor->GetHealth() <= 0 || entity->IsHidden() || !entity->GetAI() || actor->GetLinkedVehicle() ||
             CoopCombat::IsFriendlyNpc(entity, target)) continue;
         if (name && *name) { if (stricmp(entity->GetName(), name)) continue; }
@@ -864,6 +872,17 @@ void Shoot(CActor* target, float seconds, const char* name)
         }
         const float distance = entity->GetWorldPos().GetDistance(target->GetEntity()->GetWorldPos());
         if (distance < nearest) { nearest = distance; best = actor; }
+    }
+    if (!best && waiting)
+    {
+        // Called in the way the chapter does it; it takes its weapon then.
+        best = waiting;
+        nearest = nearestWaiting;
+        IScriptTable* script = best->GetEntity()->GetScriptTable();
+        if (script && script->GetValueType("Event_Enable") == svtFunction) Script::CallMethod(script, "Event_Enable");
+        if (best->GetEntity()->IsHidden()) best->GetEntity()->Hide(false);
+        IItem* item = best->GetCurrentItem();
+        CryLogAlways("[SplitTest] nobody to shoot at, %s is called; in the hands: %s", best->GetEntity()->GetName(), item ? item->GetEntity()->GetClass()->GetName() : "nothing yet");
     }
     if (!best) { CryLogAlways("[SplitTest] shoot: no living armed enemy in the level right now (dead %d, hidden %d, nothing in the hands %d)", dead, hidden, unarmed); return; }
     g_shooter = best->GetEntityId();
@@ -1031,8 +1050,8 @@ bool Forbidden(const Vec3& at)
     return false;
 }
 
-// A strip of dry terrain, 100 m long and 12 m wide, that rises less than 4 in 100 and has nothing standing on it.
-bool FlatStrip(const Vec3& start, const Vec3& along)
+// A strip of dry terrain, 100 m (or length) long and 12 m wide, that rises less than 4 in 100 and has nothing standing on it.
+bool FlatStrip(const Vec3& start, const Vec3& along, float length = 100)
 {
     I3DEngine* world = gEnv->p3DEngine;
     const Vec3 across(along.y, -along.x, 0);
@@ -1040,7 +1059,7 @@ bool FlatStrip(const Vec3& start, const Vec3& along)
     for (float side : { 0.0f, -6.0f, 6.0f })
     {
         float last = -1;
-        for (float distance = 0; distance <= 100; distance += 5)
+        for (float distance = 0; distance <= length; distance += 5)
         {
             Vec3 at = start + along * distance + across * side;
             if (at.x < 50 || at.y < 50 || at.x > size - 50 || at.y > size - 50) return false;
@@ -1051,7 +1070,7 @@ bool FlatStrip(const Vec3& start, const Vec3& along)
         }
     }
     for (float side : { 0.0f, -2.0f, 2.0f, -5.0f, 5.0f })
-        for (float distance = 0; distance < 100; distance += 10)
+        for (float distance = 0; distance < length; distance += 10)
         {
             Vec3 from = start + along * distance + across * side, to = from + along * 10;
             from.z = world->GetTerrainElevation(from.x, from.y) + 0.8f;
@@ -1062,12 +1081,12 @@ bool FlatStrip(const Vec3& start, const Vec3& along)
                 gEnv->pPhysicalWorld->RayWorldIntersection(from, Vec3(0, 0, 15), ent_static, rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1)) return false;
         }
     // The way there may run on for a while, too.
-    for (float distance = 0; distance <= 120; distance += 20)
+    for (float distance = 0; distance <= length + 20; distance += 20)
         if (Forbidden(start + along * distance)) return false;
     return true;
 }
 
-bool FindFlat(const Vec3& centre, Vec3& start, Vec3& along)
+bool FindFlat(const Vec3& centre, Vec3& start, Vec3& along, float length = 100)
 {
     // Rings around the place, nearest first.
     for (int ring = 0; ring <= 60; ++ring)
@@ -1077,7 +1096,7 @@ bool FindFlat(const Vec3& centre, Vec3& start, Vec3& along)
                 {
                     start = centre + Vec3(x * 20.0f, y * 20.0f, 0);
                     along = Matrix33::CreateRotationZ(turn * gf_PI * 0.25f).GetColumn1();
-                    if (!FlatStrip(start, along)) continue;
+                    if (!FlatStrip(start, along, length)) continue;
                     start.z = gEnv->p3DEngine->GetTerrainElevation(start.x, start.y);
                     return true;
                 }
@@ -1196,6 +1215,16 @@ void Flat(CActor* player, bool border = false)
             best->GetMovement()->DisableEngine(false);
         }
     }
+    // Nobody under it (test176: 559552 damage to a player who stood there).
+    IActorIteratorPtr people = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
+    for (float aside = 7; IActor* other = people->Next();)
+    {
+        if (!other->IsPlayer() || other == player || other->GetLinkedVehicle() || other->GetEntity()->GetWorldPos().GetDistance(start) > 7) continue;
+        Vec3 clear = start - along * aside;
+        clear.z = gEnv->p3DEngine->GetTerrainElevation(clear.x, clear.y) + 0.3f;
+        Rules()->MovePlayer(static_cast<CActor*>(other), clear, Ang3(turn));
+        aside += 1.5f;
+    }
     PlaceCoopVTOL(*Rules(), *best, start, turn);   // on every peer, any vehicle
     pe_action_awake wake;
     if (entity->GetPhysics()) entity->GetPhysics()->Action(&wake);
@@ -1206,18 +1235,18 @@ void Flat(CActor* player, bool border = false)
 }
 
 // Two players on flat open ground, the second 6 m in front of the first, <degrees> to the right of where they look.
-void Front(CActor* player, CActor* mate, float degrees)
+void Front(CActor* player, CActor* mate, float degrees, float distance)
 {
     if (player == mate || player->GetLinkedVehicle() || mate->GetLinkedVehicle()) { CryLogAlways("[SplitTest] front: needs two players on foot"); return; }
     Vec3 start, along;
     if (!FindFlat(player->GetEntity()->GetWorldPos(), start, along)) { CryLogAlways("[SplitTest] front: no flat open ground nearby"); return; }
-    Vec3 there = start + along * 6.0f;
+    Vec3 there = start + along * distance;
     there.z = gEnv->p3DEngine->GetTerrainElevation(there.x, there.y) + 0.3f;
     start.z += 0.3f;
     const Vec3 look = Quat::CreateRotationZ(DEG2RAD(degrees)) * along;
     Rules()->MovePlayer(player, start, Ang3(Quat::CreateRotationVDir(look)));
     Rules()->MovePlayer(mate, there, Ang3(Quat::CreateRotationVDir(-along)));
-    CryLogAlways("[SplitTest] front: %s at %.1f,%.1f,%.1f, %s 6 m in front, %.0f degrees to the right", player->GetEntity()->GetName(), start.x, start.y, start.z, mate->GetEntity()->GetName(), degrees);
+    CryLogAlways("[SplitTest] front: %s at %.1f,%.1f,%.1f, %s %.1f m in front, %.0f degrees to the right", player->GetEntity()->GetName(), start.x, start.y, start.z, mate->GetEntity()->GetName(), distance, degrees);
 }
 
 void Ride(CActor* player)
@@ -1552,7 +1581,7 @@ if rules and rules.coopDamageInstalled and rules.SplitTestProtection and not rul
         if not (target and target.actor and target.actor:IsPlayer()) then return damage(self, hit); end;
         if SplitTestSafe and not SplitTestEdge and hit.type == "punish" then
             local pos = target:GetWorldPos();
-            System.LogAlways(string.format("[SplitTest] edge hit player=%s pos=%.1f,%.1f,%.1f kept off", target:GetName(), pos.x, pos.y, pos.z));
+            System.LogAlways(string.format("[SplitTest] edge hit player=%s pos=%.1f,%.1f,%.1f kept off, our own check: %s", target:GetName(), pos.x, pos.y, pos.z, self:SplitTestEdgeCheck(target.id)));
             return target.actor:GetHealth() <= 0;
         end;
         if SplitTestSafe and hit.shooter and hit.shooter.actor and not hit.shooter.actor:IsPlayer() then return target.actor:GetHealth() <= 0; end;
@@ -1580,6 +1609,23 @@ int ScriptProtection(IFunctionHandler* handler)
 }
 
 #include "SplitTestVehicles.inc"
+
+// At the very moment the game takes a player for outside the mission: does the shape in the level say so, too? If not, everything about it.
+int ScriptEdgeCheck(IFunctionHandler* handler)
+{
+    ScriptHandle target;
+    CActor* actor = handler->GetParam(1, target) ? ActorOf(EntityId(target.n)) : nullptr;
+    if (!actor) return handler->EndFunction("?");
+    if (Forbidden(actor->GetEntity()->GetWorldPos())) return handler->EndFunction("outside");
+    static float s_next = 0;
+    if (SplitScreen::Seconds() >= s_next)
+    {
+        s_next = SplitScreen::Seconds() + 10;
+        CryLogAlways("[SplitTest] EDGE the game and our own check differ:");
+        Edge(actor);
+    }
+    return handler->EndFunction("INSIDE");
+}
 
 void Command(IConsoleCmdArgs* args)
 {
@@ -1659,7 +1705,7 @@ void Command(IConsoleCmdArgs* args)
     {
         CActor* player = PlayerArg(arg(2));
         CActor* mate = PlayerArg(arg(3));
-        if (player && mate) Front(player, mate, float(atof(arg(4))));
+        if (player && mate) Front(player, mate, float(atof(arg(4))), atof(arg(5)) > 0 ? float(atof(arg(5))) : 6.0f);
     }
     else if (!stricmp(verb, "weapon") && *arg(2)) { if (CActor* actor = PlayerArg(arg(2))) PlaceWeapon(actor, *arg(3) ? arg(3) : "FY71"); }
     else if (!stricmp(verb, "attach") && *arg(2) && *arg(3)) { if (CActor* actor = PlayerArg(arg(2))) Attach(actor, arg(3)); }
@@ -1783,6 +1829,9 @@ void SplitTest::Update(CCoopRules& rules)
             function.sFunctionName = "SplitTestProtection";
             function.pFunctor = functor_ret(&ScriptProtection);
             script->AddFunction(function);
+            function.sFunctionName = "SplitTestEdgeCheck";
+            function.pFunctor = functor_ret(&ScriptEdgeCheck);
+            script->AddFunction(function);
             gEnv->pScriptSystem->ExecuteBuffer(HitScript, strlen(HitScript));
         }
     }
@@ -1882,6 +1931,22 @@ void PressGun(IActor* actor, IVehicle* vehicle, bool down)
 }
 }
 
+static void AskSilentGun(IActor* actor, IVehicle* vehicle, EntityId id)
+{
+    IItem* item = g_pGame->GetIGameFramework()->GetIItemSystem()->GetItem(id);
+    CWeapon* weapon = item && item->GetIWeapon() ? static_cast<CWeapon*>(item->GetIWeapon()) : nullptr;
+    if (!weapon || g_gunShots.shots[weapon]) return;
+    const Vec3 gun = item->GetEntity()->GetWorldPos();
+    const char* name = item->GetEntity()->GetClass()->GetName();
+    CryLogAlways("[SplitTest] GUN silent: %s destroyed=%d owner=%u player=%u health=%d playercanfire=%d busy=%d vehicle damage=%.2f destroyed=%d submerged=%.2f underwater=%d", name,
+        weapon->IsDestroyed() ? 1 : 0, unsigned(weapon->GetOwnerId()), unsigned(actor->GetEntityId()), actor->GetHealth(), static_cast<CActor*>(actor)->CanFire() ? 1 : 0, weapon->IsBusy() ? 1 : 0,
+        vehicle->GetDamageRatio(), vehicle->IsDestroyed() ? 1 : 0, vehicle->GetStatus().submergedRatio, gEnv->p3DEngine->IsUnderWater(gun) ? 1 : 0);
+    weapon->StartFire();
+    IFireMode* mode = weapon->GetFireMode(weapon->GetCurrentFireMode());
+    CryLogAlways("[SplitTest] GUN pressed the weapon itself: %s firing=%d shots=%d", name, mode && mode->IsFiring() ? 1 : 0, g_gunShots.shots[weapon]);
+    weapon->StopFire();
+}
+
 void SplitTest::Gun(const char* player)
 {
     if (!Enabled()) return;
@@ -1915,29 +1980,26 @@ void SplitTest::UpdateGun()
         LogGun(vehicle, seat, at);
     }
     // A gun that stays silent: who refuses? The same press to the weapon itself, past the vehicle, and what its own checks look at.
-    static bool s_direct = false;
-    if (at < 6.5f) s_direct = false;
+    static bool s_direct = false, s_second = false;
+    if (at < 6.5f) s_direct = s_second = false;
     else if (mine && !s_direct && at < 8)
     {
         s_direct = true;
-        IItem* item = g_pGame->GetIGameFramework()->GetIItemSystem()->GetItem(vehicle->GetCurrentWeaponId(actor->GetEntityId()));
-        if (CWeapon* weapon = item && item->GetIWeapon() ? static_cast<CWeapon*>(item->GetIWeapon()) : nullptr)
-            if (!g_gunShots.shots[weapon])
-            {
-                const Vec3 gun = item->GetEntity()->GetWorldPos();
-                CryLogAlways("[SplitTest] GUN silent: weapon destroyed=%d owner=%u player=%u health=%d playercanfire=%d busy=%d vehicle damage=%.2f destroyed=%d submerged=%.2f underwater=%d",
-                    weapon->IsDestroyed() ? 1 : 0, unsigned(weapon->GetOwnerId()), unsigned(actor->GetEntityId()), actor->GetHealth(), static_cast<CActor*>(actor)->CanFire() ? 1 : 0, weapon->IsBusy() ? 1 : 0,
-                    vehicle->GetDamageRatio(), vehicle->IsDestroyed() ? 1 : 0, vehicle->GetStatus().submergedRatio, gEnv->p3DEngine->IsUnderWater(gun) ? 1 : 0);
-                weapon->StartFire();
-                IFireMode* mode = weapon->GetFireMode(weapon->GetCurrentFireMode());
-                CryLogAlways("[SplitTest] GUN pressed the weapon itself: firing=%d shots=%d", mode && mode->IsFiring() ? 1 : 0, g_gunShots.shots[weapon]);
-                weapon->StopFire();
-            }
+        AskSilentGun(actor, vehicle, vehicle->GetCurrentWeaponId(actor->GetEntityId()));
+    }
+    else if (mine && !s_second && at >= 10.7f)
+    {
+        s_second = true;
+        for (int i = 0; i < vehicle->GetWeaponCount(); ++i)
+        {
+            const EntityId id = vehicle->GetWeaponId(i);
+            if (vehicle->GetWeaponParentSeat(id) == seat && id != vehicle->GetCurrentWeaponId(actor->GetEntityId())) AskSilentGun(actor, vehicle, id);
+        }
     }
     const int stage = at < 1 ? 0 : at < 4 ? 1 : at < 5 ? 2 : at < 8 ? 3 : at < 9 ? 4 : at < 11 ? 5 : 6;
     if (!mine || stage == g_gunStage) return;
     g_gunStage = stage;
-    CryLogAlways("[SplitTest] GUN %s", stage == 1 ? "presses on the pad" : stage == 3 ? "presses straight to the vehicle" : stage == 5 ? "presses LT for the second weapon" : "lets go");
+    CryLogAlways("[SplitTest] GUN %s", stage == 1 ? "presses on the pad" : stage == 3 ? "presses straight to the vehicle" : stage == 5 ? "presses the button of the second weapon" : "lets go");
     if (stage == 1) { LogGunInput(actor, vehicle); SplitScreen::TestHoldAim(3); }
     if (stage == 3) PressGun(actor, vehicle, true);
     if (stage == 4) PressGun(actor, vehicle, false);

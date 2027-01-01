@@ -32,7 +32,7 @@ class CCoopRules;
 //   split_test swap <n> <n>              these two players' windows ask for the same swap of their pads in the same moment; Launcher.log then
 //                                        shows one "moved the pads" and one "request refused (the pads had just changed)"
 //   split_test subtitle on|off           every window shows a test subtitle until it is switched off
-//   split_test front <player> <teammate> [degrees]  both on flat open ground, the teammate 6 m in front of the player and in view,
+//   split_test front <player> <teammate> [degrees] [metres]  both on flat open ground, the teammate 6 m (or that many) in front of the player and in view,
 //                                        [degrees] to the right of the middle (28 = beside the pause menu's panel)
 //   split_test weapon <player> [class]   a gun (FY71 without a class) on the floor 1.2 m in front of the player where they stand, and the view
 //                                        turned to it after 1.5 s. Then press X. "[SplitTest] LOOK" in the player's log says whether the window
@@ -52,7 +52,7 @@ class CCoopRules;
 //   split_test suit <player> korean|american|prophet|psycho|jester|aztec  as if that player had chosen this suit in the pause menu (not saved)
 //   split_test vehicles                  every vehicle ("VEHICLE"), each of its seats ("VSEAT") and every fixed gun ("MOUNT") of the level as it is now
 //   split_test place <id> [crew]         that empty vehicle to flat open ground, a boat to open water, near to where it stood; <id> from "vehicles";
-//                                        crew = also with people in it, to have an aircraft on the ground again
+//                                        crew = also with people in it, to have an aircraft on the ground again; spot = 25 m of room will do
 //   split_test beside <player> <id> [side] [gap] [seat]  the player on foot beside a vehicle or gun, looking at it: side 0 right, 1 left, 2 behind,
 //                                        3 in front, 4 where that seat is; with a seat beside the hull there, not beside the edge of the box
 //   split_test safe 1|0|edge             edge = enemies do not hurt players, the mission's edge does. 1 = neither enemies nor the mission's edge (ForbiddenArea.lua) hurt players, but the edge is logged ("edge hit"); falls and

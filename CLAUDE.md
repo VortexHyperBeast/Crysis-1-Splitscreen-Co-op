@@ -53,24 +53,25 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2027-01-01)
-- **Newest build: test176** (565a553, scans clean, not run in the game yet). test175 (5278a3e): onlinemenu, names, controls pass; online 1 FAIL (getting into a car, most likely the test), chat 15 FAIL, edge groups failed by the script. Newest build with a finished round: test171.
+- **Newest finished round: test176** (565a553, scans clean): setup, skips, engine, squad looks pass; vehicles 49 PASS 0 FAIL (village, sphere); chat 16 of 19 (the 3 were the test's mistakes); online 9 PASS, 1 FAIL (the test put the car down on top of player 4, who was down then; repaired). vehdeath, endurance, enduronline were running on it. Newest build: test177.
 - **Release candidate of split-screen alone: test153** (`release-0.1.0-beta` in the project files). The owner publishes; then `docs/release/README-main.md` and `THIRD_PARTY-main.md` go to `main`, after the owner's OK.
 - Seen working in the game by the test driver (virtual pads, one PC; online = two launchers on that PC with made-up delay and loss): split-screen 1-4 players, start from Steam, menus, skips, CONTINUE, leave and come back, scopes (test153); online hosting, joining by 6 digits, lobby, names and list, button names, suits, controls page, all revives, people far apart (test169-171); vehicles 84 of 96 points (test171).
 - Built, not seen in the game yet (test172): out of boats and helicopters (`CCoopPlayer::LinkToVehicle`), a nearly standing car hurts nobody beside it (`OnCollision`), a standing car with a driver is corrected in all windows (`SendParkChecks`), test clicks.
 - Never run: two real PCs, a real VPN, Windows' firewall question, 4K screen, a full playthrough by people.
 
-- test172, group `vehicles`: 85 PASS, 4 FAIL, 3 of them the comparison's own mistake (`Sync.cs`, repaired). Open: the Asian_helicopter's gun stays silent (not the ammunition: test162 fired with 0 too), First_Jeep's engine was at 1.00 after a drive of 143 m and nobody saw it break. test176 logs both where they happen: `GUN silent`, `GUN pressed the weapon itself`, `CAR ... engine damage set` (`cmake/PatchVehicleMovement.cmake`).
+- Open: Asian_helicopter's gun silent now and then (`GUN silent` names who refuses), First_Jeep's engine at 1.00 once, unseen (`CAR ... engine damage set`, `cmake/PatchVehicleMovement.cmake`); neither came back on test176. Getting into a car that is looked at: `BoardableVehicle` now also takes the game's own look-at, the line `VEHICLE use on foot` tells frozen, down, place.
 - New since test175, not run or not passed: text chat (repaired in test176), files that are kept are never half written, a crashed guest PC gets its places back after 15 s, one clock for all holds and taps, driver groups `endurance` and `enduronline` (memory and frame rate over time).
 - Also test175, not run: the mission's edge (`UpdateEdge`, `EdgeHurts` in CoopRules.cpp): our own countdown in the player's view, damage only after it, none while down; driver groups `edge`, `edgeonline`.
 
 ## Next steps
-1. test176: groups `chat`, `squad`, `vehicles` with the gun and First_Jeep, `online`, `edge`, `edgeonline`, `engine` point 3, `vehdeath`, `endurance`, `enduronline`. Real cause, fix, one build.
-2. Squad looks for SUIT (`Body` in `SplitLook.cpp`: the story bodies as `fileModel`, seen by the others only): in test176, not in the menu until driver group `squad` has passed; then raise `kOffered` in `SplitLook.h`.
-3. `docs/two-pc-test.md` with the final build's link, for the owner.
+1. test177 (c04bf0d, driver 73c69e9): setup, skips pass, online 10 PASS (point 3 too); `squad`, `suit`, `chat`, `vehicles` (second weapons: RB, LT is the suit menu) are running. Then test178: `vehdeath -Levels village,harbor,sphere`, `edge`, `edgeonline`, `online` (enemy to shoot at).
+2. Squad looks for SUIT (`Body` in `SplitLook.cpp`, seen by the others only): test176 11 PASS, pictures good (own heads, body, gun, seat), offered in the menu from the next build on (`kOffered`); `squad` once more with near pictures and the seat from the driver's side, then `suit`.
+3. Check list of the build after test176: whole group `chat` again (fc993fd), its pictures to the project files `chat/` (the lobby picture shows addresses: crop before it goes anywhere).
+4. `docs/two-pc-test.md` with the final build's link, for the owner.
 - The owner is away from 2027-01-01 for about a day: no questions, the last build must be a stable one.
 
 ## Choices made for the owner
-- Online code 6 digits (their wish). 4 save slots. Buttons and suit are kept per player's place, not per pad. Only the two nanosuits are offered so far. Car slower than 1.5 m/s: no damage to people beside it.
+- Online code 6 digits (their wish). 4 save slots. Buttons and suit are kept per player's place, not per pad. Aztec wears his mask (his body file has it). Car slower than 1.5 m/s: no damage to people beside it.
 
 ## Where details are
 - `docs/state-test133-172.md`: split-screen, Steam start, controls page, online, per build. `docs/HISTORY.md`: up to test135. `CHANGELOG.md`: for players. `docs/online-check.md`, `docs/controls-check.md`: check lists.

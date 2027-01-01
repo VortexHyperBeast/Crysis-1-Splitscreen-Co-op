@@ -2368,6 +2368,8 @@ IVehicle* CCoopRules::BoardableVehicle(CActor& actor) const
 {
     if (!m_coop || actor.GetHealth() <= 0 || actor.GetSpectatorMode() || actor.GetLinkedVehicle() || CCoopRevive::Downed(actor.GetEntityId()) || m_sceneFrozen) return nullptr;
     const EntityId target = GameUseTarget(actor);
+    IWorldQuery* query = actor.GetGameObject()->GetWorldQuery();
+    const EntityId lookAt = query ? query->GetLookAtEntityId() : 0;
     const CCamera& camera = gEnv->pSystem->GetViewCamera();
     IVehicleIteratorPtr vehicles = g_pGame->GetIGameFramework()->GetIVehicleSystem()->CreateVehicleIterator();
     while (IVehicle* vehicle = vehicles ? vehicles->Next() : nullptr)
@@ -2381,7 +2383,8 @@ IVehicle* CCoopRules::BoardableVehicle(CActor& actor) const
         if (bounds.GetDistanceSqr(toLocal * actor.GetEntity()->GetWorldPos()) > 4.0f * 4.0f) continue;
         bounds.min -= Vec3(0.2f, 0.2f, 0.2f);
         bounds.max += Vec3(0.2f, 0.2f, 0.2f);
-        bool aimed = false;
+        // What the game itself finds in the middle of the view counts too (test176: looked at, and no seat offered).
+        bool aimed = lookAt == entity->GetId();
         for (float reach = 0; !aimed && reach < 4; reach += 0.1f) aimed = bounds.IsContainPoint(toLocal * (camera.GetPosition() + camera.GetViewdir() * reach));
         if (!aimed || !TakesTeammates(*vehicle)) continue;
         bool locked = false, free = false;
@@ -2442,12 +2445,18 @@ void CCoopRules::UpdateVehicleUse()
             view.z = way.z = 0;
             view.NormalizeSafe();
             way.NormalizeSafe();
+            // Where the player stands in the vehicle's own axes (right, ahead) and how far that is from its box.
+            AABB box;
+            nearest->GetEntity()->GetLocalBounds(box);
+            const Vec3 at = nearest->GetEntity()->GetWorldTM().GetInverted() * pos;
             int free = 0;
             for (TVehicleSeatId id = 1; id <= TVehicleSeatId(nearest->GetSeatCount()); ++id)
                 if (IVehicleSeat* seat = nearest->GetSeatById(id)) free += seat->GetPassenger() ? 0 : 1;
-            CryLogAlways("[CrysisCoop] VEHICLE use on foot vehicle=%s distance=%.1f offered=%s lookat=%d seats=%d free=%d team=%d ask=%d locked=%d turned=%.0f", nearest->GetEntity()->GetName(), distance,
+            CryLogAlways("[CrysisCoop] VEHICLE use on foot vehicle=%s distance=%.1f offered=%s lookat=%d seats=%d free=%d team=%d ask=%d locked=%d turned=%.0f pitch=%.0f off=%.1f at=%.1f,%.1f size=%.1f,%.1f frozen=%d down=%d spectator=%d", nearest->GetEntity()->GetName(), distance,
                 target ? target->GetName() : "nothing", lookAt == nearest->GetEntityId() ? 1 : 0, int(nearest->GetSeatCount()), free,
-                TakesTeammates(*nearest) ? 1 : 0, BoardableVehicle(*local) == nearest ? 1 : 0, locked ? 1 : 0, RAD2DEG(acos_tpl(clamp_tpl(view | way, -1.0f, 1.0f))));
+                TakesTeammates(*nearest) ? 1 : 0, BoardableVehicle(*local) == nearest ? 1 : 0, locked ? 1 : 0, RAD2DEG(acos_tpl(clamp_tpl(view | way, -1.0f, 1.0f))),
+                RAD2DEG(asin_tpl(clamp_tpl(gEnv->pSystem->GetViewCamera().GetViewdir().z, -1.0f, 1.0f))), sqrtf(box.GetDistanceSqr(at)), at.x, at.y, box.max.x, box.max.y,
+                m_sceneFrozen ? 1 : 0, CCoopRevive::Downed(local->GetEntityId()) ? 1 : 0, int(local->GetSpectatorMode()));
         }
         IVehicle* board = BoardableVehicle(*local);
         m_boardVehicle = board ? board->GetEntityId() : 0;

@@ -248,13 +248,14 @@ public partial class Driver
         Func<double, double, Match[]> between = (from, to) => used.Where(l => Number(l.Groups[1].Value) >= from && Number(l.Groups[1].Value) < to).ToArray();
         Func<Match[], int> shots = some => some.Length == 0 ? 0 : some.Max(l => int.Parse(l.Groups[5].Value));
         Func<Match[], double> turn = some => some.Length == 0 ? 0 : some.Max(l => Number(l.Groups[4].Value)) - some.Min(l => Number(l.Groups[4].Value));
-        int byPad = shots(between(0, 5)), all = shots(between(0, 9));
+        // From 6.5 s and 10.7 s on a silent gun is pressed by itself, past the vehicle: those shots don't count.
+        int byPad = shots(between(0, 5)), all = own.Last("GUN silent: " + used[0].Groups[3].Value + " ") != null ? shots(between(0, 6.5)) : shots(between(0, 9));
         string text = "player " + player + ", " + used[0].Groups[3].Value + ": " + byPad + " shots by RT, " + (all - byPad) + " straight to the vehicle, the gun turned " + Text(turn(between(0, 5))) + " degrees by the stick, ammunition " + used[0].Groups[7].Value + " -> " + used.Last().Groups[7].Value;
         if (all == 0) text += "; " + Line(own.Last(@"GUN silent: [^\r\n]*"), "") + " " + Line(own.Last(@"GUN pressed the weapon itself: [^\r\n]*"), "");
         if (used.Any(l => l.Groups[8].Value == "1")) text += "; lowered (aimed at a teammate) in " + used.Count(l => l.Groups[8].Value == "1") + " of " + used.Length + " lines";
-        // LT, 9 to 11 s: the seat's second weapon. Missiles may want a target first: for a person to look at.
-        foreach (var second in lines.Where(l => l.Groups[9].Value != "1").GroupBy(l => l.Groups[3].Value))
-            Result(name + ", second weapon " + second.Key, shots(second.ToArray()) > 0 ? "PASS" : "LOOK", shots(second.ToArray()) + " shots, LT held for 2 s; ammunition " + second.First().Groups[7].Value + " -> " + second.Last().Groups[7].Value + ", can fire: " + second.Last().Groups[6].Value);
+        // The button of SECOND WEAPON (RB unless the player moved it), 9 to 11 s. Missiles may want a target first: for a person to look at.
+        foreach (var second in lines.Where(l => l.Groups[9].Value != "1" && Number(l.Groups[1].Value) < 10.7).GroupBy(l => l.Groups[3].Value))
+            Result(name + ", second weapon " + second.Key, shots(second.ToArray()) > 0 ? "PASS" : "LOOK", shots(second.ToArray()) + " shots, its button held for 2 s; ammunition " + second.First().Groups[7].Value + " -> " + second.Last().Groups[7].Value + ", can fire: " + second.Last().Groups[6].Value + (shots(second.ToArray()) > 0 ? "" : "; " + Line(own.Last("GUN silent: " + second.Key + " [^\\r\\n]*"), "") + " " + Line(own.Last("GUN pressed the weapon itself: " + second.Key + " [^\\r\\n]*"), "")));
         if (byPad > 0) Result(name, "PASS", text);
         else if (used.All(l => l.Groups[6].Value == "0")) Result(name, "LOOK", text + "; it says all the time that it cannot fire");
         else Result(name, "FAIL", text);
@@ -318,10 +319,11 @@ public partial class Driver
             refused[one.Class] = level + ": " + (kind.All(v => v.Wreck) ? "only wrecks" : kind.All(v => !v.Empty) ? "somebody sits in all of them" : kind.All(v => v.Seats.Count == 0) ? "no seats" : kind.All(v => v.Seats.All(s => s.Locked)) ? "all seats locked" : "attached, spawned by the story or taken");
         }
     }
-    string PlaceIt(Thing vehicle)
+    string PlaceIt(Thing vehicle) { return PlaceIt(vehicle, false); }
+    string PlaceIt(Thing vehicle, bool spot)   // spot: it is not going to be driven
     {
         Log log = ServerNow();
-        Server("split_test place " + vehicle.Id);
+        Server("split_test place " + vehicle.Id + (spot ? " spot" : ""));
         Match placed = log.Wait(@"\[SplitTest\] place: (ok|no)[^\r\n]*", 40);
         if (placed == null || placed.Groups[1].Value != "ok") throw new NotRun(vehicle + ": " + Line(placed, "no answer to \"place\""));
         Thread.Sleep(5000);
@@ -441,10 +443,11 @@ public partial class Driver
     // The game took players for outside the mission: with "safe" that does no harm, but somebody has to look why.
     void EdgeNote(string name, Log since)
     {
-        Match[] hits = since.All(@"\[SplitTest\] edge hit player=Player(\d) pos=(\S+)");
+        Match[] hits = since.All(@"\[SplitTest\] edge hit player=Player(\d) pos=(\S+) kept off(?:, our own check: (\w+))?");
         if (hits.Length == 0) return;
         Match last = hits.Last();
-        Result(name + "mission's edge", "LOOK", "the game takes players for outside the mission: " + string.Join(", ", hits.GroupBy(h => h.Groups[1].Value).Select(g => "player " + g.Key + " " + g.Count() + "x")) + ", last at " + last.Groups[2].Value + "; " + Edge(int.Parse(last.Groups[1].Value)));
+        Result(name + "mission's edge", "LOOK", "the game takes players for outside the mission: " + string.Join(", ", hits.GroupBy(h => h.Groups[1].Value).Select(g => "player " + g.Key + " " + g.Count() + "x")) + ", last at " + last.Groups[2].Value + "; our own check at the moment of the hits: " +
+            hits.Count(h => h.Groups[3].Value == "outside") + "x outside, " + hits.Count(h => h.Groups[3].Value == "INSIDE") + "x INSIDE (then \"EDGE\" lines in the server's log); where player " + last.Groups[1].Value + " is now, maybe moved: " + Edge(int.Parse(last.Groups[1].Value)));
     }
     void VehicleChecks(string at, Thing vehicle)
     {
@@ -634,7 +637,9 @@ public partial class Driver
     void DeathChecks(string at, Thing vehicle)
     {
         string name = at + " " + vehicle.Class + ": ";
-        PlaceIt(vehicle);
+        // Nothing here drives: without room near it, it is tried where the level has it.
+        try { PlaceIt(vehicle, true); }
+        catch (NotRun error) { if (vehicle.Hidden || !error.Message.Contains("flat open ground")) throw; Say(name + "stays where the level has it"); }
         vehicle = Again(vehicle);
         int[] crew = PadsFirst.Where(p => p != 1 || m_players == 1).ToArray();
         SeatOf[] open = vehicle.Seats.Where(s => !s.Locked).ToArray();
@@ -665,7 +670,8 @@ public partial class Driver
             Log log = ServerNow();
             Server("split_test wreck " + vehicle.Id);
             Match broken = log.Need(@"\[SplitTest\] wreck: id=\d+ destroyed=(\d)(.*)", 10, "no answer to \"wreck\"");
-            if (broken.Groups[1].Value != "1") throw new NotRun("it cannot be destroyed, not by hits nor by an explosion (" + broken.Groups[2].Value.Trim() + "); server log, \"wreck:\" has its properties");
+            if (broken.Groups[1].Value != "1") Thread.Sleep(1000);   // the lines after it
+            if (broken.Groups[1].Value != "1") throw new NotRun("it cannot be destroyed, not by hits nor by an explosion (" + broken.Groups[2].Value.Trim() + "); " + string.Join("; ", log.All(@"\[SplitTest\] wreck: [^\r\n]*(part|cannot)").Select(m => m.Value.Replace("[SplitTest] wreck: ", "")).ToArray()));
             string picture = "";
             Thread.Sleep(1500);
             picture = Shot("wreck-" + vehicle.Class);
