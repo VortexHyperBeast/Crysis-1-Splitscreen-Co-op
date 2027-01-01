@@ -113,7 +113,7 @@ public partial class Driver
         if (pads.Length < 2) throw new NotRun("needs two players with a controller");
         int one = pads[0], two = pads[1], wheel = vehicle.Wheel.Number;
         int second = vehicle.Seats.Where(s => !s.Driver && !s.Locked).Select(s => s.Number).First();
-        Server("split_test beside 1 " + vehicle.Id + " 1 20");   // the third player watches from outside
+        Server("split_test beside 1 " + vehicle.Id + " 2 25");   // the third player watches from behind, out of the line of fire
         Action crew = () => { Ready(vehicle); Empty(vehicle, one, two); Sit(vehicle, one, wheel); Sit(vehicle, two, second); };
 
         Point(name + "alone the driver has both", () =>
