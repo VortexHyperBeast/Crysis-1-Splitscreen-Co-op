@@ -469,7 +469,7 @@ private:
     struct Standing { Vec3 pos; float since = 0, next = 0; int sent = 0; };
     std::map<EntityId, Standing> m_standing;
     // Players outside the mission (server). until: no damage before; hit: the last one ForbiddenArea.lua wanted to give.
-    struct AtEdge { float until = 0, hit = 0, sent = 0; int shown = -1; bool hurt = false; };
+    struct AtEdge { float since = 0, until = 0, hit = 0, sent = 0; int shown = -1; bool hurt = false; };
     std::map<EntityId, AtEdge> m_atEdge;
     bool EdgeHurts(EntityId player);
     void UpdateEdge();

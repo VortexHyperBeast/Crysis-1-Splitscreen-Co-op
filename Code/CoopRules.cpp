@@ -2080,6 +2080,7 @@ void CCoopRules::ForbiddenAreaWarning(bool active, int timer, EntityId targetId)
     const IActor* actor = g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(targetId);
     if (found != m_atEdge.end() || !actor || actor->GetHealth() <= 0 || CCoopRevive::Downed(targetId)) return;
     AtEdge& player = m_atEdge[targetId];
+    player.since = now;
     player.until = now + (timer > 0 ? float(timer) : EdgeGrace);
     CryLogAlways("[SplitScreen] EDGE player=%u outside, the game warns, seconds=%d", unsigned(targetId), timer);
 }
@@ -2093,13 +2094,14 @@ bool CCoopRules::EdgeHurts(EntityId id)
     if (found == m_atEdge.end())
     {
         found = m_atEdge.insert(std::make_pair(id, AtEdge())).first;
+        found->second.since = now;
         found->second.until = now + EdgeGrace;
         CryLogAlways("[SplitScreen] EDGE player=%u outside, hit without a warning, seconds=%.0f", unsigned(id), EdgeGrace);
     }
     AtEdge& player = found->second;
     player.hit = now;
     if (now < player.until) return false;
-    if (!player.hurt) CryLogAlways("[SplitScreen] EDGE player=%u is hurt from now on", unsigned(id));
+    if (!player.hurt) CryLogAlways("[SplitScreen] EDGE player=%u is hurt from now on, after %.1f s", unsigned(id), now - player.since);
     player.hurt = true;
     return true;
 }

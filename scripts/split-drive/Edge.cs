@@ -11,19 +11,36 @@ namespace SplitDrive
 // test172: a player out there was hurt at once, without a word on the screen.
 public partial class Driver
 {
-    const string EdgeOut = @"\[SplitScreen\] EDGE player=\d+ outside";
-    const string EdgeHurt = @"\[SplitScreen\] EDGE player=\d+ is hurt from now on";
+    const string EdgeOut = @"\[SplitScreen\] EDGE player=\d+ outside(?:.*seconds=(\d+))?";
+    const string EdgeHurt = @"\[SplitScreen\] EDGE player=\d+ is hurt from now on(?:, after ([\d.]+) s)?";
     const string EdgeOver = @"\[SplitScreen\] EDGE player=\d+ over";
     const string EdgeShown = @"\[SplitScreen\] EDGE warning on the screen, seconds=(\d+)";
 
     static string PunishOn(int player) { return @"\[SplitTest\] hit player=Player" + player + @" shooter=\S+ type=punish "; }
+    // Well, on foot and not down. "Alive" is not enough: on test175 player 2 still lay there from the point before, could not
+    // walk and, being down, was rightly left alone by the edge.
     void EdgeReady(int player)
     {
+        Server("split_test safe 1");
         for (int i = 0; i < 4 && Spots()[player].Vehicle != "none"; ++i) { Use(player); Thread.Sleep(3000); }
-        Server("split_test safe edge");
+        Server(string.Join("\r\n", All.Select(p => "split_test revive " + p).ToArray()));
+        Thread.Sleep(1000);
+        Spot[] now = Spots();
+        int[] hurt = All.Where(p => now[p].Health < 90).ToArray();
+        if (hurt.Length > 0) { Server(string.Join("\r\n", hurt.Select(p => "split_test kill " + p).ToArray())); Thread.Sleep(4000); }   // back with full health
         bool good;
         string back = BackAgain(All.ToArray(), 60, out good);
         if (!good) throw new NotRun("a player stays dead: " + back);
+        Thread.Sleep(4000);   // protected for a moment after coming back
+        NotDown(player);
+        Server("split_test safe edge");
+    }
+    void NotDown(int player)
+    {
+        Log log = ServerNow();
+        Server("split_test status");
+        Match state = log.Need(@"\[SplitTest\] player Player" + player + @" channel=\d+ health=(-?\d+) energy=\S+ protection=(\S+)", 12, "the server does not list player " + player);
+        if (state.Groups[2].Value == "down") throw new NotRun("player " + player + " is down before the point begins");
     }
     Match ToBorder(int player, bool car)
     {
@@ -50,11 +67,15 @@ public partial class Driver
         Match hurt = server.Wait(EdgeHurt, 14);
         double seconds = watch.Elapsed.TotalSeconds;
         Thread.Sleep(1500);
-        Match hit = server.First(PunishOn(player));
+        Match hit = server.First(PunishOn(player)), outside = server.First(EdgeOut);
+        // The server's own time; an older build doesn't say it, and the watch here starts up to a second late.
+        double due = outside != null && outside.Groups[1].Success ? Number(outside.Groups[1].Value) : 5;
+        bool exact = hurt != null && hurt.Groups[1].Success;
+        if (exact) seconds = Number(hurt.Groups[1].Value);
         int[] shown = window.All(EdgeShown).Select(m => int.Parse(m.Groups[1].Value)).ToArray();
-        good = first != null && hurt != null && hit != null && seconds >= 3 && shown.First() >= 3 && shown.Contains(0);
+        good = first != null && hurt != null && hit != null && seconds >= due - (exact ? 0.1 : 1.3) && shown.First() >= 3 && shown.Contains(0);
         return (first == null ? "NO warning on the screen" : "on the screen: " + string.Join(" ", shown.Select(s => "" + s).ToArray())) + "; " +
-            (hurt == null ? "no damage within 14 s" : "damage after " + Text(seconds) + " s") + "; " + Line(server.First(EdgeOut), "no word from the server") + "; picture " + shot;
+            (hurt == null ? "no damage within 14 s" : "damage after " + Text(seconds) + " s" + (exact ? " by the server's clock" : " by the driver's watch, which starts late") + ", due after " + Text(due)) + "; " + Line(server.First(EdgeOut), "no word from the server") + "; picture " + shot;
     }
     void EdgeChecks(string group, int player, int helper)
     {
