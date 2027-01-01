@@ -122,7 +122,7 @@ void LogState(CPlayer* player)
     s_logged = state;
     // How fast the look stick turns the view.
     static float s_from = -1, s_last = 0, s_turned = 0;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds(), yaw = player->GetEntity()->GetWorldAngles().z;
+    const float now = SplitScreen::Seconds(), yaw = player->GetEntity()->GetWorldAngles().z;
     if (g_game.rx > 26000)
     {
         if (s_from < 0) { s_from = now; s_turned = 0; }

@@ -153,7 +153,7 @@ void SplitLook::Update()
 {
     if (!gEnv->bClient || gEnv->bServer || SplitScreen::PlayersAge() < 0) return;
     static float s_next = 0;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (now < s_next && s_next - now <= 1) return;
     s_next = now + 0.5f;
     IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();

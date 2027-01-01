@@ -70,7 +70,7 @@
 			{
 				if (m_pPlayer->GetNanoSuit())
 					m_pPlayer->GetNanoSuit()->Tap(eNA_Crouch);
-				s_padStanceSince = gEnv->pTimer->GetAsyncTime().GetSeconds();
+				s_padStanceSince = SplitScreen::Seconds();
 				s_padStanceAtPress = (m_actions & ACTION_PRONE) ? 2 : (m_actions & ACTION_CROUCH) ? 1 : 0;
 				if (s_padStanceAtPress == 0)
 					m_actions |= ACTION_CROUCH;

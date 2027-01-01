@@ -15,7 +15,11 @@
 #include "GameActions.h"
 #include "Menus/FlashMenuObject.h"
 
+#define PSAPI_VERSION 2   // in kernel32, no library more
+#include <windows.h>
+#include <psapi.h>
 #include <ICmdLine.h>
+#include <ISound.h>
 #include <IActionMapManager.h>
 #include <IEntityProxy.h>
 #include <IFlowSystem.h>
@@ -1907,7 +1911,7 @@ void SplitTest::Keys()
     if (!Enabled() || gEnv->bServer || !gEnv->pInput) return;
     StopKeys();
     g_keys = true;
-    g_keysSince = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    g_keysSince = SplitScreen::Seconds();
     g_keysNext = g_keysTurnNext = g_keysMoved = 0;
     g_keysMissed = g_keysVehicle = g_keysMenu = 0;
     g_keysCar = 0;
@@ -1922,7 +1926,7 @@ void SplitTest::Keys()
 void SplitTest::UpdateKeys()
 {
     if (!g_keys) return;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     const float at = now - g_keysSince;
     if (SplitScreen::KeyboardPlayer())
         for (int i = 0; i < KeyStepCount; ++i)
@@ -2070,6 +2074,7 @@ void SplitTest::HoldBack(const char* player, const char* times)
     CryLogAlways("[SplitTest] BACK will be held in %.1f s for %.1f s", after, hold);
 }
 
+namespace { long long PcClock(); }
 void SplitTest::UpdateFrames()
 {
     if (!Enabled()) return;
@@ -2107,7 +2112,7 @@ void SplitTest::UpdateFrames()
     }
     static float s_since = -1, s_last = 0, s_slowest = 0;
     static int s_frames = 0, s_slow = 0;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (s_since < 0) { s_since = s_last = now; return; }
     const float took = now - s_last;
     s_last = now;
@@ -2142,8 +2147,18 @@ void SplitTest::UpdateFrames()
         CryLogAlways("[SplitTest] SETTINGS scene=%d drawn=%dx%d%s", scene ? 1 : 0, s_width, s_height, all.c_str());
     }
     if (now - s_since < 30) return;
-    CryLogAlways("[SplitTest] FRAMES fps=%.1f slowest=%.0fms over50ms=%d entities=%u lua=%.1fMB", s_frames / (now - s_since), s_slowest * 1000, s_slow,
-        unsigned(gEnv->pEntitySystem->GetNumEntities()), gEnv->pScriptSystem->GetScriptAllocSize() / 1048576.0f);
+    // Where the memory goes: the whole process, and the parts that the engine tells about. clock = its own clock, pc = since the PC's start.
+    PROCESS_MEMORY_COUNTERS_EX memory = {};
+    memory.cb = sizeof(memory);
+    GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory));
+    const float mega = 1048576.0f;
+    string drawn;
+    if (gEnv->bClient && !gEnv->bServer && gEnv->pRenderer)
+        drawn.Format(" textures=%.0fMB meshes=%.0fMB meshsystem=%.0fMB", unsigned(INT_PTR(gEnv->pRenderer->EF_Query(EFQ_Alloc_APITextures))) / mega,
+            unsigned(INT_PTR(gEnv->pRenderer->EF_Query(EFQ_Alloc_APIMesh))) / mega, unsigned(INT_PTR(gEnv->pRenderer->EF_Query(EFQ_Alloc_Mesh_SysMem))) / mega);
+    CryLogAlways("[SplitTest] FRAMES fps=%.1f slowest=%.0fms over50ms=%d entities=%u lua=%.1fMB private=%.0fMB%s sound=%dMB clock=%.0f pc=%.0f", s_frames / (now - s_since), s_slowest * 1000, s_slow,
+        unsigned(gEnv->pEntitySystem->GetNumEntities()), gEnv->pScriptSystem->GetScriptAllocSize() / mega, memory.PrivateUsage / mega, drawn.c_str(),
+        gEnv->pSoundSystem ? gEnv->pSoundSystem->GetMemoryUsageInMB() : 0, gEnv->pTimer->GetAsyncTime().GetSeconds(), PcClock() / 1000.0);
     s_since = now;
     s_frames = s_slow = 0;
     s_slowest = 0;
