@@ -52,7 +52,7 @@ class CCoopRules;
 //   split_test suit <player> korean|american|prophet|psycho|jester|aztec  as if that player had chosen this suit in the pause menu (not saved)
 //   split_test vehicles                  every vehicle ("VEHICLE"), each of its seats ("VSEAT") and every fixed gun ("MOUNT") of the level as it is now
 //   split_test place <id> [crew]         that empty vehicle to flat open ground, a boat to open water, near to where it stood; <id> from "vehicles";
-//                                        crew = also with people in it, to have an aircraft on the ground again
+//                                        crew = also with people in it, to have an aircraft on the ground again; spot = 25 m of room will do
 //   split_test beside <player> <id> [side] [gap] [seat]  the player on foot beside a vehicle or gun, looking at it: side 0 right, 1 left, 2 behind,
 //                                        3 in front, 4 where that seat is; with a seat beside the hull there, not beside the edge of the box
 //   split_test safe 1|0|edge             edge = enemies do not hurt players, the mission's edge does. 1 = neither enemies nor the mission's edge (ForbiddenArea.lua) hurt players, but the edge is logged ("edge hit"); falls and

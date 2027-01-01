@@ -1031,8 +1031,8 @@ bool Forbidden(const Vec3& at)
     return false;
 }
 
-// A strip of dry terrain, 100 m long and 12 m wide, that rises less than 4 in 100 and has nothing standing on it.
-bool FlatStrip(const Vec3& start, const Vec3& along)
+// A strip of dry terrain, 100 m (or length) long and 12 m wide, that rises less than 4 in 100 and has nothing standing on it.
+bool FlatStrip(const Vec3& start, const Vec3& along, float length = 100)
 {
     I3DEngine* world = gEnv->p3DEngine;
     const Vec3 across(along.y, -along.x, 0);
@@ -1040,7 +1040,7 @@ bool FlatStrip(const Vec3& start, const Vec3& along)
     for (float side : { 0.0f, -6.0f, 6.0f })
     {
         float last = -1;
-        for (float distance = 0; distance <= 100; distance += 5)
+        for (float distance = 0; distance <= length; distance += 5)
         {
             Vec3 at = start + along * distance + across * side;
             if (at.x < 50 || at.y < 50 || at.x > size - 50 || at.y > size - 50) return false;
@@ -1051,7 +1051,7 @@ bool FlatStrip(const Vec3& start, const Vec3& along)
         }
     }
     for (float side : { 0.0f, -2.0f, 2.0f, -5.0f, 5.0f })
-        for (float distance = 0; distance < 100; distance += 10)
+        for (float distance = 0; distance < length; distance += 10)
         {
             Vec3 from = start + along * distance + across * side, to = from + along * 10;
             from.z = world->GetTerrainElevation(from.x, from.y) + 0.8f;
@@ -1062,12 +1062,12 @@ bool FlatStrip(const Vec3& start, const Vec3& along)
                 gEnv->pPhysicalWorld->RayWorldIntersection(from, Vec3(0, 0, 15), ent_static, rwi_stop_at_pierceable | rwi_colltype_any, &hit, 1)) return false;
         }
     // The way there may run on for a while, too.
-    for (float distance = 0; distance <= 120; distance += 20)
+    for (float distance = 0; distance <= length + 20; distance += 20)
         if (Forbidden(start + along * distance)) return false;
     return true;
 }
 
-bool FindFlat(const Vec3& centre, Vec3& start, Vec3& along)
+bool FindFlat(const Vec3& centre, Vec3& start, Vec3& along, float length = 100)
 {
     // Rings around the place, nearest first.
     for (int ring = 0; ring <= 60; ++ring)
@@ -1077,7 +1077,7 @@ bool FindFlat(const Vec3& centre, Vec3& start, Vec3& along)
                 {
                     start = centre + Vec3(x * 20.0f, y * 20.0f, 0);
                     along = Matrix33::CreateRotationZ(turn * gf_PI * 0.25f).GetColumn1();
-                    if (!FlatStrip(start, along)) continue;
+                    if (!FlatStrip(start, along, length)) continue;
                     start.z = gEnv->p3DEngine->GetTerrainElevation(start.x, start.y);
                     return true;
                 }
@@ -1562,7 +1562,7 @@ if rules and rules.coopDamageInstalled and rules.SplitTestProtection and not rul
         if not (target and target.actor and target.actor:IsPlayer()) then return damage(self, hit); end;
         if SplitTestSafe and not SplitTestEdge and hit.type == "punish" then
             local pos = target:GetWorldPos();
-            System.LogAlways(string.format("[SplitTest] edge hit player=%s pos=%.1f,%.1f,%.1f kept off", target:GetName(), pos.x, pos.y, pos.z));
+            System.LogAlways(string.format("[SplitTest] edge hit player=%s pos=%.1f,%.1f,%.1f kept off, our own check: %s", target:GetName(), pos.x, pos.y, pos.z, self:SplitTestEdgeCheck(target.id)));
             return target.actor:GetHealth() <= 0;
         end;
         if SplitTestSafe and hit.shooter and hit.shooter.actor and not hit.shooter.actor:IsPlayer() then return target.actor:GetHealth() <= 0; end;
@@ -1590,6 +1590,23 @@ int ScriptProtection(IFunctionHandler* handler)
 }
 
 #include "SplitTestVehicles.inc"
+
+// At the very moment the game takes a player for outside the mission: does the shape in the level say so, too? If not, everything about it.
+int ScriptEdgeCheck(IFunctionHandler* handler)
+{
+    ScriptHandle target;
+    CActor* actor = handler->GetParam(1, target) ? ActorOf(EntityId(target.n)) : nullptr;
+    if (!actor) return handler->EndFunction("?");
+    if (Forbidden(actor->GetEntity()->GetWorldPos())) return handler->EndFunction("outside");
+    static float s_next = 0;
+    if (SplitScreen::Seconds() >= s_next)
+    {
+        s_next = SplitScreen::Seconds() + 10;
+        CryLogAlways("[SplitTest] EDGE the game and our own check differ:");
+        Edge(actor);
+    }
+    return handler->EndFunction("INSIDE");
+}
 
 void Command(IConsoleCmdArgs* args)
 {
@@ -1792,6 +1809,9 @@ void SplitTest::Update(CCoopRules& rules)
             function.nParamIdOffset = 1;
             function.sFunctionName = "SplitTestProtection";
             function.pFunctor = functor_ret(&ScriptProtection);
+            script->AddFunction(function);
+            function.sFunctionName = "SplitTestEdgeCheck";
+            function.pFunctor = functor_ret(&ScriptEdgeCheck);
             script->AddFunction(function);
             gEnv->pScriptSystem->ExecuteBuffer(HitScript, strlen(HitScript));
         }

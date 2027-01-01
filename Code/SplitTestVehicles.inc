@@ -125,7 +125,8 @@ bool FindWater(const Vec3& centre, Vec3& start, Vec3& along)
 
 // A boat goes to open water, everything else to flat open ground, as near to where it stands as possible.
 // crew: with whoever sits in it, to have an aircraft on the ground again.
-void PlaceVehicle(IVehicle* vehicle, bool crew)
+// spot: 25 m will do when there are no 100, for what is not going to be driven.
+void PlaceVehicle(IVehicle* vehicle, bool crew, bool spot)
 {
     IEntity* entity = vehicle->GetEntity();
     const char* kind = MoveKind(vehicle);
@@ -139,7 +140,10 @@ void PlaceVehicle(IVehicle* vehicle, bool crew)
             if (seat->GetPassenger() && !crew) { CryLogAlways("[SplitTest] place: no, somebody sits in it"); return; }
     const bool boat = !stricmp(kind, "sea");
     Vec3 start, along;
-    if (boat ? !FindWater(entity->GetWorldPos(), start, along) : !FindFlat(entity->GetWorldPos(), start, along))
+    int room = 100;
+    bool found = boat ? FindWater(entity->GetWorldPos(), start, along) : FindFlat(entity->GetWorldPos(), start, along);
+    if (!found && spot && !boat) { room = 25; found = FindFlat(entity->GetWorldPos(), start, along, 25); }
+    if (!found)
     {
         CryLogAlways("[SplitTest] place: no, no %s near it", boat ? "deep open water" : "flat open ground");
         return;
@@ -152,7 +156,7 @@ void PlaceVehicle(IVehicle* vehicle, bool crew)
     PlaceCoopVTOL(*Rules(), *vehicle, start, Quat::CreateRotationVDir(along));   // on every peer, any vehicle
     pe_action_awake wake;
     if (entity->GetPhysics()) entity->GetPhysics()->Action(&wake);
-    CryLogAlways("[SplitTest] place: ok id=%u type=%s at %.1f,%.1f,%.1f, 100 m free towards %.2f,%.2f%s", unsigned(entity->GetId()), kind, start.x, start.y, start.z, along.x, along.y,
+    CryLogAlways("[SplitTest] place: ok id=%u type=%s at %.1f,%.1f,%.1f, %d m free towards %.2f,%.2f%s", unsigned(entity->GetId()), kind, start.x, start.y, start.z, room, along.x, along.y,
         hidden ? ", was hidden" : "");
 }
 
@@ -193,7 +197,9 @@ void Beside(CActor* player, IEntity* entity, int side, float gap, int seat)
     if (player->GetLinkedVehicle()) { CryLogAlways("[SplitTest] beside: %s must be on foot", player->GetEntity()->GetName()); return; }
     Vec3 middle;
     bool swims = false;
-    const Vec3 at = BesidePoint(entity, side, gap, middle, swims, seat);
+    Vec3 at = BesidePoint(entity, side, gap, middle, swims, seat);
+    // Far off: not out of the mission.
+    for (int other = 0; gap > 10 && Forbidden(at) && other < 4; ++other) at = BesidePoint(entity, side = other, gap, middle, swims, seat);
     Vec3 look = middle - at;
     look.z = 0;
     Rules()->MovePlayer(player, at, Ang3(Quat::CreateRotationVDir(look.GetNormalizedSafe(Vec3(0, 1, 0)))));
@@ -298,8 +304,18 @@ void Wreck(IVehicle* vehicle)
     for (; way < 3 && !vehicle->IsDestroyed(); ++way)
         for (int i = 0; i < 5 && !vehicle->IsDestroyed(); ++i)
             vehicle->OnHit(vehicle->GetEntityId(), 0, 10000, way ? middle : vehicle->GetEntity()->GetWorldPos(), way == 2 ? reach : 0, way == 2 ? "frag" : "normal", way == 2);
+    // Every part that can take damage by itself: a hit in the middle of a long hull does not reach them all (test176: a tank stopped at 0.83).
+    for (; way == 3 && !vehicle->IsDestroyed(); ++way)
+        for (int i = 0; i < vehicle->GetComponentCount() && !vehicle->IsDestroyed(); ++i)
+            if (IVehicleComponent* part = vehicle->GetComponent(i))
+                for (const char* kind : { "normal", "frag", "law_rocket", "C4" })
+                    if (!vehicle->IsDestroyed())
+                        vehicle->OnHit(vehicle->GetEntityId(), 0, 10000, vehicle->GetEntity()->GetWorldTM().TransformPoint(part->GetBounds().GetCenter()), stricmp(kind, "normal") ? 1.0f : 0.0f, kind, stricmp(kind, "normal") != 0);
     CryLogAlways("[SplitTest] wreck: id=%u destroyed=%d way=%d damage=%.2f before=%.2f", unsigned(vehicle->GetEntityId()), vehicle->IsDestroyed() ? 1 : 0, way, vehicle->GetDamageRatio(), before);
     if (vehicle->IsDestroyed()) return;
+    for (int i = 0; i < vehicle->GetComponentCount(); ++i)
+        if (IVehicleComponent* part = vehicle->GetComponent(i))
+            CryLogAlways("[SplitTest] wreck: part %s damage=%.2f of %.0f", part->GetComponentName(), part->GetDamageRatio(), part->GetMaxDamage());
     // What the level says about it: the reason, if it was made that way.
     SmartScriptTable properties;
     IScriptTable* table = vehicle->GetEntity()->GetScriptTable();
@@ -392,7 +408,7 @@ bool VehicleCommand(const char* verb, const char* a, const char* b, const char* 
     }
     if (!stricmp(verb, "edge") && *a) { if (CActor* actor = PlayerArg(a)) Edge(actor); return true; }
     if (!stricmp(verb, "vehicles")) { ListVehicles(); return true; }
-    if (!stricmp(verb, "place") && *a) { if (IVehicle* vehicle = VehicleArg(a)) PlaceVehicle(vehicle, !stricmp(b, "crew")); return true; }
+    if (!stricmp(verb, "place") && *a) { if (IVehicle* vehicle = VehicleArg(a)) PlaceVehicle(vehicle, !stricmp(b, "crew"), !stricmp(b, "spot")); return true; }
     if (!stricmp(verb, "wreck") && *a) { if (IVehicle* vehicle = VehicleArg(a)) Wreck(vehicle); return true; }
     if (!stricmp(verb, "fired") && *a)
     {

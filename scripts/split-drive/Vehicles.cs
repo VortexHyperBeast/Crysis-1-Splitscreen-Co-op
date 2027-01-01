@@ -319,10 +319,11 @@ public partial class Driver
             refused[one.Class] = level + ": " + (kind.All(v => v.Wreck) ? "only wrecks" : kind.All(v => !v.Empty) ? "somebody sits in all of them" : kind.All(v => v.Seats.Count == 0) ? "no seats" : kind.All(v => v.Seats.All(s => s.Locked)) ? "all seats locked" : "attached, spawned by the story or taken");
         }
     }
-    string PlaceIt(Thing vehicle)
+    string PlaceIt(Thing vehicle) { return PlaceIt(vehicle, false); }
+    string PlaceIt(Thing vehicle, bool spot)   // spot: it is not going to be driven
     {
         Log log = ServerNow();
-        Server("split_test place " + vehicle.Id);
+        Server("split_test place " + vehicle.Id + (spot ? " spot" : ""));
         Match placed = log.Wait(@"\[SplitTest\] place: (ok|no)[^\r\n]*", 40);
         if (placed == null || placed.Groups[1].Value != "ok") throw new NotRun(vehicle + ": " + Line(placed, "no answer to \"place\""));
         Thread.Sleep(5000);
@@ -442,10 +443,11 @@ public partial class Driver
     // The game took players for outside the mission: with "safe" that does no harm, but somebody has to look why.
     void EdgeNote(string name, Log since)
     {
-        Match[] hits = since.All(@"\[SplitTest\] edge hit player=Player(\d) pos=(\S+)");
+        Match[] hits = since.All(@"\[SplitTest\] edge hit player=Player(\d) pos=(\S+) kept off(?:, our own check: (\w+))?");
         if (hits.Length == 0) return;
         Match last = hits.Last();
-        Result(name + "mission's edge", "LOOK", "the game takes players for outside the mission: " + string.Join(", ", hits.GroupBy(h => h.Groups[1].Value).Select(g => "player " + g.Key + " " + g.Count() + "x")) + ", last at " + last.Groups[2].Value + "; " + Edge(int.Parse(last.Groups[1].Value)));
+        Result(name + "mission's edge", "LOOK", "the game takes players for outside the mission: " + string.Join(", ", hits.GroupBy(h => h.Groups[1].Value).Select(g => "player " + g.Key + " " + g.Count() + "x")) + ", last at " + last.Groups[2].Value + "; our own check at the moment of the hits: " +
+            hits.Count(h => h.Groups[3].Value == "outside") + "x outside, " + hits.Count(h => h.Groups[3].Value == "INSIDE") + "x INSIDE (then \"EDGE\" lines in the server's log); where player " + last.Groups[1].Value + " is now, maybe moved: " + Edge(int.Parse(last.Groups[1].Value)));
     }
     void VehicleChecks(string at, Thing vehicle)
     {
@@ -635,7 +637,9 @@ public partial class Driver
     void DeathChecks(string at, Thing vehicle)
     {
         string name = at + " " + vehicle.Class + ": ";
-        PlaceIt(vehicle);
+        // Nothing here drives: without room near it, it is tried where the level has it.
+        try { PlaceIt(vehicle, true); }
+        catch (NotRun error) { if (vehicle.Hidden || !error.Message.Contains("flat open ground")) throw; Say(name + "stays where the level has it"); }
         vehicle = Again(vehicle);
         int[] crew = PadsFirst.Where(p => p != 1 || m_players == 1).ToArray();
         SeatOf[] open = vehicle.Seats.Where(s => !s.Locked).ToArray();
@@ -666,7 +670,8 @@ public partial class Driver
             Log log = ServerNow();
             Server("split_test wreck " + vehicle.Id);
             Match broken = log.Need(@"\[SplitTest\] wreck: id=\d+ destroyed=(\d)(.*)", 10, "no answer to \"wreck\"");
-            if (broken.Groups[1].Value != "1") throw new NotRun("it cannot be destroyed, not by hits nor by an explosion (" + broken.Groups[2].Value.Trim() + "); server log, \"wreck:\" has its properties");
+            if (broken.Groups[1].Value != "1") Thread.Sleep(1000);   // the lines after it
+            if (broken.Groups[1].Value != "1") throw new NotRun("it cannot be destroyed, not by hits nor by an explosion (" + broken.Groups[2].Value.Trim() + "); " + string.Join("; ", log.All(@"\[SplitTest\] wreck: [^\r\n]*(part|cannot)").Select(m => m.Value.Replace("[SplitTest] wreck: ", "")).ToArray()));
             string picture = "";
             Thread.Sleep(1500);
             picture = Shot("wreck-" + vehicle.Class);
