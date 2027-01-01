@@ -208,13 +208,21 @@ public partial class Driver
             Leave(two);
             Thread.Sleep(9000);
             string bad = "";
-            TurretNow server = TurretServer(vehicle), window = TurretWindow(vehicle, one);
-            foreach (TurretNow now in new[] { server, window }) if (now.Aims != "none" || !now.Owned("Player" + one)) bad += now.Who + "; ";
-            TurretTry tried = TurretUse(vehicle, one, false, "");
-            m_player[two].Fresh(DateTime.UtcNow);
-            m_pads.Tap(Slot(two), Xbox360Button.Start, 200);
-            m_player[two].Need(@"\[SplitTest\] HANDS (?!no player)(\w+)", 180, "player " + two + " did not come back");
-            Thread.Sleep(15000);
+            TurretTry tried;
+            try
+            {
+                TurretNow server = TurretServer(vehicle), window = TurretWindow(vehicle, one);
+                foreach (TurretNow now in new[] { server, window }) if (now.Aims != "none" || !now.Owned("Player" + one)) bad += now.Who + "; ";
+                tried = TurretUse(vehicle, one, false, "");
+            }
+            finally
+            {
+                // Whatever went wrong: without them everything after this would fail too (test192).
+                m_player[two].Fresh(DateTime.UtcNow);
+                m_pads.Tap(Slot(two), Xbox360Button.Start, 200);
+                if (m_player[two].Wait(@"\[SplitTest\] HANDS (?!no player)(\w+)", 180) == null) Say("player " + two + " did not come back");
+                Thread.Sleep(15000);
+            }
             Check(name + "the second player leaves the game", bad == "" && TurretWorks(vehicle, tried), tried.Text + "; " + bad);
         });
         Empty(vehicle);
