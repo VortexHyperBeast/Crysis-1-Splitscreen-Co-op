@@ -241,15 +241,19 @@ public partial class Driver
         var own = new Log(m_player[player].FullName);
         own.Mark();
         Server("split_test gun " + player);
-        Thread.Sleep(13000);
-        Match[] lines = own.All(@"\[SplitTest\] GUN t=(-?[\d.]+) seat=(\d+)\S* driver=\d gunner=\d weapon=(\S+) part=.*? yaw=(-?[\d.]+) pitch=\S+ shots=(\d+) firing=\d canfire=(\d) ammo=(-?\d+) lowered=\d current=(\d)");
-        Match[] used = lines.Where(l => l.Groups[8].Value == "1").ToArray();
+        Thread.Sleep(15000);
+        Match[] lines = own.All(@"\[SplitTest\] GUN t=(-?[\d.]+) seat=(\d+)\S* driver=\d gunner=\d weapon=(\S+) part=.*? yaw=(-?[\d.]+) pitch=\S+ shots=(\d+) firing=\d canfire=(\d) ammo=(-?\d+) lowered=(\d) current=(\d)");
+        Match[] used = lines.Where(l => l.Groups[9].Value == "1").ToArray();
         if (used.Length == 0) { Result(name, lines.Length == 0 ? "FAIL" : "LOOK", lines.Length == 0 ? "the player's own window knows no weapon here: " + Line(own.Last(@"\[SplitTest\] GUN"), "no line at all") : "none of its weapons is the current one: " + lines.Last().Value); return; }
         Func<double, double, Match[]> between = (from, to) => used.Where(l => Number(l.Groups[1].Value) >= from && Number(l.Groups[1].Value) < to).ToArray();
         Func<Match[], int> shots = some => some.Length == 0 ? 0 : some.Max(l => int.Parse(l.Groups[5].Value));
         Func<Match[], double> turn = some => some.Length == 0 ? 0 : some.Max(l => Number(l.Groups[4].Value)) - some.Min(l => Number(l.Groups[4].Value));
-        int byPad = shots(between(0, 5)), all = shots(used);
+        int byPad = shots(between(0, 5)), all = shots(between(0, 9));
         string text = "player " + player + ", " + used[0].Groups[3].Value + ": " + byPad + " shots by RT, " + (all - byPad) + " straight to the vehicle, the gun turned " + Text(turn(between(0, 5))) + " degrees by the stick, ammunition " + used[0].Groups[7].Value + " -> " + used.Last().Groups[7].Value;
+        if (used.Any(l => l.Groups[8].Value == "1")) text += "; lowered (aimed at a teammate) in " + used.Count(l => l.Groups[8].Value == "1") + " of " + used.Length + " lines";
+        // LT, 9 to 11 s: the seat's second weapon. Missiles may want a target first: for a person to look at.
+        foreach (var second in lines.Where(l => l.Groups[9].Value != "1").GroupBy(l => l.Groups[3].Value))
+            Result(name + ", second weapon " + second.Key, shots(second.ToArray()) > 0 ? "PASS" : "LOOK", shots(second.ToArray()) + " shots, LT held for 2 s; ammunition " + second.First().Groups[7].Value + " -> " + second.Last().Groups[7].Value + ", can fire: " + second.Last().Groups[6].Value);
         if (byPad > 0) Result(name, "PASS", text);
         else if (used.All(l => l.Groups[6].Value == "0")) Result(name, "LOOK", text + "; it says all the time that it cannot fire");
         else Result(name, "FAIL", text);

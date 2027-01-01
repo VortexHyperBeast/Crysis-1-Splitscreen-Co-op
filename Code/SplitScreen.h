@@ -104,7 +104,7 @@ string ReadTeam();
 // Test helper: BACK counts as held on this window's pad, from after seconds on, for hold seconds.
 void TestHoldBack(float after, float hold);
 // Test helper: the right stick is held to the right and the right trigger pulled for that long.
-void TestHoldAim(float hold);
+void TestHoldAim(float hold, bool second = false);   // second: LT alone
 // Test helpers: a real key press (scan code), mouse move and left button through Windows, as if from the keyboard and
 // mouse on the desk. Only in the keyboard player's window and only while it is in front; false = not sent.
 bool TestKey(int scan, bool down);

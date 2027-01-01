@@ -1900,7 +1900,7 @@ void SplitTest::UpdateGun()
     const bool mine = actor && !gEnv->bServer && actor == g_pGame->GetIGameFramework()->GetClientActor();
     IVehicle* vehicle = actor && (gEnv->bServer || mine) ? actor->GetLinkedVehicle() : nullptr;
     IVehicleSeat* seat = vehicle ? vehicle->GetSeatForPassenger(actor->GetEntityId()) : nullptr;
-    if (!seat || at > 10 || at < 0)
+    if (!seat || at > 12 || at < 0)
     {
         if (!seat && (gEnv->bServer || mine)) CryLogAlways("[SplitTest] GUN %s sits in no vehicle", g_gunPlayer.c_str());
         if (mine) SplitScreen::TestHoldAim(0);
@@ -1912,13 +1912,14 @@ void SplitTest::UpdateGun()
         g_gunNext = now + 0.5f;
         LogGun(vehicle, seat, at);
     }
-    const int stage = at < 1 ? 0 : at < 4 ? 1 : at < 5 ? 2 : at < 8 ? 3 : 4;
+    const int stage = at < 1 ? 0 : at < 4 ? 1 : at < 5 ? 2 : at < 8 ? 3 : at < 9 ? 4 : at < 11 ? 5 : 6;
     if (!mine || stage == g_gunStage) return;
     g_gunStage = stage;
-    CryLogAlways("[SplitTest] GUN %s", stage == 1 ? "presses on the pad" : stage == 3 ? "presses straight to the vehicle" : "lets go");
+    CryLogAlways("[SplitTest] GUN %s", stage == 1 ? "presses on the pad" : stage == 3 ? "presses straight to the vehicle" : stage == 5 ? "presses LT for the second weapon" : "lets go");
     if (stage == 1) { LogGunInput(actor, vehicle); SplitScreen::TestHoldAim(3); }
     if (stage == 3) PressGun(actor, vehicle, true);
     if (stage == 4) PressGun(actor, vehicle, false);
+    if (stage == 5) SplitScreen::TestHoldAim(2, true);
 }
 
 namespace
