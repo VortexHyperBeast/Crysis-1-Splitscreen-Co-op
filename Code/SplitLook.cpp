@@ -13,6 +13,7 @@
 #include <IScriptSystem.h>
 #include <ScriptHelpers.h>
 #include <map>
+#include <set>
 #include <vector>
 
 namespace
@@ -51,7 +52,9 @@ bool Files(IScriptTable* properties, bool korean, std::vector<SFile>& files)
         const bool needed = strstr(to.c_str(), ".cgf") == nullptr;
         if (there || needed) files.push_back({ it.sKey, value, to });
         if (there) continue;
-        CryLogAlways("[SplitScreen] Suit: no file %s for %s", to.c_str(), it.sKey);
+        // Once: this looks twice a second, and what may be missing stays missing.
+        static std::set<string> s_told;
+        if (s_told.insert(to).second) CryLogAlways("[SplitScreen] Suit: no file %s for %s", to.c_str(), it.sKey);
         missing = missing || needed;
     }
     properties->EndIteration(it);

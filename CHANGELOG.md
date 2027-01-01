@@ -17,6 +17,9 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - Badly hurt in the seat of a ground vehicle: the player gets out and goes down beside it, so that a teammate can help, instead of dying at once. In aircraft, boats and destroyed vehicles it stays as it was.
 - A window that has somebody hundreds of metres from their place over a bad connection puts them right within about two seconds (before, up to 40 s).
 - An old message of an online game no longer opens the online page at the next start of Crysis.
+- Saves and settings survive a crash or a power cut in the moment they are written; a chapter that could not be noted is tried again (not tested).
+- Holding and tapping buttons keeps its timing on a PC that has not been restarted for weeks (not tested).
+- Online: a PC that crashed and comes back with a full game gets its places again after 15 seconds instead of 90 (tested outside the game).
 - Setup screen: a mouse click that the game's input misses (such as the first one into a window that was not in front) counts all the same.
 - Reviving works where the server has a downed player too, not only where their body lies in one's own window.
 - A driver whose engine was off in their own window after a change of drivers over a slow connection gets it started; a driver alone and far from the team is no longer left outside when their seat is repaired.
