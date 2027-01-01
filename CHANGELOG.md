@@ -2,7 +2,7 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## One drives, the other shoots (compiled only)
+## One drives, the other shoots (tested on test194 with the tanks and the APC, on one PC)
 - Tanks, APCs and the hovercraft: with two players in it, the one at the wheel drives and looks around freely, and the first player in another seat has the turret: aims it and fires both of its weapons. A line on the screen says who has what and the buttons.
 - Alone you have both, as before. Getting in or out, changing seats, dying or dropping out hands the turret over at once.
 - In a tank the second player has the big turret instead of the machine gun on its roof.
@@ -11,8 +11,8 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 ## Guests and the chapter in the mine (tested on test194 with a made-up connection on one PC)
 - Players on another PC did not get into the mine chapter (and now and then not out of it) when their connection had any real delay. The server changed the speed of the sun twice in every frame there and sent it to everybody each time, and a joining window waits for that. The clock is now sent twice a second at most, and the sky still moves smoothly.
 
-## A window that stays between two chapters (compiled only)
-- Once (test187, online, after 70 minutes) both windows of a guest did not follow into the next chapter and stayed like that. Why the game stopped there is not known. Such a window now closes by itself once nothing has moved on for 10 seconds (the loading never counts) and comes back into the new chapter, with the player's weapons.
+## A window that stays between two chapters (tested on test194)
+- Once (test187, online, after 70 minutes) both windows of a guest did not follow into the next chapter and stayed like that. The cause is repaired (see above). Should it ever happen again, such a window now closes by itself once nothing has moved on for 10 seconds (the loading never counts) and comes back into the new chapter, with the player's weapons.
 
 ## When the PC runs out of memory (tested on test185 and test187, with a raised limit)
 - The engine keeps about 50 MB more in every window for each chapter. If Windows has less than 1 GB left to give, the next chapter now begins with a fresh start of the whole game: same players, pads and weapons, a longer loading time. Never inside a chapter. `-FreshStart 0` switches it off. Tested on test185 by asking for the restart every time: four players on one PC, and two launchers on one PC.

@@ -23,7 +23,7 @@
 # kind of fixed gun). These take -Levels and -Players. count (vehicles and vehdeath with 1, 2 and 3 players), vehonline (the same with two
 # launchers, -Connection home, vpn or far), onlinefaults (guest's window, host's server, guest's launcher killed; all four die),
 # turret (tank, APC, hovercraft: one drives and looks around, the other has the turret; needs 2 free controller places; about 5 minutes per vehicle, ends when
-# all five kinds had their turn), turretonline (the same with two launchers, -Connection),
+# all three kinds had their turn), turretonline (the same with two launchers, -Connection),
 # chat (the text chat with two launchers and in the lobby, docs/chat-check.md),
 # onlinemenu (the ONLINE CO-OP menu by pad: HOST, waiting screen, CONTINUE, code, search, address), normal (the normal game with and without our files), steam (waits until PLAY is pressed in Steam).
 # Results: Crysis\_splittest\drive-<time>\RESULTS.txt, one line per point: PASS, FAIL, LOOK (a picture to look at) or NOT RUN.
