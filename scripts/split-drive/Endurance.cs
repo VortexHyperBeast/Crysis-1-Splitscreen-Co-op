@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
@@ -357,6 +358,91 @@ public partial class Driver
                 Thread.Sleep(20000);
             }
         });
+    }
+    // Why do the guest's windows not get into the mine over a VPN (test187, test192)? From Recovery straight into it, else by way of the tank
+    // level. Once they wait, one thing after the other is made easier, and whatever lets them in is the cause. No fix, only an answer.
+    void StuckGroup()
+    {
+        NetNames();
+        TwoPcs("stuck start", (a, b, c, guest) =>
+        {
+            SyncStart(a, b, guest, "Recovery");
+            SetLink(Links[1]);
+            Func<string> where = () => "server " + Level(m_syncServer) + ", windows " + string.Join(",", m_syncWindow.Select(Level));
+            Func<bool> there = () => m_syncWindow.All(w => Level(w) == Level(m_syncServer));
+            // True: everybody came. False: the host's windows are in, the guest's are not, half a minute after them.
+            Func<string, bool> next = chapter =>
+            {
+                string old = Level(m_syncServer);
+                guest.Mark();
+                Server("split_test next " + chapter);
+                long host = 0;
+                var watch = Stopwatch.StartNew();
+                while (watch.Elapsed.TotalSeconds < 240)
+                {
+                    Beat.Touch();
+                    Thread.Sleep(1000);
+                    if (Level(m_syncServer) == old || Level(m_syncServer) == "silent") continue;
+                    if (there()) { Say("stuck: everybody in " + chapter + " after " + (int)watch.Elapsed.TotalSeconds + " s"); return true; }
+                    bool two = m_syncWindow.Take(2).All(w => Level(w) == Level(m_syncServer));
+                    if (!two) host = 0; else if (host == 0) host = Sync.Now;
+                    if (host > 0 && Sync.Now - host > 45000) { Say("stuck: " + where()); return false; }
+                }
+                throw new Fail("the host's windows did not get into " + chapter + ": " + where());
+            };
+            Action<string> freed = what => Result("stuck: what lets them in", "LOOK", what + "; " + where() + "; the guest's launcher: " + Line(guest.Last("dropped out[^\\r\\n]*"), "no drop-out"));
+            Func<string, int, bool> wait = (what, seconds) =>
+            {
+                var watch = Stopwatch.StartNew();
+                while (watch.Elapsed.TotalSeconds < seconds)
+                {
+                    Beat.Touch();
+                    Thread.Sleep(1000);
+                    if (there()) { freed(what + ", after " + (int)watch.Elapsed.TotalSeconds + " s"); return true; }
+                }
+                Say("stuck: still after " + what + ": " + where());
+                return false;
+            };
+            bool straight = !next("mine");
+            Result("stuck: from Recovery straight into the mine", "LOOK", straight ? "the guest's windows do not get in: it is the mine, not the way there" : "everybody gets in");
+            if (!straight)
+            {
+                Thread.Sleep(15000);
+                if (!next("tank")) { Result("stuck: tank", "LOOK", "the guest's windows do not get in"); }
+                else
+                {
+                    Thread.Sleep(15000);
+                    if (next("mine")) { Result("stuck: from the tank level into the mine", "LOOK", "everybody gets in: not seen this time"); return; }
+                    Result("stuck: from the tank level into the mine", "LOOK", "the guest's windows do not get in, straight from Recovery they did");
+                }
+            }
+            // New windows do not get in either (test192). In test192 a window waits 90 s, a new one 300 s.
+            foreach (string command in new[] { "sv_bandwidth", "sv_packetRate" }) { Server(command); Thread.Sleep(2500); Say("stuck: " + Line(m_server.Last(command + @"\s*=[^\r\n]*"), command + ": no answer")); }
+            if (wait("waiting longer", 20)) return;
+            Server("sv_bandwidth 2000000");
+            if (wait("sv_bandwidth 2000000", 60)) return;
+            Server("sv_packetRate 10");   // the same amount in fewer packets: bigger ones
+            if (wait("sv_packetRate 10 as well", 60)) return;
+            SetLink(new Link { Name = "VPN without loss", Delay = 40, Jitter = 10 });
+            if (wait("no more loss as well", 60)) return;
+            SetLink(Links[0]);
+            if (wait("home network as well", 75)) return;
+            // The windows of then may be lost for good: new ones, over the home network.
+            if (wait("new windows over the home network", 420)) return;
+            Result("stuck: what lets them in", "LOOK", "nothing of it; " + where());
+        });
+    }
+    static string Level(SyncFile file) { SyncFrame now = file.Newest(); return now == null || Sync.Now - now.At > 4000 ? "silent" : now.Level; }
+    // The names of the engine's own network settings, for choosing what to try next. Only the names.
+    void NetNames()
+    {
+        foreach (string dll in new[] { "CryNetwork.dll", "CryAction.dll" })
+        {
+            string path = Path.Combine(m_root, "Bin64", dll);
+            if (!File.Exists(path)) { Say(path + " is not there"); continue; }
+            string text = Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(path));
+            File.WriteAllLines(Path.Combine(m_out, "names-" + dll + ".txt"), Regex.Matches(text, @"(?<=\0)(net|sv|cl)_[A-Za-z0-9_]{2,60}(?=\0)").Cast<Match>().Select(m => m.Value).Distinct().OrderBy(n => n).ToArray());
+        }
     }
     static readonly string[] FreshNames = { "", "ANNA", "BEN", "CARL", "DORA" }, FreshSuits = { "", "KOREAN", "PROPHET", "PSYCHO", "JESTER" };
     void FreshFiles(string[] folders)
