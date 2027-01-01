@@ -21,6 +21,9 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - Reviving works where the server has a downed player too, not only where their body lies in one's own window.
 - A driver whose engine was off in their own window after a change of drivers over a slow connection gets it started; a driver alone and far from the team is no longer left outside when their seat is repaired.
 - A teammate whom one window shows in the wrong seat, or beside the vehicle they sit in, is put right after about four seconds.
+- Getting out of a boat on deep water puts the player beside it, no longer into the hull; getting out on a slope no longer ends in the ground.
+- A car that stands almost still does not hurt a player right beside it. Being run over still does.
+- A car standing with somebody at the wheel is at the same place in all windows.
 - A boat somebody moved is at its new place for players who join later; a wrong seat within the same vehicle is repaired.
 - Online: B held on the host's waiting screen asks once when others are in; short presses of START count; a line about Windows' network question.
 - Online: after a server restart the game waits up to a minute for the players on other PCs. Launcher and level builder have to be the same on all PCs too. "Connection broke" and "game is full" are told apart.
