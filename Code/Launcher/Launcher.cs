@@ -424,6 +424,34 @@ class Launcher
         catch (Exception error) { Say("The saved screen size could not be changed: " + error.Message); }
     }
 
+    // Four windows on one PC get medium textures, and a window that is closed the normal way saves its settings. So the player's
+    // own level is written down before, and put back before the next start, unless they have chosen another one meanwhile.
+    const string TextureLevel = "^([ \\t]*sys_spec_Texture[ \\t]*=[ \\t]*\"?)([1-4])(\"?[ \\t]*\\r?\\n?)";
+    void KeepTextures(string profile, bool lowered)
+    {
+        string cfg = Path.Combine(profile, "game.cfg"), note = Path.Combine(profile, "textures.txt");
+        try
+        {
+            var line = new Regex(TextureLevel, RegexOptions.IgnoreCase | RegexOptions.Multiline);
+            string text = File.Exists(cfg) ? File.ReadAllText(cfg, s_bytes) : "";
+            Match saved = line.Match(text);
+            if (File.Exists(note))
+            {
+                string own = File.ReadAllText(note).Trim();
+                if (saved.Success && saved.Groups[2].Value == "2" && own != "2")
+                {
+                    text = Regex.IsMatch(own, "^[1-4]$") ? line.Replace(text, "${1}" + own + "${3}") : line.Replace(text, "");
+                    SaveText(cfg, text);
+                    saved = line.Match(text);
+                    Say(Path.GetFileName(profile) + ": textures back to " + own + " after four players");
+                }
+                File.Delete(note);
+            }
+            if (lowered) SaveText(note, saved.Success ? saved.Groups[2].Value : "none");
+        }
+        catch (Exception error) { Say("The saved texture level could not be looked at: " + error.Message); }
+    }
+
     // Full screen, in player 1's profile.
     Process StartMenu(string extra)
     {
@@ -432,6 +460,7 @@ class Launcher
         string profile = Path.Combine(m_data, "Player1");
         Directory.CreateDirectory(profile);
         SetScreen(profile, screen.W, screen.H, true);
+        KeepTextures(profile, false);
         var arguments = new List<string> { "-root", "\"" + profile + "\"", "-mod", "CrysisCoop", "-dx10", "-userpath", "\"" + profile + "\"", "-logfile", "Menu.log", "-split_menu", "1",
             "+r_Fullscreen", "1", "+r_Width", "" + screen.W, "+r_Height", "" + screen.H, "+g_startFirstTime", "0" };
         if (m_test) arguments.Add("-split_test");
@@ -729,6 +758,7 @@ class Launcher
         string profile = Path.Combine(m_data, "Player" + folder);
         Directory.CreateDirectory(profile);
         SetScreen(profile, view.W, view.H, false);
+        KeepTextures(profile, team.Length >= 4);
         KeepLog(Path.Combine(profile, "Player" + player + ".log"));
         // The r in front of a rectangle: a monitor left of the main one starts at a negative x, and the game
         // would take "-1440,..." for the next switch. -root puts the player's log and settings in their own folder.
@@ -747,7 +777,7 @@ class Launcher
         arguments.Add("+r_Fullscreen 0 +r_Width " + view.W + " +r_Height " + view.H + " +g_startFirstTime 0");
         if (folder != 1) arguments.AddRange(MenuGraphics());
         // Four copies of the game fill 12 GB: medium textures (each view is a quarter of the screen) save memory.
-        if (team.Length >= 4) arguments.Add("+sys_spec_Texture 2");
+        if (team.Length >= 4 && !string.Join(" ", MenuGraphics()).ToLowerInvariant().Contains("+sys_spec_texture 1")) arguments.Add("+sys_spec_Texture 2");
         // A server in dev mode does not answer clients that are not.
         if (m_test) arguments.Add("-split_test");
         if (m_test || m_serverExtraArgs.Split(' ').Contains("-devmode")) arguments.Add("-devmode");

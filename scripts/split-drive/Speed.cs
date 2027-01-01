@@ -49,6 +49,42 @@ public partial class Driver
         Say("Table: " + Path.Combine(m_out, "speed.txt"));
     }
 
+    // Group light: four players with some of the graphics lowered, to see what each one brings. The first and the last round are the
+    // player's own settings, so that a battery running down shows. Nothing of it stays: game.cfg is put back.
+    void LightGroup()
+    {
+        m_speed.Clear();
+        m_speed.Add("players | moment | who | frames a second | middle, 95 %, 99 % frame, worst, ms | frames over 50 ms | processor cores | graphics card % | log lines a minute, ms each | the mod's parts, mean/worst ms a frame");
+        string cfg = Path.Combine(m_data, "Player1", "game.cfg");
+        byte[] before = File.Exists(cfg) ? File.ReadAllBytes(cfg) : null;
+        const string Effects = "+sys_spec_Water 1 +sys_spec_VolumetricEffects 1 +sys_spec_PostProcessing 1 +sys_spec_MotionBlur 1", Shadows = "+sys_spec_Shadows 1";
+        var rounds = new[] { new[] { "own", "" }, new[] { "shadows low", Shadows }, new[] { "effects low", Effects }, new[] { "both low", Shadows + " " + Effects }, new[] { "own again", "" } };
+        try
+        {
+            foreach (string[] each in rounds)
+            {
+                string[] round = each;
+                m_more = round[1] == "" ? "" : " -ExtraArgs \"" + round[1] + "\"";
+                Together("light " + round[0] + " start", 4, () =>
+                {
+                    Match settings = m_player[2].Last(@"\[SplitTest\] SETTINGS scene=0 ");
+                    m_speed.Add("-- " + round[0] + ": " + Line(settings, "no SETTINGS line"));
+                    Server("split_test sync 1\r\nsplit_test safe 1");
+                    Thread.Sleep(15000);
+                    Point("light " + round[0] + " standing", () => Measure("light " + round[0] + " ", "standing", 4, false));
+                    Point("light " + round[0] + " busy", () => Measure("light " + round[0] + " ", "busy", 4, true));
+                });
+                File.WriteAllLines(Path.Combine(m_out, "light.txt"), m_speed);
+            }
+        }
+        finally
+        {
+            m_more = "";
+            if (before != null) File.WriteAllBytes(cfg, before);
+        }
+        Say("Table: " + Path.Combine(m_out, "light.txt"));
+    }
+
     // Everybody walks, turns and fires, and an enemy attacks player 1 (who takes no harm: "safe").
     void Stir(int players, int seconds)
     {
