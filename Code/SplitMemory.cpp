@@ -4,6 +4,7 @@
 #include "SplitTest.h"
 #include "SplitScreen.h"
 #include <windows.h>
+#define PSAPI_VERSION 2   // in kernel32, no library more
 #include <psapi.h>
 #include <IAISystem.h>
 #include <ICryAnimation.h>
