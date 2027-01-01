@@ -1,5 +1,7 @@
 #pragma once
 
+#include <IGameRulesSystem.h>
+
 class CCoopRules;
 
 // Automatic test helpers, only with -split_test on the command line (CrysisCoopLauncher.exe -TestHelpers).
@@ -77,6 +79,10 @@ class CCoopRules;
 namespace SplitTest
 {
 bool Enabled();
+// What a vehicle ran into and what hit it, for the "CAR" lines (SplitTestCars.inc).
+void CarKnock(const IGameRules::SGameCollision& event);
+void CarHit(const HitInfo& hit, const char* type);
+void UpdateCars();   // server and windows, every frame
 void Init();
 void Shutdown();
 // Server, every frame.

@@ -5728,6 +5728,7 @@ void CCoopRules::ProcessServerHit(HitInfo& hit)
             return;
         }
         if (hit.type != GetHitTypeId("repair")) hit.damage *= ratio;
+        SplitTest::CarHit(hit, GetHitType(hit.type));
         if (hit.targetId && hit.damage > 0) CoopCombat::OnServerHit(hit.shooterId, hit.targetId, hit.pos);
         if (ratio < 1 && SplitScreen::AutoStartPlayers() > 1)
             if (IActor* target = g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(hit.targetId))
@@ -5796,6 +5797,7 @@ void CCoopRules::ServerSimpleHit(const SimpleHitInfo& hit)
 
 bool CCoopRules::OnCollision(const SGameCollision& event)
 {
+    if (m_coop) SplitTest::CarKnock(event);
     if (m_coop && (CoopCombat::IsFriendlyNpc(event.pSrcEntity) || CoopCombat::IsFriendlyNpc(event.pTrgEntity)))
         return false;
     if (m_coop && event.pSrcEntity && event.pTrgEntity &&
@@ -6026,6 +6028,7 @@ void CCoopRules::PostUpdate(float frameTime)
     UpdateVehicleLockFilter();
     UpdateVehicleUse();
     SplitTest::UpdateSpeed();
+    SplitTest::UpdateCars();
     SplitTest::UpdateGun();
     SplitTest::UpdateLook();
     SplitTest::UpdateKeys();

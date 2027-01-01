@@ -2280,3 +2280,5 @@ void SplitTest::UpdateSync(CCoopRules& rules)
     WriteObjectives(rules);
     fflush(g_syncFile);
 }
+
+#include "SplitTestCars.inc"
