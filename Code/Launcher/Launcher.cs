@@ -143,6 +143,7 @@ class Launcher
             case "difficulty": m_difficulty = Number("Difficulty", value, 1, 4); break;
             case "keyboardplayer": m_keyboard = Number("KeyboardPlayer", value, 0, 4); break;
             case "freshstart": m_fresh = Number("FreshStart", value, 0, 2); break;
+            case "freshlimit": m_freshLimit = Number("FreshLimit", value, 0, 4194304); break;
             case "fourplayershadows": m_shadows = Number("FourPlayerShadows", value, 0, 2); break;
             case "save": m_save = Number("Save", value, 1, 4); break;
             case "subtitles": m_subtitles = Number("Subtitles", value, 0, 2); break;
@@ -983,6 +984,7 @@ class Launcher
     int m_fresh = 1;   // a fresh start between chapters: 0 never, 1 when memory runs out, 2 always (for tests)
     int m_shadows;   // the level for four windows on this PC: 1 low, 2 medium, 0 = the player's own
     DateTime m_memoryAt;
+    int m_freshLimit = LowMemory;   // only with -TestHelpers another one: nobody can wait for a PC to run out of memory
     int m_lowFor;   // looks in a row with too little
     long m_leastFree = long.MaxValue;
     string m_lobbyWritten = "", m_chatWritten = "";
@@ -1364,7 +1366,7 @@ class Launcher
         long free = Native.FreeMemory();
         if (m_test && free >= 0 && free < m_leastFree - 500) { m_leastFree = free; Say("Windows can still give " + free + " MB."); }
         // Windows makes its page file larger when it gets tight: only what stays low counts.
-        m_lowFor = free >= 0 && free < LowMemory ? m_lowFor + 1 : 0;
+        m_lowFor = free >= 0 && free < (m_test ? m_freshLimit : LowMemory) ? m_lowFor + 1 : 0;
         bool low = m_fresh == 2 || (m_fresh == 1 && m_lowFor >= 3), said = File.Exists(ask);
         if (low && !said) Say((m_fresh == 2 ? "-FreshStart 2: asked for every time (" : "Memory is running out (") + free + " MB left). The next chapter begins with a fresh start of the game.");
         try { if (low) File.WriteAllText(ask, free + "\n"); else if (said) File.Delete(ask); } catch (Exception) { }

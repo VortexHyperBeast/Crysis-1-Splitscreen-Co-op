@@ -216,15 +216,8 @@ public partial class Driver
     // The fresh start between two chapters, asked for every time (-FreshStart 2): new programs, the right chapter, everybody in, weapons kept.
     void FreshGroup()
     {
-        // What belongs to a player and has to be there again: name, suit, buttons, tags. Their files are put back at the end.
-        string[] own = { "name.cfg", "suit.cfg", "controls.cfg", "buttons.cfg", "pausemenu.cfg" };
-        string[] files = Enumerable.Range(1, 4).SelectMany(p => own.Select(f => Path.Combine(m_data, "Player" + p, f))).ToArray();
-        Dictionary<string, byte[]> kept = files.Where(File.Exists).ToDictionary(f => f, f => File.ReadAllBytes(f));
-        m_more = " -FreshStart 2";
-        try
+        FreshRun(" -FreshStart 2", () =>
         {
-            foreach (string file in kept.Keys) File.Delete(file);
-            FreshFiles(Enumerable.Range(1, 4).Select(p => Path.Combine(m_data, "Player" + p)).ToArray());
             if (m_pads.Most < 3) throw new NotRun("needs 3 free controller places");
             Together("fresh start", 4, () =>
             {
@@ -245,6 +238,56 @@ public partial class Driver
                 });
                 FreshChange("fresh all four", "ice", All.ToArray(), () => { });
             });
+        });
+    }
+    // The fresh start as players get it (-FreshStart 1): it has to come by itself when the PC runs low, and only then. Two players, about 6 minutes.
+    void FreshAutoGroup()
+    {
+        string ask = Path.Combine(m_data, "fresh.txt");
+        const string Low = @"Memory is running out \((\d+) MB left\)";
+        // A limit that every PC is below: the launcher looks three times, 10 s apart, and asks.
+        FreshRun(" -FreshStart 1 -FreshLimit 4194304", () => Together("freshauto low start", 2, () =>
+        {
+            FreshChange("freshauto memory is low", "rescue", new[] { 1, 2 }, () =>
+            {
+                for (var watch = Stopwatch.StartNew(); !File.Exists(ask); Thread.Sleep(500)) if (watch.Elapsed.TotalSeconds > 60) throw new Fail("the launcher does not ask for a fresh start, though less than the limit is left");
+                Say(Line(new Log(m_launcher.FullName).Last(Low), "no line about the memory"));
+            });
+        }));
+        var log = new Log(m_launcher.FullName);   // it goes on from run to run: only what comes from here on
+        log.Mark();
+        FreshRun(" -FreshStart 1", () => Together("freshauto enough start", 2, () =>
+        {
+            Point("freshauto memory is enough", () =>
+            {
+                Thread.Sleep(45000);   // four looks
+                Match left = log.Last(@"Windows can still give (\d+) MB");
+                if (log.Last(Low) != null) throw new NotRun("this PC really has too little: " + Line(log.Last(Low), ""));
+                bool asked = File.Exists(ask);
+                Func<int[]> programs = () => Mine().Where(p => p.ProcessName.StartsWith("CrysisSplit") || p.ProcessName.StartsWith("CrysisHeadless")).Select(p => p.Id).ToArray();
+                int[] had = programs();
+                string now;
+                double slowest = LoadNext("rescue", m_syncServer.Newest().Level, out now).Max();
+                Thread.Sleep(5000);
+                int[] after = programs();
+                bool restarted = log.Last("Loading the next chapter with a fresh start") != null;
+                Check("freshauto memory is enough", !asked && !restarted && log.Last(Low) == null && had.Length == 3 && had.OrderBy(i => i).SequenceEqual(after.OrderBy(i => i)),
+                    now + " after " + (int)slowest + " s, the same " + after.Intersect(had).Count() + " of " + had.Length + " programs; asked for a fresh start: " + asked + ", made one: " + restarted + "; " + Line(left, "no line about the memory"));
+            });
+        }));
+    }
+    // What belongs to a player and has to be there again: name, suit, buttons, tags. Their files are put back at the end.
+    void FreshRun(string options, Action test)
+    {
+        string[] own = { "name.cfg", "suit.cfg", "controls.cfg", "buttons.cfg", "pausemenu.cfg" };
+        string[] files = Enumerable.Range(1, 4).SelectMany(p => own.Select(f => Path.Combine(m_data, "Player" + p, f))).ToArray();
+        Dictionary<string, byte[]> kept = files.Where(File.Exists).ToDictionary(f => f, f => File.ReadAllBytes(f));
+        m_more = options;
+        try
+        {
+            foreach (string file in kept.Keys) File.Delete(file);
+            FreshFiles(Enumerable.Range(1, 4).Select(p => Path.Combine(m_data, "Player" + p)).ToArray());
+            test();
         }
         finally
         {
