@@ -1340,6 +1340,46 @@ void LogSteps()
     }
 }
 
+// Tests: which variables of the engine change all the time. A synchronised one is sent to every window again each time.
+struct BusyVars : IConsoleVarSink
+{
+    std::map<string, int> changes;
+    std::map<string, string> values;
+    bool OnBeforeVarChange(ICVar*, const char*) override { return true; }
+    void OnAfterVarChange(ICVar* var) override
+    {
+        if (!var || GetCurrentThreadId() != thread) return;
+        const string value = var->GetString();
+        string& known = values[var->GetName()];
+        if (value == known) return;
+        known = value;
+        ++changes[var->GetName()];
+    }
+    DWORD thread = 0;
+};
+BusyVars* g_busyVars = nullptr;
+
+void LogBusyVars()
+{
+    if (!SplitTest::Enabled() || !gEnv->pConsole) return;
+    static float s_next = 0;
+    const float now = SplitScreen::Seconds();
+    if (!g_busyVars)
+    {
+        g_busyVars = new BusyVars;
+        g_busyVars->thread = GetCurrentThreadId();
+        gEnv->pConsole->AddConsoleVarSink(g_busyVars);
+        s_next = now + 10;
+    }
+    if (now < s_next) return;
+    s_next = now + 10;
+    for (const auto& entry : g_busyVars->changes)
+        if (entry.second >= 20)
+            if (ICVar* var = gEnv->pConsole->GetCVar(entry.first.c_str()))
+                CryLogAlways("[SplitTest] BUSY %s changed %d times in 10 s, now %s, %s", entry.first.c_str(), entry.second, var->GetString(), var->GetFlags() & VF_NOT_NET_SYNCED ? "local" : "SENT TO ALL");
+    g_busyVars->changes.clear();
+}
+
 // On test187 both windows of a guest stayed for ever between two chapters: still connected, the old chapter gone, the new one never
 // begun (the engine had told them the new game rules and then nothing more). The connection lives, so nothing else notices. Such a
 // window closes and asks to be brought back, and then joins the new chapter as somebody who comes back.
@@ -1547,6 +1587,7 @@ void SplitScreen::Update()
     UpdateServerCommands();
     UpdateTeam();
     LogSteps();
+    LogBusyVars();
     if (!g_player) { KeepMenuBorderless(); FocusMenu(); return; }
     UpdateLeave();
     UpdateBetween();
@@ -1627,6 +1668,11 @@ void SplitScreen::Update()
             }
         }
     }
+}
+
+void SplitScreen::StopWatchingVars()
+{
+    if (g_busyVars && gEnv->pConsole) gEnv->pConsole->RemoveConsoleVarSink(g_busyVars);
 }
 
 float SplitScreen::Seconds()

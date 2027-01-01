@@ -6691,7 +6691,7 @@ void CCoopRules::UpdateServerTimeOfDay(float frameTime)
     time->GetAdvancedInfo(info);
     auto* storage = g_pGame->GetServerSynchedStorage();
     if (!storage) return;
-    // e_time_of_day_speed reaches the clients from here, and multiplayer's day cycle writes it
+    // e_time_of_day_speed reached the clients from here (local since test194, see CoopGame.cpp), and multiplayer's day cycle writes it
     // every frame: 0 while the cycle is off, so the clients' clock stood still (Relic's
     // sunset). The cycle runs at the mission clock's speed instead (sv_timeofdaylength hours
     // per day), and is off while the mission clock stands.
@@ -6779,9 +6779,17 @@ void CCoopRules::UpdateServerTimeOfDay(float frameTime)
     const int start = ScaledHour(info.fStartTime), end = ScaledHour(info.fEndTime);
     const bool changed = speed != m_timeOfDaySentSpeed || start != m_timeOfDaySentStart || end != m_timeOfDaySentEnd;
     m_timeOfDayPublishTimer -= frameTime;
-    // A graph that sets the clock every frame (Mine's Interpol) is passed on
-    // at 20 Hz; a forced set and a change of speed or range at once.
-    const bool jump = m_timeOfDayJump && (m_timeOfDayForce || m_timeOfDayPublishTimer <= 0.95f);
+    // A graph that sets the clock every frame (Mine's Interpol) is passed on twice a second, and only
+    // the value: the clients take up small steps smoothly. Every sending replaces the one before in the
+    // storage's ordered line to a client; 20 a second were replaced before a guest over a VPN had
+    // confirmed them. A forced set, a real jump and a change of speed or range go at once.
+    const bool small = m_timeOfDayJump && !m_timeOfDayForce && !changed && fabs_tpl(HourDifference(now, m_timeOfDaySentHour)) < 0.09f;
+    if (small)
+    {
+        if (m_timeOfDayPublishTimer > 0.5f) return;
+        m_timeOfDayJump = false;
+    }
+    const bool jump = small || m_timeOfDayJump;
     if (!jump && !changed && m_timeOfDayPublishTimer > 0) return;
     storage->SetGlobalValue(TimeOfDayStartKey, start);
     storage->SetGlobalValue(TimeOfDayEndKey, end);
@@ -6796,6 +6804,7 @@ void CCoopRules::UpdateServerTimeOfDay(float frameTime)
     }
     else if (changed)
         CryLogAlways("[CrysisCoop] TOD publish time=%.5f speed=%.5f range=%.3f-%.3f", now, info.fAnimSpeed, info.fStartTime, info.fEndTime);
+    m_timeOfDaySentHour = now;
     m_timeOfDaySentSpeed = speed;
     m_timeOfDaySentStart = start;
     m_timeOfDaySentEnd = end;

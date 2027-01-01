@@ -97,6 +97,15 @@ void KeepSpecSettingsLocal()
             start = end + 1;
         }
     }
+    // The clock travels through the rules' synchronised values. The engine writes it into these variables as well,
+    // in a chapter whose graph moves the sun (the mine) in every frame, and a variable on its way to a joining
+    // client starts again when it changes: a guest further away than a frame or two never got past that step.
+    for (const char* name : { "e_time_of_day", "e_time_of_day_speed" })
+    {
+        ICVar* var = gEnv->pConsole->GetCVar(name);
+        CryLogAlways("[CrysisCoop] %s %s", name, !var ? "does not exist" : var->GetFlags() & VF_NOT_NET_SYNCED ? "was local already" : "kept local");
+        if (var) var->SetFlags(var->GetFlags() | VF_NOT_NET_SYNCED);
+    }
     CryLogAlways("[CrysisCoop] Spec settings kept local groups=%u cvars=%d", unsigned(groups.size()), marked);
 }
 
@@ -397,6 +406,7 @@ void CCoopGame::Shutdown()
     m_aiProbe.Shutdown(*this);
     gEnv->pConsole->RemoveCommand("coop_status");
     SplitTest::Shutdown();
+    SplitScreen::StopWatchingVars();
     // The SDK owns the placement-constructed game's shutdown/destruction path.
     CGame::Shutdown();
 }

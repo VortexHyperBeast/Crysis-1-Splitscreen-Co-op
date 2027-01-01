@@ -669,6 +669,7 @@ private:
     float m_timeOfDayPublishTimer = 0;
     bool m_timeOfDayStarted = false;
     bool m_timeOfDayJump = false, m_timeOfDayForce = false;
+    float m_timeOfDaySentHour = 0;
     int m_timeOfDaySentSpeed = INT_MIN, m_timeOfDaySentStart = INT_MIN, m_timeOfDaySentEnd = INT_MIN;
     int m_timeOfDayEngineTicks = 0, m_timeOfDayOwnTicks = 0;
     int m_timeOfDaySequence = -1;

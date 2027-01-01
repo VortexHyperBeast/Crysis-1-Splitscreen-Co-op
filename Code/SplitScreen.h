@@ -99,6 +99,7 @@ void UpdateBackHold();
 // clock counts from the PC's start, as far as is known, and goes through a float: after twelve days without a restart (sleep and
 // Windows' fast start do not reset it) that has steps of an eighth of a second, too coarse for held buttons and for pictures that move.
 float Seconds();
+void StopWatchingVars();   // before the console outlives us
 bool SaveText(const string& path, const string& text);   // a settings or save file: the old one or the new one, never half of it
 void ServerLoads(const char* map);   // server: the next chapter begins to load; the windows wait for it with patience
 bool FreshStart(const char* map);   // server, at a chapter's end: true = the launcher starts everything again in the next one
