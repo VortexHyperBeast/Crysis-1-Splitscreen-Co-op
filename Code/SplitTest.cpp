@@ -939,12 +939,12 @@ void LogSpeed(IActor* actor)
     const bool moves = body && body->GetStatus(&motion);
     const Vec3 at = entity->GetWorldPos();
     CryLogAlways("[SplitTest] speed %s vehicle=%s seat=%d driver=%d pos=%.1f,%.1f,%.1f slope=%.0f speed=%.1f engine=%d throttle=%.2f steer=%.2f brake=%d "
-        "pedal=%.2f handbrake=%d awake=%d contacts=%d enginedamage=%.2f submerged=%.2f",
+        "pedal=%.2f handbrake=%d awake=%d contacts=%d enginedamage=%.2f submerged=%.2f watched=%.2f body=%.2f",
         actor->GetEntity()->GetName(), entity->GetName(), seat ? int(seat->GetSeatId()) : 0, seat && seat->IsDriver() ? 1 : 0, at.x, at.y, at.z,
         RAD2DEG(asin_tpl(clamp_tpl(entity->GetWorldTM().GetColumn1().z, -1.0f, 1.0f))), moves ? motion.v.GetLength() : -1.0f,
         movement && movement->IsPowered() ? 1 : 0, input->power, input->rotateYaw, input->brake ? 1 : 0,
         wheels ? state.pedal : 0.0f, wheels ? state.bHandBrake : -1, body ? body->GetStatus(&awake) : -1, movement ? movement->GetWheelContacts() : -1,
-        movement ? movement->GetDamageRatio() : 0.0f, moves ? motion.submergedFraction : 0.0f);
+        movement ? movement->GetDamageRatio() : 0.0f, moves ? motion.submergedFraction : 0.0f, SplitTest::CarSeen(entity->GetId()), vehicle->GetDamageRatio());
 }
 
 // The shapes of the level that report to a ForbiddenArea, which has none of its own: only the level's file names both.
@@ -1911,6 +1911,26 @@ void SplitTest::UpdateGun()
     {
         g_gunNext = now + 0.5f;
         LogGun(vehicle, seat, at);
+    }
+    // A gun that stays silent: who refuses? The same press to the weapon itself, past the vehicle, and what its own checks look at.
+    static bool s_direct = false;
+    if (at < 6.5f) s_direct = false;
+    else if (mine && !s_direct && at < 8)
+    {
+        s_direct = true;
+        IItem* item = g_pGame->GetIGameFramework()->GetIItemSystem()->GetItem(vehicle->GetCurrentWeaponId(actor->GetEntityId()));
+        if (CWeapon* weapon = item && item->GetIWeapon() ? static_cast<CWeapon*>(item->GetIWeapon()) : nullptr)
+            if (!g_gunShots.shots[weapon])
+            {
+                const Vec3 gun = item->GetEntity()->GetWorldPos();
+                CryLogAlways("[SplitTest] GUN silent: weapon destroyed=%d owner=%u player=%u health=%d playercanfire=%d busy=%d vehicle damage=%.2f destroyed=%d submerged=%.2f underwater=%d",
+                    weapon->IsDestroyed() ? 1 : 0, unsigned(weapon->GetOwnerId()), unsigned(actor->GetEntityId()), actor->GetHealth(), static_cast<CActor*>(actor)->CanFire() ? 1 : 0, weapon->IsBusy() ? 1 : 0,
+                    vehicle->GetDamageRatio(), vehicle->IsDestroyed() ? 1 : 0, vehicle->GetStatus().submergedRatio, gEnv->p3DEngine->IsUnderWater(gun) ? 1 : 0);
+                weapon->StartFire();
+                IFireMode* mode = weapon->GetFireMode(weapon->GetCurrentFireMode());
+                CryLogAlways("[SplitTest] GUN pressed the weapon itself: firing=%d shots=%d", mode && mode->IsFiring() ? 1 : 0, g_gunShots.shots[weapon]);
+                weapon->StopFire();
+            }
     }
     const int stage = at < 1 ? 0 : at < 4 ? 1 : at < 5 ? 2 : at < 8 ? 3 : at < 9 ? 4 : at < 11 ? 5 : 6;
     if (!mine || stage == g_gunStage) return;

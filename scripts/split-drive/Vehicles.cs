@@ -250,6 +250,7 @@ public partial class Driver
         Func<Match[], double> turn = some => some.Length == 0 ? 0 : some.Max(l => Number(l.Groups[4].Value)) - some.Min(l => Number(l.Groups[4].Value));
         int byPad = shots(between(0, 5)), all = shots(between(0, 9));
         string text = "player " + player + ", " + used[0].Groups[3].Value + ": " + byPad + " shots by RT, " + (all - byPad) + " straight to the vehicle, the gun turned " + Text(turn(between(0, 5))) + " degrees by the stick, ammunition " + used[0].Groups[7].Value + " -> " + used.Last().Groups[7].Value;
+        if (all == 0) text += "; " + Line(own.Last(@"GUN silent: [^\r\n]*"), "") + " " + Line(own.Last(@"GUN pressed the weapon itself: [^\r\n]*"), "");
         if (used.Any(l => l.Groups[8].Value == "1")) text += "; lowered (aimed at a teammate) in " + used.Count(l => l.Groups[8].Value == "1") + " of " + used.Length + " lines";
         // LT, 9 to 11 s: the seat's second weapon. Missiles may want a target first: for a person to look at.
         foreach (var second in lines.Where(l => l.Groups[9].Value != "1").GroupBy(l => l.Groups[3].Value))

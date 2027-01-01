@@ -84,6 +84,7 @@ bool Enabled();
 // What a vehicle ran into and what hit it, for the "CAR" lines (SplitTestCars.inc).
 void CarKnock(const IGameRules::SGameCollision& event);
 void CarHit(const HitInfo& hit, const char* type);
+float CarSeen(EntityId vehicle);
 void UpdateCars();   // server and windows, every frame
 void Init();
 void Shutdown();
