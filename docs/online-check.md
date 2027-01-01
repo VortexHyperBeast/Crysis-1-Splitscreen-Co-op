@@ -1,4 +1,4 @@
-# Online co-op: check list for ROG-ALLY-1
+# Online co-op: check list for the test handheld
 
 ## Synchronization (test158 on; everything on one PC, two launchers, a made-up slow connection between them)
 

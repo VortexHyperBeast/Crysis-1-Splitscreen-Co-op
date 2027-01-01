@@ -128,7 +128,7 @@ public partial class Driver
         File.Move(file + ".new", file);
     }
     void Server(string command) { WriteWhole(Path.Combine(m_data, "Server", "commands.txt"), command + "\r\n"); }
-    // Another program can keep the front for itself (AsHotplugCtrl on ROG-ALLY-1): then the keys and clicks are fed into
+    // Another program can keep the front for itself (AsHotplugCtrl on the test handheld): then the keys and clicks are fed into
     // the game by its test command. What Windows itself does with a key or a click is not tested that way.
     bool m_fed;
     bool Feeds(Process window)

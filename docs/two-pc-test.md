@@ -1,8 +1,8 @@
 # Online co-op: the first test with two PCs (about 15 minutes)
 
-<!-- Before sending: put in the newest build that passed on ROG-ALLY-1; it needs the lobby. -->
+<!-- Before sending: put in the newest build that passed on the test handheld; it needs the lobby. -->
 
-Your main PC hosts. Claude plays the other PC on ROG-ALLY-1. Both must be on in the same home network, without a VPN.
+Your main PC hosts. Claude plays the other PC on the test handheld. Both must be on in the same home network, without a VPN.
 
 **Before**
 1. Download `CrysisSplitScreen-public.zip` from the [test157 release](https://github.com/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/releases/tag/CrysisSplitScreen-0.1.0-test157).

@@ -1,4 +1,4 @@
-# Controls page: check list for ROG-ALLY-1
+# Controls page: check list for the test handheld
 
 ```
 powershell -ExecutionPolicy Bypass -File scripts\split-drive.ps1 -Crysis <folder> -ViGEm <folder> -Group controls,names,buttons
