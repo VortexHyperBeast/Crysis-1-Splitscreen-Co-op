@@ -121,6 +121,12 @@ public static class Sync
         for (int i = 0; i < 3; ++i) { double d = x[i] - p[i] - t * (q[i] - p[i]); sum += d * d; }
         return Math.Sqrt(sum);
     }
+    // In a seat "Fists" and "nothing" are the same empty hands: nobody sees a difference. On foot they are not.
+    static bool EmptySeated(string[] a, string[] b)
+    {
+        Func<string, bool> empty = item => item == "Fists" || item == "nothing";
+        return a[7] != "none" && b[7] != "none" && empty(a[6]) && empty(b[6]);
+    }
     static double Turn(string[] a, string[] b)
     {
         double dot = 0;
@@ -210,13 +216,16 @@ public static class Sync
                         {
                             check(mine.At, kind, key, "has other health", slower, all.All(t => Math.Abs(D(t[3]) - D(m[3])) > 5), () => "server " + s[3] + ", here " + m[3]);
                             check(mine.At, kind, key, "has another suit mode", slower, all.All(t => t[4] != m[4]), () => "server " + s[4] + ", here " + m[4]);
-                            check(mine.At, kind, key, "holds something else", slower, all.All(t => t[6] != m[6]), () => "server " + s[6] + ", here " + m[6]);
+                            check(mine.At, kind, key, "holds something else", slower, all.All(t => t[6] != m[6] && !EmptySeated(t, m)), () => "server " + s[6] + ", here " + m[6]);
                             check(mine.At, kind, key, "sits elsewhere", slower, all.All(t => t[7] != m[7] || t[8] != m[8]), () => "server " + s[7] + " seat " + s[8] + ", here " + m[7] + " seat " + m[8]);
                         }
                         if (kind == 'A') check(mine.At, kind, key, "holds something else", slower, all.All(t => t[5] != m[5]), () => "server " + s[5] + ", here " + m[5]);
                         if (kind == 'V') check(mine.At, kind, key, "is a wreck on one side", slower, all.All(t => t[4] != m[4]), () => "wreck: server " + s[4] + ", here " + m[4]);
                         // In a vehicle the vehicle counts.
                         if ((kind == 'P' && (s[7] != "none" || m[7] != "none")) || (kind == 'A' && (s[6] != "none" || m[6] != "none"))) { check(mine.At, kind, key, "is somewhere else", slow, false, () => ""); continue; }
+                        // Scenery that flies past far out (Background_Heli_2): after its flight it lies in the sea, in every window somewhere else
+                        // (test175, 120 m down), and nobody can be near it.
+                        if (kind == 'V' && key.StartsWith("Background_")) { unseen(mine.At, kind, key); continue; }
                         double off = Enumerable.Range(0, all.Count).Min(i => Off(all[Math.Max(0, i - 1)], all[i], m));
                         // Far away the game sends less.
                         bool far = kind != 'P' && self != null && Off(self, self, m) > 120;
