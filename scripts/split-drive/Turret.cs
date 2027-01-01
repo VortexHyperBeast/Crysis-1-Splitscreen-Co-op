@@ -119,6 +119,7 @@ public partial class Driver
     void TurretChecks(string at, Thing vehicle)
     {
         string name = at + " " + vehicle.Class + ": ";
+        Log whole = ServerNow();
         PlaceIt(vehicle);
         vehicle = Again(vehicle);
         int[] pads = PadsFirst.Where(p => !OnKeys(p)).ToArray();
@@ -246,6 +247,9 @@ public partial class Driver
             Check(name + "the second player leaves the game", bad == "" && TurretWorks(vehicle, tried), MuteNote + tried.Text + "; " + bad);
         });
         Empty(vehicle);
+        // The server's safety net hides a cause that is still there.
+        Match[] caught = whole.All(@"VEHICLE exit: [^\r\n]* is in or under [^\r\n]*");
+        if (caught.Length > 0) Result(name + "caught by the safety net", "LOOK", caught.Length + "x in or under it and put beside it, first: " + caught[0].Value);
         Spot[] left = Spots();
         bool armed = All.Where(p => left[p].Alive).All(p => Holds(Hands(p)));
         Check(name + "weapon back in the hands", armed, string.Join(", ", All.Select(p => "player " + p + " " + Hands(p))));
