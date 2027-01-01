@@ -384,8 +384,10 @@ bool VehicleCommand(const char* verb, const char* a, const char* b, const char* 
 {
     if (!stricmp(verb, "safe") && *a)
     {
-        gEnv->pScriptSystem->SetGlobalValue("SplitTestSafe", atoi(a) != 0);   // read by HitScript
-        CryLogAlways("[SplitTest] safe: enemies and the edge of the mission %s players", atoi(a) ? "do not hurt" : "hurt");
+        const bool edge = !stricmp(a, "edge"), safe = edge || atoi(a) != 0;
+        gEnv->pScriptSystem->SetGlobalValue("SplitTestSafe", safe);   // read by HitScript
+        gEnv->pScriptSystem->SetGlobalValue("SplitTestEdge", edge);
+        CryLogAlways("[SplitTest] safe: enemies %s players, the edge of the mission %s", safe ? "do not hurt" : "hurt", safe && !edge ? "does not" : "does");
         return true;
     }
     if (!stricmp(verb, "edge") && *a) { if (CActor* actor = PlayerArg(a)) Edge(actor); return true; }

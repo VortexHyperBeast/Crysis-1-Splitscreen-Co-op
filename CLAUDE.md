@@ -60,6 +60,7 @@ fed by its own pad.
 - Never run: two real PCs, a real VPN, Windows' firewall question, 4K screen, a full playthrough by people.
 
 - test173 (building): the merged text chat, files that are kept are never half written, a crashed guest PC gets its places back after 15 s, one clock for all holds and taps, driver groups `endurance` and `enduronline` (memory and frame rate over time).
+- After test173 (compiled, not run): the mission's edge (`UpdateEdge`, `EdgeHurts` in CoopRules.cpp): our own countdown in the player's view, damage only after it, none while down; driver groups `edge`, `edgeonline`.
 
 ## Next steps
 1. Results of the test172 round: real cause, fix, one build. Broken car engines (test171): group `engine` passed, so neither moving a car nor a 196 m drive breaks it; cause open, the `[SplitTest] CAR` lines of vehicles, farsplit and sync should name it (First_Jeep, civilian_SUV10, from 1605,190 towards 1500,100).

@@ -2057,6 +2057,83 @@ void CCoopRules::CheckPlace(const string& name, const string& place)
 // Once a second: a player on foot who has stood still for 2 s is told to all windows, three times and then every 15 s.
 // On test158 and test159 one window sometimes showed somebody about 6 m from their place for as long as they stood there:
 // a body that rests sends nothing any more, whatever happened to its copy in that window since.
+// The mission's edge. ForbiddenArea.lua warns only whoever its own list saw crossing the line; anybody else it hurts at once
+// (test172: 35 a second, no word on the screen). So the time to turn round and the warning are ours: both start with the
+// script's first sign, a warning or a hit, whichever comes first.
+namespace
+{
+const float EdgeGrace = 5;     // seconds without damage when the script had none
+const float EdgeGone = 1.6f;   // it hits once a second: no hit for this long = back inside
+}
+
+void CCoopRules::ForbiddenAreaWarning(bool active, int timer, EntityId targetId)
+{
+    if (!m_coop || !gEnv->bServer || SplitScreen::AutoStartPlayers() <= 0) { CGameRules::ForbiddenAreaWarning(active, timer, targetId); return; }
+    const float now = SplitScreen::Seconds();
+    auto found = m_atEdge.find(targetId);
+    if (!active)
+    {
+        // Another area may say "all is well" while this one still hits.
+        if (found != m_atEdge.end() && now - found->second.hit > EdgeGone) found->second.until = found->second.hit = now - 2 * EdgeGone;
+        return;
+    }
+    const IActor* actor = g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(targetId);
+    if (found != m_atEdge.end() || !actor || actor->GetHealth() <= 0 || CCoopRevive::Downed(targetId)) return;
+    AtEdge& player = m_atEdge[targetId];
+    player.until = now + (timer > 0 ? float(timer) : EdgeGrace);
+    CryLogAlways("[SplitScreen] EDGE player=%u outside, the game warns, seconds=%d", unsigned(targetId), timer);
+}
+
+// A hit of the mission's edge: may it hurt? Not before the warning has run down, and never somebody who is down.
+bool CCoopRules::EdgeHurts(EntityId id)
+{
+    if (CCoopRevive::Downed(id) || SceneHolding()) return false;   // in a scene nobody can turn round
+    const float now = SplitScreen::Seconds();
+    auto found = m_atEdge.find(id);
+    if (found == m_atEdge.end())
+    {
+        found = m_atEdge.insert(std::make_pair(id, AtEdge())).first;
+        found->second.until = now + EdgeGrace;
+        CryLogAlways("[SplitScreen] EDGE player=%u outside, hit without a warning, seconds=%.0f", unsigned(id), EdgeGrace);
+    }
+    AtEdge& player = found->second;
+    player.hit = now;
+    if (now < player.until) return false;
+    if (!player.hurt) CryLogAlways("[SplitScreen] EDGE player=%u is hurt from now on", unsigned(id));
+    player.hurt = true;
+    return true;
+}
+
+void CCoopRules::UpdateEdge()
+{
+    const float now = SplitScreen::Seconds();
+    for (auto it = m_atEdge.begin(); it != m_atEdge.end(); )
+    {
+        AtEdge& player = it->second;
+        const CActor* actor = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(it->first));
+        const bool up = actor && actor->GetHealth() > 0 && !CCoopRevive::Downed(it->first) && !actor->GetSpectatorMode();
+        // Hits come all the time: over when they stop. None yet (the script only warned): over a moment after they were due.
+        const float last = player.hit ? player.hit : player.until;
+        if (!up || now - last > EdgeGone)
+        {
+            if (actor) SendFlowEvent(eFlow_Edge, actor->GetEntity()->GetName(), "-1", actor->GetChannelId());
+            CryLogAlways("[SplitScreen] EDGE player=%u over (%s)", unsigned(it->first), up ? "back inside" : "down or gone");
+            m_atEdge.erase(it++);
+            continue;
+        }
+        const int seconds = player.until > now ? int(player.until - now) + 1 : 0;
+        if (seconds != player.shown || now - player.sent >= 1)
+        {
+            player.shown = seconds;
+            player.sent = now;
+            string text;
+            text.Format("%d", seconds);
+            SendFlowEvent(eFlow_Edge, actor->GetEntity()->GetName(), text, actor->GetChannelId());
+        }
+        ++it;
+    }
+}
+
 void CCoopRules::SendStandChecks()
 {
     static float s_next = 0;
@@ -2496,6 +2573,13 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
     if (params.kind == eFlow_PlaceCheck)
     {
         CheckPlace(params.text, params.arg);
+        return true;
+    }
+    if (params.kind == eFlow_Edge)
+    {
+        SplitScreen::EdgePanel& panel = SplitScreen::Edge();
+        panel.seconds = atoi(params.arg.c_str());
+        panel.at = SplitScreen::Seconds();
         return true;
     }
     if (params.kind == eFlow_StandCheck)
@@ -5780,6 +5864,10 @@ void CCoopRules::ProcessServerHit(HitInfo& hit)
         }
         if (hit.type != GetHitTypeId("repair")) hit.damage *= ratio;
         SplitTest::CarHit(hit, GetHitType(hit.type));
+        const char* kind = GetHitType(hit.type);
+        if (hit.damage > 0 && SplitScreen::AutoStartPlayers() > 0 && kind && !strcmp(kind, "punish"))
+            if (IActor* target = g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(hit.targetId))
+                if (target->IsPlayer() && !EdgeHurts(hit.targetId)) return;
         if (hit.targetId && hit.damage > 0) CoopCombat::OnServerHit(hit.shooterId, hit.targetId, hit.pos);
         if (ratio < 1 && SplitScreen::AutoStartPlayers() > 1)
             if (IActor* target = g_pGame->GetIGameFramework()->GetIActorSystem()->GetActor(hit.targetId))
@@ -6193,6 +6281,7 @@ void CCoopRules::PostUpdate(float frameTime)
             SendParkChecks();
             SendStandChecks();
             SendPlaceChecks();
+            UpdateEdge();
             SendPlayers();
         }
         // Lua equips the multiplayer loadout after RevivePlayer returns. Replace

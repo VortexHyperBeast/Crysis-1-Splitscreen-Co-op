@@ -55,8 +55,10 @@ class CCoopRules;
 //                                        crew = also with people in it, to have an aircraft on the ground again
 //   split_test beside <player> <id> [side] [gap] [seat]  the player on foot beside a vehicle or gun, looking at it: side 0 right, 1 left, 2 behind,
 //                                        3 in front, 4 where that seat is; with a seat beside the hull there, not beside the edge of the box
-//   split_test safe 1|0                  neither enemies nor the mission's edge (ForbiddenArea.lua) hurt players, but the edge is logged ("edge hit"); falls and
+//   split_test safe 1|0|edge             edge = enemies do not hurt players, the mission's edge does. 1 = neither enemies nor the mission's edge (ForbiddenArea.lua) hurt players, but the edge is logged ("edge hit"); falls and
 //                                        crashes still hurt
+//   split_test border <player> [car]     where the mission's edge can be crossed on dry open ground: the player on foot 8 m inside it, looking
+//                                        out, or at the wheel of the nearest empty car 10 to 40 m inside. Forward = over the edge
 //   split_test edge <player>             the areas of the mission's edge ("EDGE"): settings now, who is on their lists, whether the player is inside
 //   split_test seat <player> <id> <seat> straight into that seat, out of any other first; several players at once. Answer "SEAT Player2 ... ok=1"
 //   split_test stands <player> <id>      after getting out: "STANDS" says whether they are inside the vehicle's outline, touch it, how high above a floor
