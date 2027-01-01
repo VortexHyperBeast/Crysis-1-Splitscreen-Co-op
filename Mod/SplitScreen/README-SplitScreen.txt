@@ -71,6 +71,8 @@ PLAYING WITH A PAD  (standard layout)
   B, START or BACK           in a cutscene: vote to skip it (keyboard: F5). It is
                              skipped once every player has pressed.
   X at a vehicle             get in. With teammates in it: any free seat
+  Tank, APC, hovercraft      one drives and looks around, the second player has
+                             the turret: RT and RB fire. Alone you have both.
   X at a downed teammate     hold it to revive them
 Dead players come back after 15 seconds, or sooner with RT.
 

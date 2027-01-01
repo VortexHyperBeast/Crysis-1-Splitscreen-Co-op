@@ -274,6 +274,13 @@ const char* SplitControls::FireWord()
     return g_own.slots[F_Fire].button < 0 ? SplitButtons::Word(RT) : s_text;
 }
 
+const char* SplitControls::VehicleWord(int function)
+{
+    static char s_text[48];
+    SlotText(g_own.slots[function], s_text, sizeof(s_text));
+    return g_own.slots[function].button < 0 ? "NO BUTTON" : s_text;
+}
+
 unsigned SplitControls::Vibration() { return unsigned(g_own.vibration); }
 
 void SplitControls::Rumble(int pad, int percent)

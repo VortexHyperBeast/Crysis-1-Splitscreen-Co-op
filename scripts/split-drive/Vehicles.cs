@@ -88,11 +88,13 @@ public partial class Driver
         });
     }
     // Through the chosen levels; one that fails to load ends it.
-    void EachLevel(string group, Action<string> test)
+    void EachLevel(string group, Action<string> test) { EachLevel(group, test, () => false); }
+    void EachLevel(string group, Action<string> test, Func<bool> enough)   // enough: the next chapters are not needed
     {
         string level = m_syncServer.Newest().Level;
         foreach (string next in ChosenLevels)
         {
+            if (enough()) return;
             // The game starts in village.
             if (!(next == "village" && level.IndexOf("village", StringComparison.OrdinalIgnoreCase) >= 0))
             {
@@ -498,6 +500,7 @@ public partial class Driver
                 int player = PadsFirst[seat.Number % Math.Max(1, m_players - (m_online ? 1 : 0))];
                 string bad = Put(player, vehicle, seat.Number);
                 if (bad != "") throw new Fail(bad);
+                if (Splits(vehicle)) Empty(vehicle, player);   // with a second player in it the driver has no gun (Turret.cs)
                 TryGun(gun, player);
             });
         }
@@ -536,7 +539,7 @@ public partial class Driver
             int[] inside = All.Where(p => now[p].Vehicle == vehicle.Name).ToArray();
             Point(name + "seats", () => { string text; bool same = Same(name + "seats", vehicle, () => Thread.Sleep(3000), out text); Check(name + "seats", same, string.Join(", ", inside.Select(p => "player " + p + " seat " + now[p].Seat)) + "; " + text); });
             foreach (int p in inside.Where(p => !OnKeys(p)))
-                if (vehicle.Seats.Any(s => s.Number == now[p].Seat && s.Weapons != "none")) { int player = p; Point(name + "gun of player " + p, () => TryGun(name + "gun of player " + player, player)); }
+                if (vehicle.Seats.Any(s => s.Number == now[p].Seat && s.Weapons != "none" && !(s.Driver && Splits(vehicle) && inside.Length > 1))) { int player = p; Point(name + "gun of player " + p, () => TryGun(name + "gun of player " + player, player)); }
             int driver = inside.FirstOrDefault(p => vehicle.Wheel != null && now[p].Seat == vehicle.Wheel.Number);
             if (driver > 0) DriveIt(name + "drive", vehicle, driver);
         }

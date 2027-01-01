@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "SplitTest.h"
+#include "SplitTurret.h"
 #include "SplitScreen.h"
 #include "SplitCost.h"
 #include "SplitLook.h"
@@ -1946,7 +1947,7 @@ void LogGun(IVehicle* vehicle, IVehicleSeat* seat, float at)
     for (int i = 0; i < vehicle->GetWeaponCount(); ++i)
     {
         const EntityId id = vehicle->GetWeaponId(i);
-        if (vehicle->GetWeaponParentSeat(id) != seat) continue;
+        if (!SplitTurret::HasWeapon(vehicle, seat, id)) continue;
         IItem* item = g_pGame->GetIGameFramework()->GetIItemSystem()->GetItem(id);
         IWeapon* weapon = item ? item->GetIWeapon() : nullptr;
         if (!weapon) continue;
@@ -1964,7 +1965,7 @@ void LogGun(IVehicle* vehicle, IVehicleSeat* seat, float at)
             at, int(seat->GetSeatId()), seat->GetSeatName(), seat->IsDriver() ? 1 : 0, seat->IsGunner() ? 1 : 0, item->GetEntity()->GetClass()->GetName(),
             part ? part->GetName().c_str() : "none", RAD2DEG(angles.z), RAD2DEG(angles.x), g_gunShots.shots[weapon], mode && mode->IsFiring() ? 1 : 0,
             mode && mode->CanFire() ? 1 : 0, mode && mode->GetAmmoType() ? vehicle->GetAmmoCount(mode->GetAmmoType()) : -1,
-            static_cast<CWeapon*>(weapon)->IsWeaponLowered() ? 1 : 0, vehicle->GetCurrentWeaponId(seat->GetPassenger()) == id ? 1 : 0);
+            static_cast<CWeapon*>(weapon)->IsWeaponLowered() ? 1 : 0, SplitTurret::CurrentWeapon(vehicle, seat->GetPassenger()) == id ? 1 : 0);
     }
     if (!any) CryLogAlways("[SplitTest] GUN t=%.1f seat=%d(%s) driver=%d gunner=%d has no weapon", at, int(seat->GetSeatId()), seat->GetSeatName(),
         seat->IsDriver() ? 1 : 0, seat->IsGunner() ? 1 : 0);
@@ -2034,7 +2035,7 @@ void SplitTest::UpdateGun()
     else if (mine && !s_direct && at < 8)
     {
         s_direct = true;
-        AskSilentGun(actor, vehicle, vehicle->GetCurrentWeaponId(actor->GetEntityId()));
+        AskSilentGun(actor, vehicle, SplitTurret::CurrentWeapon(vehicle, actor->GetEntityId()));
     }
     else if (mine && !s_second && at >= 10.7f)
     {
@@ -2042,7 +2043,7 @@ void SplitTest::UpdateGun()
         for (int i = 0; i < vehicle->GetWeaponCount(); ++i)
         {
             const EntityId id = vehicle->GetWeaponId(i);
-            if (vehicle->GetWeaponParentSeat(id) == seat && id != vehicle->GetCurrentWeaponId(actor->GetEntityId())) AskSilentGun(actor, vehicle, id);
+            if (SplitTurret::HasWeapon(vehicle, seat, id) && id != SplitTurret::CurrentWeapon(vehicle, actor->GetEntityId())) AskSilentGun(actor, vehicle, id);
         }
     }
     const int stage = at < 1 ? 0 : at < 4 ? 1 : at < 5 ? 2 : at < 8 ? 3 : at < 9 ? 4 : at < 11 ? 5 : 6;
@@ -2177,7 +2178,7 @@ void SplitTest::UpdateKeys()
 
     CActor* actor = static_cast<CActor*>(g_pGame->GetIGameFramework()->GetClientActor());
     IVehicle* vehicle = actor ? actor->GetLinkedVehicle() : nullptr;
-    IItem* item = !actor ? nullptr : vehicle ? g_pGame->GetIGameFramework()->GetIItemSystem()->GetItem(vehicle->GetCurrentWeaponId(actor->GetEntityId())) : actor->GetCurrentItem();
+    IItem* item = !actor ? nullptr : vehicle ? g_pGame->GetIGameFramework()->GetIItemSystem()->GetItem(SplitTurret::CurrentWeapon(vehicle, actor->GetEntityId())) : actor->GetCurrentItem();
     const int shots = CountShots(item ? item->GetIWeapon() : nullptr);
     const bool menu = g_pGame->GetMenu() && g_pGame->GetMenu()->IsActive();
     if (vehicle) { ++g_keysVehicle; g_keysCar = vehicle->GetEntityId(); }
