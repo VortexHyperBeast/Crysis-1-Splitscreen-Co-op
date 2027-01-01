@@ -143,6 +143,7 @@ class Launcher
             case "difficulty": m_difficulty = Number("Difficulty", value, 1, 4); break;
             case "keyboardplayer": m_keyboard = Number("KeyboardPlayer", value, 0, 4); break;
             case "freshstart": m_fresh = Number("FreshStart", value, 0, 2); break;
+            case "fourplayershadows": m_shadows = Number("FourPlayerShadows", value, 0, 2); break;
             case "save": m_save = Number("Save", value, 1, 4); break;
             case "subtitles": m_subtitles = Number("Subtitles", value, 0, 2); break;
             case "monitor": m_monitor = Number("Monitor", value, 0, 15); break;
@@ -427,30 +428,36 @@ class Launcher
 
     // Four windows on one PC get medium textures, and a window that is closed the normal way saves its settings. So the player's
     // own level is written down before, and put back before the next start, unless they have chosen another one meanwhile.
-    const string TextureLevel = "^([ \\t]*sys_spec_Texture[ \\t]*=[ \\t]*\"?)([1-4])(\"?[ \\t]*\\r?\\n?)";
-    void KeepTextures(string profile, bool lowered)
+    // The same for the shadows, when LIGHTER GRAPHICS WITH 4 PLAYERS is on. The note holds the own level and the lowered one.
+    void KeepLevels(string profile, int textures, int shadows)
     {
-        string cfg = Path.Combine(profile, "game.cfg"), note = Path.Combine(profile, "textures.txt");
+        KeepLevel(profile, "Texture", "textures.txt", textures);
+        KeepLevel(profile, "Shadows", "shadows.txt", shadows);
+    }
+    void KeepLevel(string profile, string what, string noteName, int lowered)
+    {
+        string cfg = Path.Combine(profile, "game.cfg"), note = Path.Combine(profile, noteName);
         try
         {
-            var line = new Regex(TextureLevel, RegexOptions.IgnoreCase | RegexOptions.Multiline);
+            var line = new Regex("^([ \\t]*sys_spec_" + what + "[ \\t]*=[ \\t]*\"?)([1-4])(\"?[ \\t]*\\r?\\n?)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
             string text = File.Exists(cfg) ? File.ReadAllText(cfg, s_bytes) : "";
             Match saved = line.Match(text);
             if (File.Exists(note))
             {
-                string own = File.ReadAllText(note).Trim();
-                if (saved.Success && saved.Groups[2].Value == "2" && own != "2")
+                string[] parts = File.ReadAllText(note).Trim().Split(' ');   // up to test184 only the own level; the other was 2
+                string own = parts[0], other = parts.Length > 1 ? parts[1] : "2";
+                if (saved.Success && saved.Groups[2].Value == other && own != other)
                 {
                     text = Regex.IsMatch(own, "^[1-4]$") ? line.Replace(text, "${1}" + own + "${3}") : line.Replace(text, "");
                     SaveText(cfg, text);
                     saved = line.Match(text);
-                    Say(Path.GetFileName(profile) + ": textures back to " + own + " after four players");
+                    Say(Path.GetFileName(profile) + ": " + what + " level back to " + own + " after four players");
                 }
                 File.Delete(note);
             }
-            if (lowered) SaveText(note, saved.Success ? saved.Groups[2].Value : "none");
+            if (lowered > 0) SaveText(note, (saved.Success ? saved.Groups[2].Value : "none") + " " + lowered);
         }
-        catch (Exception error) { Say("The saved texture level could not be looked at: " + error.Message); }
+        catch (Exception error) { Say("The saved level of " + what + " could not be looked at: " + error.Message); }
     }
 
     // Full screen, in player 1's profile.
@@ -461,7 +468,7 @@ class Launcher
         string profile = Path.Combine(m_data, "Player1");
         Directory.CreateDirectory(profile);
         SetScreen(profile, screen.W, screen.H, true);
-        KeepTextures(profile, false);
+        KeepLevels(profile, 0, 0);
         var arguments = new List<string> { "-root", "\"" + profile + "\"", "-mod", "CrysisCoop", "-dx10", "-userpath", "\"" + profile + "\"", "-logfile", "Menu.log", "-split_menu", "1",
             "+r_Fullscreen", "1", "+r_Width", "" + screen.W, "+r_Height", "" + screen.H, "+g_startFirstTime", "0" };
         if (m_test) arguments.Add("-split_test");
@@ -748,6 +755,13 @@ class Launcher
             if (!match.Groups[1].Value.Equals("sys_spec_Full", StringComparison.OrdinalIgnoreCase)) { yield return "+" + match.Groups[1].Value; yield return match.Groups[2].Value; }
     }
 
+    // The level for four windows, or 0 when the player has chosen one that is as low or lower.
+    int Lower(string what, int level)
+    {
+        Match own = Regex.Match(string.Join(" ", MenuGraphics()), @"\+sys_spec_" + what + " ([1-4])", RegexOptions.IgnoreCase);
+        return own.Success && int.Parse(own.Groups[1].Value) <= level ? 0 : level;
+    }
+
     // Opens one player's window.
     Process StartPlayer(int player)
     {
@@ -759,7 +773,9 @@ class Launcher
         string profile = Path.Combine(m_data, "Player" + folder);
         Directory.CreateDirectory(profile);
         SetScreen(profile, view.W, view.H, false);
-        KeepTextures(profile, team.Length >= 4);
+        KeepLevels(profile, 0, 0);   // first: the levels below are read from player 1's settings
+        int textures = team.Length >= 4 ? Lower("Texture", 2) : 0, shadows = team.Length >= 4 ? Lower("Shadows", m_shadows) : 0;
+        KeepLevels(profile, textures, shadows);
         KeepLog(Path.Combine(profile, "Player" + player + ".log"));
         // The r in front of a rectangle: a monitor left of the main one starts at a negative x, and the game
         // would take "-1440,..." for the next switch. -root puts the player's log and settings in their own folder.
@@ -778,7 +794,9 @@ class Launcher
         arguments.Add("+r_Fullscreen 0 +r_Width " + view.W + " +r_Height " + view.H + " +g_startFirstTime 0");
         if (folder != 1) arguments.AddRange(MenuGraphics());
         // Four copies of the game fill 12 GB: medium textures (each view is a quarter of the screen) save memory.
-        if (team.Length >= 4 && !string.Join(" ", MenuGraphics()).ToLowerInvariant().Contains("+sys_spec_texture 1")) arguments.Add("+sys_spec_Texture 2");
+        if (textures > 0) arguments.Add("+sys_spec_Texture " + textures);
+        // Shadows cost the most by far: with four views low ones gave about half as many frames again on the test handheld.
+        if (shadows > 0) arguments.Add("+sys_spec_Shadows " + shadows);
         // A server in dev mode does not answer clients that are not.
         if (m_test) arguments.Add("-split_test");
         if (m_test || m_serverExtraArgs.Split(' ').Contains("-devmode")) arguments.Add("-devmode");
@@ -963,6 +981,7 @@ class Launcher
     int[] m_team;             // who plays on this PC; null = not known yet
     bool m_gathering, m_again;
     int m_fresh;   // a fresh start between chapters: 0 never (until it has passed in the game), 1 when memory runs out, 2 always (for tests)
+    int m_shadows;   // the level for four windows on this PC: 1 low, 2 medium, 0 = the player's own
     DateTime m_memoryAt;
     int m_lowFor;   // looks in a row with too little
     long m_leastFree = long.MaxValue;
@@ -1247,6 +1266,7 @@ class Launcher
         if (m_guest != null && !WaitForHost()) { m_again = true; return; }
         if (m_host != null) foreach (int player in everyone) m_host.Take(new[] { player });
         m_starting = everyone;
+        KeepLevels(DataFile("Player1"), 0, 0);   // every window takes its levels from there
         WriteSession(Views(everyone), 0);
         // From the lobby everybody comes along; without it the host presses START in the waiting screen.
         m_expected = m_players + (m_lobby ? Guests() : 0);
@@ -1378,6 +1398,7 @@ class Launcher
         if (m_clients.Count == 0) { Say("The server closed."); return false; }
         int[] playing = StartOrder(m_clients.Keys);
         foreach (int player in playing) Kill(m_clients[player], true);
+        KeepLevels(DataFile("Player1"), 0, 0);
         try
         {
             Match reached = Regex.Match(File.ReadAllText(DataFile(ProgressFile)), @"^chapter (\d+)", RegexOptions.Multiline);

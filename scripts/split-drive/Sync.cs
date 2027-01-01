@@ -57,6 +57,7 @@ public class SyncFile
     // The end of the file only: what is there right now.
     public SyncFrame Newest()
     {
+        Beat.Touch();
         try { long length; using (var s = Open()) length = s.Length; return Read(Math.Max(0, length - 400000)).LastOrDefault(); } catch (IOException) { return null; }
     }
     List<SyncFrame> Read(long from)

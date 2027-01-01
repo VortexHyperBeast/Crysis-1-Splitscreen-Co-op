@@ -54,7 +54,7 @@ public class Pads : IDisposable
         m_pads[slot] = null;
         for (int i = 0; i < 60 && Win.PadOn(m_places[slot]); ++i) Thread.Sleep(50);
     }
-    public void Set(int slot, Xbox360Button button, bool down) { if (m_pads[slot] != null) m_pads[slot].SetButtonState(button, down); }
+    public void Set(int slot, Xbox360Button button, bool down) { Beat.Touch(); if (m_pads[slot] != null) m_pads[slot].SetButtonState(button, down); }
     public void Trigger(int slot, bool right, bool down) { if (m_pads[slot] != null) m_pads[slot].SetSliderValue(right ? Xbox360Slider.RightTrigger : Xbox360Slider.LeftTrigger, (byte)(down ? 255 : 0)); }
     public void RightStick(int slot, double x, double y)
     {

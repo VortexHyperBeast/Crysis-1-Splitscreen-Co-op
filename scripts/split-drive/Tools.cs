@@ -28,6 +28,7 @@ public class Log
 
     string Read()
     {
+        Beat.Touch();
         try
         {
             if (!File.Exists(m_path) || File.GetLastWriteTimeUtc(m_path) < Since) return "";
@@ -73,6 +74,15 @@ public class Log
         if (match == null) throw new Fail(what + " (not in " + Name + " within " + seconds + " s: " + pattern + ")");
         return match;
     }
+}
+
+// The last time the driver did anything. A call into Windows that never comes back (test182: light stood still for 36 minutes) is
+// seen from another thread, which says where the driver stands and ends the run (Driver.Watch).
+public static class Beat
+{
+    static long s_at = Stopwatch.GetTimestamp();
+    public static void Touch() { Interlocked.Exchange(ref s_at, Stopwatch.GetTimestamp()); }
+    public static double Quiet { get { return (Stopwatch.GetTimestamp() - Interlocked.Read(ref s_at)) / (double)Stopwatch.Frequency; } }
 }
 
 public static class Win
@@ -137,9 +147,21 @@ public static class Win
         return FrontProcess() == process.Id;
     }
     // The window of one player, by the arguments that the launcher gave it. Player numbers are unique over both launchers.
+    // The list of Windows' programs is slow and can hang: it is asked once for each window, and not for longer than 15 seconds.
+    static readonly Dictionary<int, int> s_windows = new Dictionary<int, int>();
     public static Process Player(int player)
     {
-        using (var search = new System.Management.ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'CrysisSplitScreen.exe'"))
+        int known;
+        if (s_windows.TryGetValue(player, out known))
+            try { Process still = Process.GetProcessById(known); if (still.ProcessName == "CrysisSplitScreen" && !still.HasExited) return still; } catch (Exception) { }
+        s_windows.Remove(player);
+        for (int i = 0; ; ++i)
+            try { Process found = Asked(player); s_windows[player] = found.Id; return found; }
+            catch (System.Management.ManagementException) { if (i >= 2) throw new NotRun("Windows does not say which window belongs to player " + player); }
+    }
+    static Process Asked(int player)
+    {
+        using (var search = new System.Management.ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'CrysisSplitScreen.exe'") { Options = { Timeout = TimeSpan.FromSeconds(15), ReturnImmediately = true, Rewindable = false } })
             foreach (System.Management.ManagementBaseObject found in search.Get())
                 if (Regex.IsMatch("" + found["CommandLine"], @"-split_player\s+" + player + @"\b")) return Process.GetProcessById(Convert.ToInt32(found["ProcessId"]));
         throw new Fail("player " + player + " has no window");

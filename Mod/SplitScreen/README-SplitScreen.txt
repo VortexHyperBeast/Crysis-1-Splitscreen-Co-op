@@ -50,6 +50,8 @@ QUICK START WITHOUT THE MENU
   -Difficulty 1-4            Easy, Normal, Hard, Delta (default 2)
   -KeyboardPlayer 0-4        who gets keyboard+mouse (default 1, 0 = nobody)
   -Pads 0,1                  pad per player (default player N = pad N-1)
+  -FourPlayerShadows 2|1     medium or low shadows when four play on this PC
+                             (in the menu: LIGHTER GRAPHICS WITH 4 PLAYERS)
   -FreshStart 1              restart the game between two chapters when Windows
                              runs out of memory (default 0 = never; on trial)
   -SoundPlayer1Only          only player 1's window plays sound

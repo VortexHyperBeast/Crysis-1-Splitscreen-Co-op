@@ -54,7 +54,7 @@ public:
     enum { MaxPlayers = 4 };
     // ONLINE CO-OP uses the same setup page for the players of this PC, between two pages of its own (SplitOnline.h).
     enum EPage { Page_Setup, Page_Choice, Page_Code, Page_Notice, Page_Lobby };
-    enum ERow { Row_Players, Row_Layout, Row_Keyboard, Row_Chapter, Row_Difficulty, Row_Subtitles, Row_Sound, Row_Buttons, Row_Tags, Row_Start, Row_Controls, Row_Cancel, Row_Count };
+    enum ERow { Row_Players, Row_Layout, Row_Keyboard, Row_Chapter, Row_Difficulty, Row_Subtitles, Row_Sound, Row_Buttons, Row_Light, Row_Tags, Row_Start, Row_Controls, Row_Cancel, Row_Count };
 
 private:
     void DrawTeammates(IActor* local) const;
@@ -306,6 +306,7 @@ private:
     void LoadProgress();
     int m_difficulty = 2;       // 1-4
     bool m_soundPlayer1Only = false;
+    int m_light = 0;            // shadows when four play on this PC: 0 = as chosen in the graphics menu, 2 = medium, 1 = low
     bool m_tags = false;        // teammate tags and edge markers (off by default)
     int m_buttons = 0;          // names of the buttons (SplitButtons::Style), 2 = the players have different ones
     int m_ownButtons[MaxPlayers] = {};

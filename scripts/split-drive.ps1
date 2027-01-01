@@ -7,7 +7,7 @@
 # online (two launchers as two PCs, 3 free controller places: controls, revive, car, scene, leaving, wrong code, LEAVE GAME by the host),
 # sync (four players from two launchers over a slow and lossy connection: server and windows compared; about 25 minutes), tour (the same
 # through all chapters, about 45 minutes), far (how long the other windows show somebody at an old place; about 15 minutes), farsplit (the same in splitscreen, four players), long (30 minutes of play: drop-outs, memory, frame rate, traffic),
-# back (four players started from the main menu, player 1 leaves by the game's Esc menu: the main menu comes back; about 4 minutes), light (four players, parts of the graphics lowered one after the other: what does each bring; about 25 minutes; light.txt),
+# back (four players started from the main menu, player 1 leaves by the game's Esc menu: the main menu comes back; about 4 minutes), light (four players, LIGHTER GRAPHICS: own, medium and low shadows, low effects, a picture of each; the own level afterwards; the row in the menu; about 20 minutes; light.txt),
 # chapters (only changes the chapter, 14 times with four players: does every change keep more memory; about 30 minutes),
 # chapters1 (the same with one player, 8 times; about 15 minutes), fresh, freshonline (the fresh start between chapters, 4 players; 12 minutes each), harbor (one player standing in Harbor: processor or graphics card; 5 minutes),
 # endurance (four players through all chapters and back to the first: who drops out, loading times, frame rate, memory at rest and in play,

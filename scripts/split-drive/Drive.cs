@@ -42,7 +42,27 @@ public partial class Driver
 
     // ---- Results
 
-    void Say(string text) { string line = DateTime.Now.ToString("HH:mm:ss ") + text; Console.WriteLine(line); File.AppendAllText(Path.Combine(m_out, "drive.log"), line + "\r\n"); }
+    void Say(string text) { string line = DateTime.Now.ToString("HH:mm:ss ") + text; Beat.Touch(); File.AppendAllText(Path.Combine(m_out, "drive.log"), line + "\r\n"); Console.WriteLine(line); Beat.Touch(); }   // the file first: a console can hold up who writes to it
+    // Nothing done for 10 minutes: says where the driver stands, puts everything back and ends the run.
+    void Watch(Thread driver)
+    {
+        while (Beat.Quiet < 600) Thread.Sleep(5000);
+        string where = "";
+        var looker = new Thread(() =>   // on its own: looking at a hanging thread can hang too
+        {
+#pragma warning disable 612, 618
+            try { driver.Suspend(); try { where = new StackTrace(driver, false).ToString(); } finally { driver.Resume(); } } catch (Exception error) { where = error.Message; }
+#pragma warning restore 612, 618
+        }) { IsBackground = true };
+        looker.Start();
+        if (!looker.Join(15000)) where = "a place that cannot be looked at";
+        string line = "NOT RUN driver: stood still for 10 minutes in " + m_group + ", the run ends here. It stands in: " + Regex.Replace(where, @"\s*\r?\n\s*", " < ").Trim();
+        try { File.AppendAllText(Path.Combine(m_out, "drive.log"), DateTime.Now.ToString("HH:mm:ss ") + line + "\r\n"); File.WriteAllLines(Path.Combine(m_out, "RESULTS.txt"), m_results.ToArray().Concat(new[] { line }).ToArray()); } catch (Exception) { }
+        CloseGame();
+        PutBack();
+        Process.GetCurrentProcess().Kill();   // a hanging call would hold up a normal end
+    }
+    void PutBack() { foreach (var file in m_saved) try { if (file.Value == null) File.Delete(file.Key); else File.WriteAllBytes(file.Key, file.Value); } catch (Exception error) { try { File.AppendAllText(Path.Combine(m_out, "drive.log"), "Not put back: " + file.Key + ": " + error.Message + "\r\n"); } catch (Exception) { } } }
     void Result(string point, string verdict, string why) { string line = verdict.PadRight(8) + point + ": " + why; m_results.Add(line); Say(line); }
     void Check(string point, bool good, string why) { Result(point, good ? "PASS" : "FAIL", why); }
     // One point; what goes wrong in it does not stop the others.
@@ -128,7 +148,7 @@ public partial class Driver
         File.Delete(file);
         File.Move(file + ".new", file);
     }
-    void Server(string command) { WriteWhole(Path.Combine(m_data, "Server", "commands.txt"), command + "\r\n"); }
+    void Server(string command) { Beat.Touch(); WriteWhole(Path.Combine(m_data, "Server", "commands.txt"), command + "\r\n"); }
     // Another program can keep the front for itself (AsHotplugCtrl on the test handheld): then the keys and clicks are fed into
     // the game by its test command. What Windows itself does with a key or a click is not tested that way.
     bool m_fed;
@@ -2379,13 +2399,18 @@ public partial class Driver
         foreach (string name in Ours) if (Process.GetProcessesByName(name).Length > 0) { Console.WriteLine(name + " is running. Close it first; nothing was started or changed."); return 2; }
         if (!File.Exists(Path.Combine(m_root, LauncherExe))) { Console.WriteLine("The co-op mod is not in " + m_root); return 2; }
         OurFiles(true);   // after a run that was cut off
+        Thread main = Thread.CurrentThread;
         Win.RealPixels();
         Directory.CreateDirectory(m_out);
         Directory.CreateDirectory(Path.Combine(m_data, "Player1"));
         Directory.CreateDirectory(Path.Combine(m_data, "Server"));
-        foreach (string file in Kept) { string path = Path.Combine(m_data, file); m_saved[path] = File.Exists(path) ? File.ReadAllBytes(path) : null; }
+        var watcher = new Thread(() => Watch(main)) { IsBackground = true };
+        string[] own = { "game.cfg", "name.cfg", "suit.cfg", "controls.cfg", "buttons.cfg", "pausemenu.cfg", "chat.cfg", "textures.txt", "shadows.txt" };
+        foreach (string file in Kept.Concat(Enumerable.Range(1, 4).SelectMany(p => own.Select(o => "Player" + p + "\\" + o)))) { string path = Path.Combine(m_data, file); m_saved[path] = File.Exists(path) ? File.ReadAllBytes(path) : null; }
         try
         {
+            Beat.Touch();
+            watcher.Start();
             m_pads = new Pads();
             Say("Controller places that others hold: " + string.Join(",", Enumerable.Range(0, 4).Where(Win.PadOn).Select(i => (i + 1).ToString())) + " (they are left alone)");
             var all = new Dictionary<string, Action> { { "setup", SetupGroup }, { "front", FrontGroup }, { "skips", SkipGroup }, { "scopes", ScopeGroup }, { "rifles", RifleGroup }, { "pictures", PictureGroup }, { "session", SessionGroup }, { "back", BackToMenuGroup }, { "names", NameGroup }, { "suit", SuitGroup }, { "squad", SquadGroup }, { "controls", ControlsGroup }, { "buttons", ButtonGroup }, { "quit", QuitGroup }, { "hang", HangGroup }, { "pad", PadGroup }, { "faults", FaultGroup }, { "online", OnlineGroup }, { "onlinemenu", OnlineMenuGroup }, { "sync", SyncGroup }, { "far", FarGroup }, { "farsplit", FarSplitGroup }, { "engine", EngineGroup }, { "speed", SpeedGroup }, { "light", LightGroup }, { "edge", EdgeGroup }, { "edgeonline", EdgeOnlineGroup }, { "tour", TourGroup }, { "long", LongGroup }, { "endurance", EnduranceGroup }, { "enduronline", EnduranceOnlineGroup }, { "chapters", ChaptersGroup }, { "chapters1", ChaptersOneGroup }, { "harbor", HarborGroup }, { "fresh", FreshGroup }, { "freshonline", FreshOnlineGroup }, { "vehlist", VehicleListGroup }, { "vehicles", VehicleGroup }, { "vehdeath", VehicleDeathGroup }, { "vehback", VehicleBackGroup }, { "vehonline", VehicleOnlineGroup }, { "seats", SeatGroup }, { "latejoin", LateJoinGroup }, { "guns", GunGroup }, { "count", CountGroup }, { "onlinefaults", OnlineFaultGroup }, { "chat", ChatGroup }, { "start", StartGroup }, { "normal", NormalGroup }, { "steam", WatchGroup } };
@@ -2405,7 +2430,7 @@ public partial class Driver
         {
             CloseGame();
             if (m_pads != null) m_pads.Dispose();
-            foreach (var file in m_saved) try { if (file.Value == null) File.Delete(file.Key); else File.WriteAllBytes(file.Key, file.Value); } catch (Exception error) { Say("Not put back: " + file.Key + ": " + error.Message); }
+            PutBack();
         }
         Console.WriteLine();
         Console.WriteLine("RESULTS (" + m_out + ")");

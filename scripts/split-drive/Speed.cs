@@ -49,40 +49,89 @@ public partial class Driver
         Say("Table: " + Path.Combine(m_out, "speed.txt"));
     }
 
-    // Group light: four players with some of the graphics lowered, to see what each one brings. The first and the last round are the
-    // player's own settings, so that a battery running down shows. Nothing of it stays: game.cfg is put back.
+    // Group light: LIGHTER GRAPHICS WITH 4 PLAYERS, medium and low shadows against the player's own, one picture each; then other effects
+    // low instead. Afterwards the own level has to be back. About 15 minutes.
     void LightGroup()
     {
         m_speed.Clear();
         m_speed.Add("players | moment | who | frames a second | middle, 95 %, 99 % frame, worst, ms | frames over 50 ms | processor cores | graphics card % | log lines a minute, ms each | the mod's parts, mean/worst ms a frame");
-        string cfg = Path.Combine(m_data, "Player1", "game.cfg");
+        string folder = Path.Combine(m_data, "Player1"), cfg = Path.Combine(folder, "game.cfg");
         byte[] before = File.Exists(cfg) ? File.ReadAllBytes(cfg) : null;
-        const string Effects = "+sys_spec_Water 1 +sys_spec_VolumetricEffects 1 +sys_spec_PostProcessing 1 +sys_spec_MotionBlur 1", Shadows = "+sys_spec_Shadows 1";
-        var rounds = new[] { new[] { "own", "" }, new[] { "shadows low", Shadows }, new[] { "effects low", Effects }, new[] { "both low", Shadows + " " + Effects }, new[] { "own again", "" } };
+        const string Effects = " -ExtraArgs \"+sys_spec_Water 1 +sys_spec_VolumetricEffects 1 +sys_spec_PostProcessing 1 +sys_spec_MotionBlur 1\"";
+        var rounds = new[] { new[] { "own", "", "3" }, new[] { "shadows medium", " -FourPlayerShadows 2", "2" }, new[] { "shadows low", " -FourPlayerShadows 1", "1" }, new[] { "effects low", Effects, "3" } };
+        string own = Level(cfg, "Shadows");
+        bool wide = m_wholePictures;
         try
         {
             foreach (string[] each in rounds)
             {
                 string[] round = each;
-                m_more = round[1] == "" ? "" : " -ExtraArgs \"" + round[1] + "\"";
+                m_more = round[1];
                 Together("light " + round[0] + " start", 4, () =>
                 {
-                    Match settings = m_player[2].Last(@"\[SplitTest\] SETTINGS scene=0 ");
-                    m_speed.Add("-- " + round[0] + ": " + Line(settings, "no SETTINGS line"));
+                    string got = string.Join(",", All.Select(p => Regex.Match(Line(m_player[p].Last(@"\[SplitTest\] SETTINGS scene=0 "), ""), @"sys_spec_Shadows=(\d)").Groups[1].Value));
+                    m_speed.Add("-- " + round[0] + ": shadows in the four windows " + got);
+                    string wanted = round[1].StartsWith(" -Four") ? round[2] : own == "none" ? got.Substring(0, Math.Min(1, got.Length)) : own;
+                    Check("light " + round[0] + " in every window", got == string.Join(",", All.Select(p => wanted)), "shadows " + got + ", wanted " + wanted);
                     Server("split_test sync 1\r\nsplit_test safe 1");
                     Thread.Sleep(15000);
+                    m_wholePictures = true;
+                    Result("light " + round[0] + " picture", "LOOK", Shot("light-" + round[0].Replace(' ', '-')) + " (the same place every time)");
+                    m_wholePictures = wide;
                     Point("light " + round[0] + " standing", () => Measure("light " + round[0] + " ", "standing", 4, false));
                     Point("light " + round[0] + " busy", () => Measure("light " + round[0] + " ", "busy", 4, true));
                 });
                 File.WriteAllLines(Path.Combine(m_out, "light.txt"), m_speed);
             }
+            // A window that closes the normal way saves its settings, the lowered ones too. The next start puts the own level back.
+            m_more = " -FourPlayerShadows 1";
+            string saved = "?";
+            Together("light put back start", 4, () =>
+            {
+                Win.Player(1).CloseMainWindow();
+                var watch = Stopwatch.StartNew();
+                while (watch.Elapsed.TotalSeconds < 60 && Mine().Length > 0) Thread.Sleep(1000);
+                saved = Level(cfg, "Shadows");
+            });
+            Point("light the own level comes back", () =>
+            {
+                m_pads.Connect(2);
+                Settings(2, 0, 0, 1);
+                Launch(LauncherExe, "-TestHelpers");
+                MenuUp();
+                string back = Level(cfg, "Shadows");
+                Check("light the own level comes back", back == own && saved == "1", "own " + own + ", saved after the game " + saved + (saved == "1" ? "" : " (the window did not save: nothing proven)") + ", at the next start " + back);
+                OpenSetup();
+                m_menu.Mark();
+                m_pads.Tap(0, Xbox360Button.Up); m_pads.Tap(0, Xbox360Button.Up);
+                bool off = State("row=LIGHT [^\r\n]*light=0 ", 3) != null;
+                string picture = Shot("light-menu-off");
+                m_pads.Tap(0, Xbox360Button.A);
+                bool medium = State("row=LIGHT [^\r\n]*light=2 ", 3) != null;
+                m_pads.Tap(0, Xbox360Button.Right);
+                bool low = State("row=LIGHT [^\r\n]*light=1 ", 3) != null;
+                string second = Shot("light-menu-low");
+                m_pads.Tap(0, Xbox360Button.Right);
+                m_pads.Tap(0, Xbox360Button.Left);
+                Thread.Sleep(500);
+                Match last = m_menu.Last(@"MENU open=1 [^\r\n]*");
+                Check("light the row in the menu", off && medium && low && last != null && last.Value.Contains("light=1 "), "off: " + off + ", medium: " + medium + ", low: " + low + ", back with LEFT: " + Line(last, "no line") + "; pictures " + picture + ", " + second);
+            });
         }
         finally
         {
             m_more = "";
+            m_wholePictures = wide;
+            CloseGame();
             if (before != null) File.WriteAllBytes(cfg, before);
         }
         Say("Table: " + Path.Combine(m_out, "light.txt"));
+    }
+    static string Level(string cfg, string what)
+    {
+        if (!File.Exists(cfg)) return "none";
+        Match line = Regex.Match(File.ReadAllText(cfg), "^[ \\t]*sys_spec_" + what + "[ \\t]*=[ \\t]*\"?([1-4])", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        return line.Success ? line.Groups[1].Value : "none";
     }
 
     // Everybody walks, turns and fires, and an enemy attacks player 1 (who takes no harm: "safe").
