@@ -1,5 +1,5 @@
 	// Split-screen pad: B held for 0.5 s lies down (or stands up when already prone), if the player has both on one button.
-	if (SplitControls::PronesOnCrouch() && s_padStanceSince >= 0.0f && gEnv->pTimer->GetAsyncTime().GetSeconds() - s_padStanceSince > 0.5f)
+	if (SplitControls::PronesOnCrouch() && s_padStanceSince >= 0.0f && SplitScreen::Seconds() - s_padStanceSince > 0.5f)
 	{
 		s_padStanceSince = -1.0f;
 		if (s_padStanceAtPress == 2)

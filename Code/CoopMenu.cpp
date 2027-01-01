@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "SplitScreen.h"
 #include "CoopMenu.h"
 #include "CoopMaster.h"
 #include "CoopNat.h"
@@ -60,7 +61,7 @@ const SStart* FindStart(const char* id)
     return nullptr;
 }
 
-float Now() { return gEnv->pTimer->GetAsyncTime().GetSeconds(); }
+float Now() { return SplitScreen::Seconds(); }
 
 // The difficulty last chosen for the campaign on this profile, as the original
 // CFlashMenuObject::SetDifficulty reads it; Normal when none was chosen.

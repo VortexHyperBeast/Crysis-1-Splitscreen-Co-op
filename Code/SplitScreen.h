@@ -93,6 +93,11 @@ void SetCinema(bool scene);
 bool CinemaOn();
 void UpdateBackHold();
 // Server: the text of team.cfg beside progress.cfg = what each player carried into the chapter (CCoopRules::KeepTeamInventory).
+// Real time in seconds, from this window's first look at the clock (then 1000, so that 0 stays "never"). The engine's own
+// clock counts from the PC's start, as far as is known, and goes through a float: after twelve days without a restart (sleep and
+// Windows' fast start do not reset it) that has steps of an eighth of a second, too coarse for held buttons and for pictures that move.
+float Seconds();
+bool SaveText(const string& path, const string& text);   // a settings or save file: the old one or the new one, never half of it
 void WriteTeam(const string& text);
 string ReadTeam();
 // Test helper: BACK counts as held on this window's pad, from after seconds on, for hold seconds.

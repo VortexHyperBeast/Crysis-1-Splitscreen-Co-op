@@ -739,7 +739,7 @@ void CCoopRules::LogTankState(const char* side)
 void CCoopRules::UpdateHealthSync()
 {
     static float s_next = 0;
-    const float t = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float t = SplitScreen::Seconds();
     if (t < s_next) return;
     s_next = t + 0.25f;
     auto* storage = g_pGame->GetServerSynchedStorage();
@@ -1838,7 +1838,7 @@ static bool TakesTeammates(IVehicle& vehicle)
 void CCoopRules::SendSeatChecks()
 {
     static float s_next = 0;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (now < s_next || !m_coop || SceneHolding()) return;
     s_next = now + 2;
     for (int channel : m_joinedChannels)
@@ -1892,7 +1892,7 @@ bool CCoopRules::LetsOutHurt(IVehicle& vehicle) const
 void CCoopRules::SendParkChecks()
 {
     static float s_next = 0;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (now < s_next || !m_coop || SceneHolding()) return;
     s_next = now + 1;
     IVehicleIteratorPtr vehicles = g_pGame->GetIGameFramework()->GetIVehicleSystem()->CreateVehicleIterator();
@@ -1983,7 +1983,7 @@ void CCoopRules::CheckParked(const string& guid, const string& place)
 void CCoopRules::SendPlaceChecks()
 {
     static float s_next = 0;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (now < s_next || !m_coop || SceneHolding()) return;
     s_next = now + 1;
     IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
@@ -2007,7 +2007,7 @@ void CCoopRules::SendPlaceChecks()
 bool CCoopRules::DownedPlace(EntityId player, Vec3& pos) const
 {
     const auto found = m_downPlace.find(player);
-    if (found == m_downPlace.end() || fabsf(gEnv->pTimer->GetAsyncTime().GetSeconds() - found->second.at) > 3) return false;
+    if (found == m_downPlace.end() || fabsf(SplitScreen::Seconds() - found->second.at) > 3) return false;
     pos = found->second.pos;
     return true;
 }
@@ -2020,7 +2020,7 @@ void CCoopRules::CheckPlace(const string& name, const string& place)
     Vec3 there;
     char kind = 0;
     if (!actor || !actor->IsPlayer() || actor->IsClient() || sscanf(place.c_str(), "%f,%f,%f,%c", &there.x, &there.y, &there.z, &kind) != 4) return;
-    if (kind == 'd') { DownPlace& down = m_downPlace[entity->GetId()]; down.pos = there; down.at = gEnv->pTimer->GetAsyncTime().GetSeconds(); }
+    if (kind == 'd') { DownPlace& down = m_downPlace[entity->GetId()]; down.pos = there; down.at = SplitScreen::Seconds(); }
     else m_downPlace.erase(entity->GetId());
     IVehicle* vehicle = actor->GetLinkedVehicle();
     // In or out of the seat only on one side, or in another one: that comes first.
@@ -2059,7 +2059,7 @@ void CCoopRules::CheckPlace(const string& name, const string& place)
 void CCoopRules::SendStandChecks()
 {
     static float s_next = 0;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (now < s_next || !m_coop || SceneHolding()) return;
     s_next = now + 1;
     IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();
@@ -2111,7 +2111,7 @@ void CCoopRules::CheckStanding(const string& name, const string& place)
 void CCoopRules::SendPlayers()
 {
     static float s_next = 0;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (now < s_next && s_next - now <= 1) return;
     s_next = now + 1;
     IGameFramework* framework = g_pGame->GetIGameFramework();
@@ -2159,7 +2159,7 @@ void CCoopRules::CheckOwnSeat(const string& name, const string& state)
     // The other seat of the same vehicle counts too: a gunner who looks like a passenger cannot fire.
     const bool agrees = seat && name == vehicle->GetEntity()->GetName() && atoi(state.c_str()) == int(seat->GetSeatId());
     static float s_logged = 0;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (!agrees || (SplitTest::Enabled() && now - s_logged > 5))
     {
         s_logged = now;
@@ -2834,7 +2834,7 @@ IMPLEMENT_RMI(CCoopRules, ClFlowEvent)
     else if (params.kind == eFlow_Credits)
     {
         // The campaign is over: the end credits roll full screen for every player.
-        if (m_creditsStart <= 0) m_creditsStart = gEnv->pTimer->GetAsyncTime().GetSeconds();
+        if (m_creditsStart <= 0) m_creditsStart = SplitScreen::Seconds();
         if (params.arg == "skip") { m_creditsSkipped = true; CryLogAlways("[CrysisCoop] CREDITS skipped by a player"); }
         else CryLogAlways("[CrysisCoop] CREDITS start");
         return true;
@@ -6087,7 +6087,7 @@ void CCoopRules::PostUpdate(float frameTime)
     if (gEnv->bClient && SplitScreen::Enabled())
     {
         static float s_labels = 0;
-        const float t = gEnv->pTimer->GetAsyncTime().GetSeconds();
+        const float t = SplitScreen::Seconds();
         if (t - s_labels > 1)
         {
             s_labels = t;
@@ -6682,7 +6682,7 @@ void CCoopRules::Update(float frameTime)
     SplitLook::Update();
     if (gEnv->bClient && m_creditsStart > 0)
     {
-        const float since = gEnv->pTimer->GetAsyncTime().GetSeconds() - m_creditsStart;
+        const float since = SplitScreen::Seconds() - m_creditsStart;
         const bool padSkip = since > 3 && SplitScreen::PadButtonDown(0x1000);
         const bool kbmSkip = since > 3 && SplitScreen::KbmSkip();
         const bool finished = static_cast<CCoopGame*>(g_pGame)->SplitMenu().DrawCredits(since);
@@ -6693,10 +6693,10 @@ void CCoopRules::Update(float frameTime)
             skip.kind = eFlow_Credits;
             skip.text = "skip";
             GetGameObject()->InvokeRMI(SvAirstrike(), skip, eRMI_ToServer);
-            m_creditsLeaveAt = gEnv->pTimer->GetAsyncTime().GetSeconds() + 0.8f;   // the request must go out before this window quits
+            m_creditsLeaveAt = SplitScreen::Seconds() + 0.8f;   // the request must go out before this window quits
             CryLogAlways("[CrysisCoop] CREDITS skip request sent after %.1f s", since);
         }
-        const bool ownSkip = m_creditsLeaveAt > 0 && gEnv->pTimer->GetAsyncTime().GetSeconds() >= m_creditsLeaveAt;
+        const bool ownSkip = m_creditsLeaveAt > 0 && SplitScreen::Seconds() >= m_creditsLeaveAt;
         if (finished || ownSkip || m_creditsSkipped)
         {
             CryLogAlways("[CrysisCoop] CREDITS ended by %s after %.1f s", ownSkip ? "own skip" : m_creditsSkipped ? "another player's skip" : "finishing", since);
@@ -6718,7 +6718,7 @@ void CCoopRules::Update(float frameTime)
     if (m_coop && CoopMode::Tank())
     {
         static float s_wakeAt = 0;
-        const float t = gEnv->pTimer->GetAsyncTime().GetSeconds();
+        const float t = SplitScreen::Seconds();
         if (t - s_wakeAt > 0.5f)
         {
             s_wakeAt = t;
@@ -6743,7 +6743,7 @@ void CCoopRules::Update(float frameTime)
     if (gEnv->bClient && !gEnv->bServer && m_coop && CoopMode::Tank())
     {
         static float s_tankLogged = 0;
-        const float t = gEnv->pTimer->GetAsyncTime().GetSeconds();
+        const float t = SplitScreen::Seconds();
         if (t - s_tankLogged > 10) { s_tankLogged = t; LogTankState("client"); }
     }
     // Split-screen: while a scene has the player's control, one view per monitor shows it.

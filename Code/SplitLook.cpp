@@ -13,6 +13,7 @@
 #include <IScriptSystem.h>
 #include <ScriptHelpers.h>
 #include <map>
+#include <set>
 #include <vector>
 
 namespace
@@ -51,7 +52,9 @@ bool Files(IScriptTable* properties, bool korean, std::vector<SFile>& files)
         const bool needed = strstr(to.c_str(), ".cgf") == nullptr;
         if (there || needed) files.push_back({ it.sKey, value, to });
         if (there) continue;
-        CryLogAlways("[SplitScreen] Suit: no file %s for %s", to.c_str(), it.sKey);
+        // Once: this looks twice a second, and what may be missing stays missing.
+        static std::set<string> s_told;
+        if (s_told.insert(to).second) CryLogAlways("[SplitScreen] Suit: no file %s for %s", to.c_str(), it.sKey);
         missing = missing || needed;
     }
     properties->EndIteration(it);
@@ -146,17 +149,14 @@ void SplitLook::SetOwn(int suit)
     SplitScreen::SendOwnAgain();
     CryLogAlways("[SplitScreen] Own suit: %s", Name(g_own));
     const string path = File();
-    FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "w");
-    if (!file) return;
-    fprintf(file, "suit %s\n", g_own == Suit_Korean ? "korean" : "american");
-    fclose(file);
+    if (!path.empty()) SplitScreen::SaveText(path, g_own == Suit_Korean ? "suit korean\n" : "suit american\n");
 }
 
 void SplitLook::Update()
 {
     if (!gEnv->bClient || gEnv->bServer || SplitScreen::PlayersAge() < 0) return;
     static float s_next = 0;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (now < s_next && s_next - now <= 1) return;
     s_next = now + 0.5f;
     IActorIteratorPtr actors = g_pGame->GetIGameFramework()->GetIActorSystem()->CreateActorIterator();

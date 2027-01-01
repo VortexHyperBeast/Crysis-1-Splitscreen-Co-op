@@ -109,7 +109,7 @@ string SettingsPath(bool online)
     return folder + (online ? "\\online.cfg" : "\\splitscreen.cfg");
 }
 
-float Now() { return gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0.0f; }
+float Now() { return gEnv->pTimer ? SplitScreen::Seconds() : 0.0f; }
 
 // A number or bool in the game's own menu (Flash).
 bool FlashTrue(IFlashPlayer* player, const char* name, bool missing)
@@ -1421,15 +1421,15 @@ void CSplitMenu::LoadProgress()
 
 void CSplitMenu::Save() const
 {
-    FILE* file = fopen(SettingsPath(m_online).c_str(), "w");
-    if (!file) return;
     // Online with NO: the setup of YES is kept for the next time.
     const bool kept = m_online && !m_onlineSplit;
-    fprintf(file, "players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\nsubtitles %d\ntags %d\n",
+    string text, line;
+    text.Format("players %d\nlayout %d\nkeyboard %d\nchapter %d\ndifficulty %d\nsound1 %d\nsubtitles %d\ntags %d\n",
         kept ? m_splitPlayers : m_players, m_layout, kept ? m_splitKeyboard : m_keyboardPlayer, m_chapter, m_difficulty, m_soundPlayer1Only ? 1 : 0, m_subtitles, m_tags ? 1 : 0);
-    for (int p = 0; p < MaxPlayers; ++p) fprintf(file, "pad%d %d\n", p + 1, kept ? m_splitPads[p] : m_padOf[p]);
-    if (m_online) fprintf(file, "onlinesplit %d\nsave %d\naddress %s\ncode %s\n", m_onlineSplit ? 1 : 0, m_save, SplitOnline::AddressFits(m_address.c_str()) ? m_address.c_str() : "-", m_code.c_str());
-    fclose(file);
+    for (int p = 0; p < MaxPlayers; ++p) { line.Format("pad%d %d\n", p + 1, kept ? m_splitPads[p] : m_padOf[p]); text += line; }
+    if (m_online) { line.Format("onlinesplit %d\nsave %d\naddress %s\ncode %s\n", m_onlineSplit ? 1 : 0, m_save, SplitOnline::AddressFits(m_address.c_str()) ? m_address.c_str() : "-", m_code.c_str()); text += line; }
+    const string path = SettingsPath(m_online);
+    if (!path.empty()) SplitScreen::SaveText(path, text);
 }
 
 // The click on our menu button reaches us twice: from Windows' messages, which open the screen, and a
@@ -2136,7 +2136,7 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         if (downedMate)
         {
             static float s_edgeLogged = 0;
-            const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+            const float now = SplitScreen::Seconds();
             if (now - s_edgeLogged > 5) { s_edgeLogged = now; CryLogAlways("[SplitScreen] TAGS edge plate for downed P%d at %.0f,%.0f", number, px, ey); }
         }
     };
@@ -2188,7 +2188,7 @@ void CSplitMenu::DrawTeammates(IActor* local) const
         ++drawn;
     }
     static float s_logged = 0;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (others > 0 && now - s_logged > 10)
     {
         s_logged = now;
@@ -3137,7 +3137,7 @@ void CSplitMenu::DrawOverlays()
         DrawPlayers(400 - listW * 0.5f, 350, listW, 1);
         DrawLabel(400, 250, SplitScreen::PlayerName(SplitScreen::Player()), 28, c[0], c[1], c[2], 1, true);
         DrawRect(300, 290, 200, 2, c[0], c[1], c[2], 0.8f);
-        const int dots = int(gEnv->pTimer->GetAsyncTime().GetSeconds() * 2) % 4;
+        const int dots = int(SplitScreen::Seconds() * 2) % 4;
         char text[64];
         sprintf_s(text, "WAITING FOR THE OTHER PLAYERS%.*s", dots, "...");
         DrawLabel(400, 305, text, 14, 0.85f, 0.85f, 0.85f, 1, true);
@@ -3147,7 +3147,7 @@ void CSplitMenu::DrawOverlays()
     const float ended = SplitScreen::LobbyEnded();
     if (ended > 0)
     {
-        const float since = gEnv->pTimer->GetAsyncTime().GetSeconds() - ended;
+        const float since = SplitScreen::Seconds() - ended;
         bool playing = false;
         if (gEnv->pMovieSystem)
             if (ISequenceIt* it = gEnv->pMovieSystem->GetSequences(true, true))
@@ -3162,7 +3162,7 @@ void CSplitMenu::DrawOverlays()
         }
     }
     IActor* local = framework->GetClientActor();
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     const float square = SMenuCanvas(*this).square;
     // Online co-op, on a guest's PC: the game stands still until the host answers again.
     const float silence = SplitScreen::CurrentTeam().online == 2 && !framework->IsInLevelLoad() ? SplitScreen::PlayersAge() : -1;

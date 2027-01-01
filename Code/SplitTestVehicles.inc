@@ -288,8 +288,35 @@ void Stands(CActor* player, IVehicle* vehicle)
 
 void Wreck(IVehicle* vehicle)
 {
-    for (int i = 0; i < 5 && !vehicle->IsDestroyed(); ++i) vehicle->OnHit(vehicle->GetEntityId(), 0, 10000, vehicle->GetEntity()->GetWorldPos(), 0, "normal", false);
-    CryLogAlways("[SplitTest] wreck: id=%u destroyed=%d", unsigned(vehicle->GetEntityId()), vehicle->IsDestroyed() ? 1 : 0);
+    // A hit counts for the parts it reaches, and a vehicle's own place can lie outside all of them (under the hull).
+    // Then in its middle, and then as an explosion around it. Which one did it is part of the answer.
+    AABB box;
+    vehicle->GetEntity()->GetWorldBounds(box);
+    const Vec3 middle = box.GetCenter();
+    const float before = vehicle->GetDamageRatio(), reach = box.GetRadius();
+    int way = 0;
+    for (; way < 3 && !vehicle->IsDestroyed(); ++way)
+        for (int i = 0; i < 5 && !vehicle->IsDestroyed(); ++i)
+            vehicle->OnHit(vehicle->GetEntityId(), 0, 10000, way ? middle : vehicle->GetEntity()->GetWorldPos(), way == 2 ? reach : 0, way == 2 ? "frag" : "normal", way == 2);
+    CryLogAlways("[SplitTest] wreck: id=%u destroyed=%d way=%d damage=%.2f before=%.2f", unsigned(vehicle->GetEntityId()), vehicle->IsDestroyed() ? 1 : 0, way, vehicle->GetDamageRatio(), before);
+    if (vehicle->IsDestroyed()) return;
+    // What the level says about it: the reason, if it was made that way.
+    SmartScriptTable properties;
+    IScriptTable* table = vehicle->GetEntity()->GetScriptTable();
+    if (!table || !table->GetValue("Properties", properties)) return;
+    string text;
+    IScriptTable::Iterator at = properties->BeginIteration();
+    while (properties->MoveNext(at))
+    {
+        string one;
+        if (!at.sKey) continue;
+        if (at.value.type == ANY_TNUMBER) one.Format(" %s=%g", at.sKey, at.value.number);
+        else if (at.value.type == ANY_TBOOLEAN) one.Format(" %s=%d", at.sKey, at.value.b ? 1 : 0);
+        else if (at.value.type == ANY_TSTRING && at.value.str && *at.value.str) one.Format(" %s=%.40s", at.sKey, at.value.str);
+        text += one;
+    }
+    properties->EndIteration(at);
+    CryLogAlways("[SplitTest] wreck: %s (%s) cannot be destroyed. Its properties:%s", vehicle->GetEntity()->GetName(), vehicle->GetEntity()->GetClass()->GetName(), text.c_str());
 }
 
 // What a player on foot fires in the next seconds, a fixed gun as well: shots that the server saw, and what they hold at the end.

@@ -122,7 +122,7 @@ void LogState(CPlayer* player)
     s_logged = state;
     // How fast the look stick turns the view.
     static float s_from = -1, s_last = 0, s_turned = 0;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds(), yaw = player->GetEntity()->GetWorldAngles().z;
+    const float now = SplitScreen::Seconds(), yaw = player->GetEntity()->GetWorldAngles().z;
     if (g_game.rx > 26000)
     {
         if (s_from < 0) { s_from = now; s_turned = 0; }
@@ -323,10 +323,9 @@ void WriteLook(int profile, const Look& look)
     const string folder = PlayerFolder(profile);
     if (folder.empty()) return;
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
-    FILE* file = fopen((folder + "\\pausemenu.cfg").c_str(), "w");
-    if (!file) return;
-    fprintf(file, "look %d\ninvert %d\n%s", look.look, look.invert, look.others.c_str());
-    fclose(file);
+    string text;
+    text.Format("look %d\ninvert %d\n", look.look, look.invert);
+    SplitScreen::SaveText(folder + "\\pausemenu.cfg", text + look.others);
 }
 
 struct KeyRow { const char* map; const char* action; const char* label; int where; };   // where: 1 on foot, 2 in vehicles, 3 both

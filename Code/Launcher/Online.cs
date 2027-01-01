@@ -467,6 +467,14 @@ class OnlineHost
         }
         // Asked again for a place of its own: the word that it is free again, or the answer to the first time, got lost.
         if (place >= 2 && place <= 4 && guest.Places[place]) { CloseStream(guest, place); return place; }
+        // Full, but another launcher on that PC has fallen silent: it crashed or the PC was started again, and these are its places.
+        if (Enumerable.Range(2, 3).All(p => m_own[p] || m_guests.Any(g => g.Places[p])))
+            foreach (Guest old in m_guests.Where(g => g != guest && g.Gone && g.Address.Address.Equals(guest.Address.Address)).ToArray())
+            {
+                m_say("Online: " + guest.Address.Address + " came back with a new launcher, the old places are free.");
+                CloseStreams(old);
+                m_guests.Remove(old);
+            }
         // The place asked for, or else the lowest one that is free.
         foreach (int p in new[] { (int)place, 2, 3, 4 })
             if (p >= 2 && p <= 4 && !m_own[p] && !m_guests.Any(g => g.Places[p]))

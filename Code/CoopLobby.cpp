@@ -145,7 +145,7 @@ void CCoopLobby::UpdateClient(CCoopRules& rules)
         return;
     }
     if (!g_pGame->GetIGameFramework()->GetClientActor()) return;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     // Split-screen: nobody presses READY. A window is ready once it has drawn its
     // level for a few seconds, so the opening scene starts in every window at once
     // (a window still on its loading screen would join the scene late).

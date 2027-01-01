@@ -17,6 +17,7 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <cstdio>
+#include <io.h>
 #include <cstring>
 
 // See SplitScreen.h. Every client is a whole game of its own; this file only
@@ -740,7 +741,7 @@ string DataFile(const char* file)
 void ShowNotice(const string& text)
 {
     g_notice = text;
-    g_noticeAt = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    g_noticeAt = gEnv->pTimer ? SplitScreen::Seconds() : 0;
     CryLogAlways("[SplitScreen] Notice: %s", text.c_str());
 }
 
@@ -876,7 +877,7 @@ void UpdateTeam()
 {
     static float s_next = 0;
     if (!g_session || !gEnv->pTimer || !gEnv->pConsole) return;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (now < s_next) return;
     s_next = now + 0.2f;
     // A new size while the level loads could hit the renderer at a bad moment: afterwards.
@@ -990,7 +991,7 @@ bool SplitScreen::RequestBegin() { return WriteRequest("begin"); }
 bool SplitScreen::MayBegin() { return !Flag("split_online") || g_team.begin; }
 float SplitScreen::Notice(string& text)
 {
-    const float age = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() - g_noticeAt : 100;
+    const float age = gEnv->pTimer ? SplitScreen::Seconds() - g_noticeAt : 100;
     if (age < 0 || age > 5 || g_notice.empty()) return 0;
     text = g_notice;
     return age > 4.5f ? (5 - age) * 2 : 1.0f;
@@ -1051,7 +1052,7 @@ void UpdateProgress()
     static float next = 0;
     static string written;
     if (!gEnv->bServer || g_autoStart <= 0 || !gEnv->pTimer) return;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (now < next) return;
     next = now + 5;
     ILevel* level = g_pGame->GetIGameFramework()->GetILevelSystem()->GetCurrentLevel();
@@ -1068,12 +1069,14 @@ void UpdateProgress()
     const string folder = SplitScreen::DataFolder();
     if (folder.empty()) return;
     SHCreateDirectoryExA(nullptr, folder.c_str(), nullptr);
-    if (FILE* file = fopen((folder + SaveFile("progress")).c_str(), "w"))
-    {
-        fprintf(file, "chapter %s\nlevel %s\n", chapter, name);
-        fclose(file);
-        CryLogAlways("[SplitScreen] Progress: chapter %s (%s)", chapter, name);
-    }
+    string text;
+    text.Format("chapter %s\nlevel %s\n", chapter, name);
+    const bool kept = SplitScreen::SaveText(folder + SaveFile("progress"), text);
+    if (!kept) written = "";   // again in five seconds
+    static bool s_failed = false;
+    if (kept) CryLogAlways("[SplitScreen] Progress: chapter %s (%s)", chapter, name);
+    else if (!s_failed) CryLogAlways("[SplitScreen] Progress: chapter %s could NOT be written, trying again", chapter);
+    s_failed = !kept;
 }
 
 // Server test hook: lines written to Documents\My Games\Crysis SplitScreen\Server\commands.txt
@@ -1082,7 +1085,7 @@ void UpdateServerCommands()
 {
     static float next = 0;
     if (!gEnv->bServer || g_autoStart <= 0 || !gEnv->pTimer || !gEnv->pConsole) return;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (now < next) return;
     next = now + 1;
     const string folder = SplitScreen::DataFolder();
@@ -1138,7 +1141,7 @@ void UpdateLeave()
     static float s_since = -1;
     if (s_leaving || !gEnv->pTimer || !gEnv->pConsole || !g_pGame) return;
     IGameFramework* framework = g_pGame->GetIGameFramework();
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     static bool s_disconnected = false;
     // Not in the middle of a level load: the wish waits until the level is there.
     if (g_leaveChosen && !s_disconnected && !framework->IsInLevelLoad())
@@ -1210,7 +1213,7 @@ static void KeepMenuBorderless()
 {
     static const bool s_menu = Flag("split_menu");
     static float s_next = 0;
-    const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    const float now = gEnv->pTimer ? SplitScreen::Seconds() : 0;
     if (!s_menu || now < s_next || !gEnv->pRenderer) return;
     s_next = now + 0.5f;
     HWND window = static_cast<HWND>(gEnv->pRenderer->GetHWND());
@@ -1236,7 +1239,7 @@ static void FocusMenu()
     static bool s_done = false;
     static int s_tries = 0;
     static float s_next = 0;
-    const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    const float now = gEnv->pTimer ? SplitScreen::Seconds() : 0;
     if (!s_menu || s_done || now < s_next || !gEnv->pRenderer) return;
     s_next = now + 0.5f;
     HWND window = static_cast<HWND>(gEnv->pRenderer->GetHWND());
@@ -1270,7 +1273,7 @@ static void UpdateServerAlone()
     static bool s_asked = false, s_quit = false;
     static float s_next = 0, s_since = -1;
     if (g_autoStart <= 0 || !g_session || s_quit || !gEnv->pTimer) return;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (now < s_next) return;
     s_next = now + 2;
     if (!s_asked) { s_asked = true; s_launcher = OpenProcess(SYNCHRONIZE, FALSE, DWORD(g_session)); }
@@ -1300,7 +1303,7 @@ void SplitScreen::Update()
         if (g_window) SubclassWindow();
     }
     ApplyDevices();
-    const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    const float now = gEnv->pTimer ? SplitScreen::Seconds() : 0;
     UpdateSettings(now);
     SplitControls::Update();
     UpdateCover(now);
@@ -1373,6 +1376,33 @@ void SplitScreen::Update()
     }
 }
 
+float SplitScreen::Seconds()
+{
+    if (!gEnv->pTimer) return 0;
+    const CTimeValue now = gEnv->pTimer->GetAsyncTime();
+    static const CTimeValue s_first = now;
+    return 1000 + (now - s_first).GetSeconds();
+}
+
+// Everything that is kept for the next time goes through here. Written beside the old file first, which stays whole until
+// the new one is on the disk: a crash, a killed window or a power cut in between costs the change, not the file.
+bool SplitScreen::SaveText(const string& path, const string& text)
+{
+    const string fresh = path + ".new";
+    FILE* file = fopen(fresh.c_str(), "w");
+    if (!file) return false;
+    const bool written = fputs(text.c_str(), file) >= 0 && fflush(file) == 0 && _commit(_fileno(file)) == 0;
+    if (fclose(file) == 0 && written)
+        // The launcher or a virus scanner may have the old one open for a moment.
+        for (int i = 0; i < 10; ++i)
+        {
+            if (MoveFileExA(fresh.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+            Sleep(10);
+        }
+    DeleteFileA(fresh.c_str());
+    return false;
+}
+
 static string TeamFile()
 {
     const string folder = SplitScreen::DataFolder();
@@ -1383,10 +1413,7 @@ static string TeamFile()
 void SplitScreen::WriteTeam(const string& text)
 {
     const string path = TeamFile();
-    FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "w");
-    if (!file) return;
-    fputs(text.c_str(), file);
-    fclose(file);
+    if (!path.empty() && !SaveText(path, text)) CryLogAlways("[SplitScreen] The team's weapons could NOT be written");
 }
 string SplitScreen::ReadTeam()
 {
@@ -1421,10 +1448,7 @@ void SplitScreen::WriteName(int profile, const string& name)
     sprintf_s(path, "%s\\Player%d", folder.c_str(), profile);
     SHCreateDirectoryExA(nullptr, path, nullptr);
     strcat_s(path, "\\name.cfg");
-    FILE* file = fopen(path, "w");
-    if (!file) return;
-    fprintf(file, "%s\n", SplitPlayers::Clean(name.c_str()).text);
-    fclose(file);
+    SaveText(path, string(SplitPlayers::Clean(name.c_str()).text) + "\n");
 }
 const string& SplitScreen::OwnName() { return g_ownName; }
 void SplitScreen::SetOwnName(const string& name)
@@ -1464,7 +1488,7 @@ void SplitScreen::Expect(int number)
 void SplitScreen::SetPlayers(const char* text)
 {
     g_players = SplitPlayers::Read(text);
-    g_playersAt = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    g_playersAt = SplitScreen::Seconds();
     string all;
     for (int p = 0; p < 4; ++p)
     {
@@ -1483,7 +1507,7 @@ void SplitScreen::SetPlayers(const char* text)
     s_logged = all;
 }
 const SplitPlayers::List& SplitScreen::Players() { return g_players; }
-float SplitScreen::PlayersAge() { return g_playersAt < 0 ? -1 : gEnv->pTimer->GetAsyncTime().GetSeconds() - g_playersAt; }
+float SplitScreen::PlayersAge() { return g_playersAt < 0 ? -1 : SplitScreen::Seconds() - g_playersAt; }
 int SplitScreen::ReadButtons(int profile)
 {
     char path[MAX_PATH + 64], word[32] = {};
@@ -1503,10 +1527,7 @@ void SplitScreen::WriteButtons(int profile, int style)
     sprintf_s(path, "%s\\Player%d", folder.c_str(), profile);
     SHCreateDirectoryExA(nullptr, path, nullptr);
     strcat_s(path, "\\buttons.cfg");
-    FILE* file = fopen(path, "w");
-    if (!file) return;
-    fprintf(file, "names %s\n", style == SplitButtons::Style_PlayStation ? "playstation" : "xbox");
-    fclose(file);
+    SaveText(path, style == SplitButtons::Style_PlayStation ? "names playstation\n" : "names xbox\n");
 }
 void SplitScreen::SetButtons(int style)
 {
@@ -1521,14 +1542,11 @@ void SplitScreen::KeepSettings()
     g_keptLook = int(g_pGameCVars->cl_controllersensitivity + 0.5f);
     g_keptInvert = invert->GetIVal() ? 1 : 0;
     const string path = PlayerFile("pausemenu.cfg");
-    FILE* file = path.empty() ? nullptr : fopen(path.c_str(), "w");
-    if (file)
-    {
-        // The setup screen's tags setting is noted too: once the team changes it there, that counts again.
-        fprintf(file, "look %d\ninvert %d\ntags %d\ntagssetup %d\n", g_keptLook, g_keptInvert, g_tags ? 1 : 0, g_tagsSetup ? 1 : 0);
-        fclose(file);
-    }
-    CryLogAlways("[SplitScreen] Settings kept=%d: look=%d invert=%d tags=%d", file ? 1 : 0, g_keptLook, g_keptInvert, g_tags ? 1 : 0);
+    // The setup screen's tags setting is noted too: once the team changes it there, that counts again.
+    string text;
+    text.Format("look %d\ninvert %d\ntags %d\ntagssetup %d\n", g_keptLook, g_keptInvert, g_tags ? 1 : 0, g_tagsSetup ? 1 : 0);
+    const bool kept = !path.empty() && SaveText(path, text);
+    CryLogAlways("[SplitScreen] Settings kept=%d: look=%d invert=%d tags=%d", kept ? 1 : 0, g_keptLook, g_keptInvert, g_tags ? 1 : 0);
 }
 void SplitScreen::SetPadPaused(bool paused)
 {
@@ -1561,7 +1579,7 @@ SplitScreen::EMenuCommand SplitScreen::MenuCommand(const char* command)
 {
     if (!g_player || !command) return MenuCommand_Allowed;
     for (const char* name : { "cl_controllersensitivity", "cl_invertController" })
-        if (!stricmp(command, name) && gEnv->pTimer) g_keepAt = gEnv->pTimer->GetAsyncTime().GetSeconds() + 0.5f;
+        if (!stricmp(command, name) && gEnv->pTimer) g_keepAt = SplitScreen::Seconds() + 0.5f;
     for (const char* name : { "SetVideoMode", "r_Fullscreen" })
         if (!stricmp(command, name)) return MenuCommand_Ignored;
     for (const char* name : { "LoadMod", "UnloadMOD", "LoadGame", "SaveGame", "DeleteSaveGame", "StartSingleplayerGame", "Restart",
@@ -1581,12 +1599,12 @@ void SplitScreen::AspectViewport(int& width, int& height)
 }
 
 namespace { float g_skipVoteSeen = -100; bool g_backHeldSinceVote = false; }
-void SplitScreen::NoteSkipVote() { g_skipVoteSeen = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0; }
+void SplitScreen::NoteSkipVote() { g_skipVoteSeen = gEnv->pTimer ? SplitScreen::Seconds() : 0; }
 // Every frame: BACK held for the skip vote may be let go only after the scene ended; that
 // release must not count as a tap that opens the menu. Reserved while held, and 1 s after.
 void SplitScreen::UpdateBackHold()
 {
-    const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    const float now = gEnv->pTimer ? SplitScreen::Seconds() : 0;
     struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } state = {};
     const bool held = g_pad >= 0 && g_getState && g_getState(DWORD(g_pad), &state) == ERROR_SUCCESS && ((state.buttons & 0x0020) || TestBackDown());
     // The full-screen view stays a few seconds longer than the vote: the scene is not over for the players.
@@ -1606,7 +1624,7 @@ static bool PadPresent()
     static bool s_present = false;
     static float s_next = 0;
     static int s_pad = -1;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (now < s_next && s_pad == g_pad) return s_present;
     s_next = now + 0.5f;
     s_pad = g_pad;
@@ -1627,7 +1645,7 @@ bool SplitScreen::PadLost()
     const bool present = PadPresent();
     s_seen = s_seen || present;
     const bool lost = s_seen && !present;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (lost != s_lost)
     {
         s_since = now;
@@ -1675,7 +1693,7 @@ void SplitScreen::SetCinema(bool scene)
 {
     if (!g_player || !g_hasRect || !gEnv->pTimer) return;
     static float s_since = -1;
-    const float now = gEnv->pTimer->GetAsyncTime().GetSeconds();
+    const float now = SplitScreen::Seconds();
     if (scene == g_cinemaOn) { s_since = -1; return; }
     if (s_since < 0) { s_since = now; return; }
     if (now - s_since < (scene ? 0.3f : 1.0f)) return;
@@ -1747,7 +1765,7 @@ bool SplitScreen::TestClick(bool down)
 }
 bool SplitScreen::BackReserved()
 {
-    const float now = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime().GetSeconds() : 0;
+    const float now = gEnv->pTimer ? SplitScreen::Seconds() : 0;
     const bool reserved = g_backHeldSinceVote || now - g_skipVoteSeen < 3.0f;
     if (reserved) CryLogAlways("[SplitScreen] BACK belongs to the skip vote (held=%d, vote or scene view %.1f s ago)", g_backHeldSinceVote ? 1 : 0, now - g_skipVoteSeen);
     return reserved;
@@ -1780,7 +1798,7 @@ void SplitScreen::SetLobbyWaiting(bool waiting)
 {
     if (g_lobbyWaiting == waiting) return;
     g_lobbyWaiting = waiting;
-    g_lobbyEnded = waiting ? 0 : gEnv->pTimer->GetAsyncTime().GetSeconds();
+    g_lobbyEnded = waiting ? 0 : SplitScreen::Seconds();
     CryLogAlways("[SplitScreen] Lobby: waiting=%d", waiting ? 1 : 0);
     // The player cannot walk around the level while the others still load.
     if (IActionMapManager* maps = g_pGame->GetIGameFramework()->GetIActionMapManager())

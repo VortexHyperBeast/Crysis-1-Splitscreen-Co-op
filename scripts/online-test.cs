@@ -45,7 +45,10 @@ class T {
   Is(l.Take(0)==3,"place over a slow connection"); var w5=Udp(); watch.Restart(); int far=0; for(int i=0;i<10;i++) if(trip(w5,l,3,300)>0) far++; double each=watch.Elapsed.TotalMilliseconds/10; Is(far==10&&each>=78&&each<130,"round trip "+each.ToString("0")+" ms of 80");
   System.IO.File.WriteAllText(link,"0 0 20"); Thread.Sleep(500); w5.ReceiveTimeout=60; far=0; for(int i=0;i<300;i++) if(trip(w5,l,3,300)>0) far++; Is(far>150&&far<230,far+" of 300 round trips with 20 % lost each way (about 192)");
   System.IO.File.WriteAllText(link,"break 5"); Thread.Sleep(500); l.Free(3); Is(host.Take(new[]{3})==0,"left during a break: the host does not know yet"); Thread.Sleep(5500); Is(host.Take(new[]{3})==3,"it knows after the break"); l.Close(); System.IO.File.Delete(link);
-  Thread.Sleep(2100); var g2=new OnlineGuest(777,me,build,say); g2.Connect(3); host.Close(); Thread.Sleep(300); Is(g2.Ended,"host's goodbye");
+  // a guest's PC that crashed: silent, without a goodbye; its new launcher gets the places at once
+  host.Free(3); link=System.IO.Path.GetTempFileName(); System.IO.File.WriteAllText(link,"0 0 0"); var dead=new OnlineGuest(777,me,build,say); dead.Link=new TestLink(link,say); Thread.Sleep(400); dead.Connect(3); bool had=dead.Take(0)==3&&dead.Take(0)==4;
+  System.IO.File.WriteAllText(link,"break 60"); Thread.Sleep(500); var g2=new OnlineGuest(777,me,build,say); g2.Connect(3); Is(had&&g2.Take(0)==0,"another launcher on that PC is silent for a moment: still full"); Thread.Sleep(16500); Is(g2.Take(0)==3&&g2.Take(0)==4,"crashed and started again: its old places"); dead.Close(); System.IO.File.Delete(link);
+  host.Close(); Thread.Sleep(300); Is(g2.Ended,"host's goodbye");
   // somebody who tries codes
   host=new OnlineHost(777,build,say); string last=""; for(int i=0;i<8&&!last.Contains("Too many");i++){ last=Fails(()=>new OnlineGuest(1000+i,me,build,say).Connect(6))??"in"; }
   Is(last.Contains("Too many wrong codes"),"wrong codes one after the other: "+last); host.Close();
