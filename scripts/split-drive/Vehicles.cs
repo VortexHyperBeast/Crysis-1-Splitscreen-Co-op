@@ -58,6 +58,7 @@ public partial class Driver
 
     // ---- The game: <players> in splitscreen, all of them writing down what they have
 
+    string m_more = "";   // further options for the launcher
     void Together(string point, int players, Action test)
     {
         Point(point, () =>
@@ -75,7 +76,7 @@ public partial class Driver
                 foreach (SyncFile file in m_syncWindow) file.Delete();
                 m_scenes.Clear();
                 m_link = new Link { Name = "splitscreen" };
-                Play(players, "Horizontal", keys ? 1 : 0, (keys ? "x," : "") + m_pads.List(pads), "");
+                Play(players, "Horizontal", keys ? 1 : 0, (keys ? "x," : "") + m_pads.List(pads), m_more);
                 SkipByAll();
                 Settle();
                 Server("split_test sync 28800\r\nsplit_test safe 1");   // enemies are not what is tested here; older builds don't know "safe"
