@@ -147,25 +147,34 @@ public static class Win
         return FrontProcess() == process.Id;
     }
     // The window of one player, by the arguments that the launcher gave it. Player numbers are unique over both launchers.
-    // The list of Windows' programs is slow and can hang: it is asked once for each window, and not for longer than 15 seconds.
-    static readonly Dictionary<int, int> s_windows = new Dictionary<int, int>();
     public static Process Player(int player)
     {
-        int known;
-        if (s_windows.TryGetValue(player, out known))
-            try { Process still = Process.GetProcessById(known); if (still.ProcessName == "CrysisSplitScreen" && !still.HasExited) return still; } catch (Exception) { }
-        s_windows.Remove(player);
-        for (int i = 0; ; ++i)
-            try { Process found = Asked(player); s_windows[player] = found.Id; return found; }
-            catch (System.Management.ManagementException) { if (i >= 2) throw new NotRun("Windows does not say which window belongs to player " + player); }
-    }
-    static Process Asked(int player)
-    {
-        using (var search = new System.Management.ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'CrysisSplitScreen.exe'") { Options = { Timeout = TimeSpan.FromSeconds(15), ReturnImmediately = true, Rewindable = false } })
-            foreach (System.Management.ManagementBaseObject found in search.Get())
-                if (Regex.IsMatch("" + found["CommandLine"], @"-split_player\s+" + player + @"\b")) return Process.GetProcessById(Convert.ToInt32(found["ProcessId"]));
+        foreach (Process process in Process.GetProcessesByName("CrysisSplitScreen"))
+            if (Regex.IsMatch(CommandLine(process), @"-split_player\s+" + player + @"\b")) return process;
         throw new Fail("player " + player + " has no window");
     }
+    // Straight from Windows, "" = it does not say. Up to test185 this was asked through WMI, the only part of the driver that uses COM:
+    // light ended twice with an access violation in combase.dll at its third start, and a question once took very long.
+    public static string CommandLine(Process process)
+    {
+        IntPtr handle = OpenProcess(0x1000, false, process.Id);   // only to ask
+        if (handle == IntPtr.Zero) return "";
+        IntPtr text = IntPtr.Zero;
+        try
+        {
+            int length = 0;
+            NtQueryInformationProcess(handle, 60, IntPtr.Zero, 0, out length);   // 60 = the command line, a UNICODE_STRING with its text behind it
+            if (length <= 0) return "";
+            text = Marshal.AllocHGlobal(length);
+            if (NtQueryInformationProcess(handle, 60, text, length, out length) != 0) return "";
+            IntPtr letters = Marshal.ReadIntPtr(text, IntPtr.Size);
+            return letters == IntPtr.Zero ? "" : Marshal.PtrToStringUni(letters, (ushort)Marshal.ReadInt16(text) / 2);
+        }
+        finally { Marshal.FreeHGlobal(text); CloseHandle(handle); }
+    }
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int process);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process, int what, IntPtr text, int length, out int needed);
     public static void Shift(bool down) { keybd_event(0x10, 0x2A, down ? 0u : 2u, UIntPtr.Zero); }
 
     // What lies on top at the middle of a view: "" = a game window of just this place and size.

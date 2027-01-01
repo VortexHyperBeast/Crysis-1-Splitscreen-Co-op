@@ -48,7 +48,7 @@ public class Pads : IDisposable
         }
     }
     // A pad that is taken out stays in memory, and its finalizer never runs: ViGEm's own code may still call it (rumble), and a call into
-    // something that is gone ends this program without a word. Likely why light ended at its third start (test182, test185), not proven.
+    // something that is gone would end this program without a word.
     static readonly List<IXbox360Controller> s_old = new List<IXbox360Controller>();
     public void Unplug(int slot)
     {

@@ -46,7 +46,7 @@ $library = Get-ChildItem -LiteralPath $ViGEm -Recurse -Filter 'Nefarius.ViGEm.Cl
     Sort-Object @{ Expression = { if ($_.DirectoryName -match '\\net4') { 0 } elseif ($_.DirectoryName -match 'netstandard') { 1 } else { 2 } } } | Select-Object -First 1
 if (-not $library) { throw "Nefarius.ViGEm.Client.dll is not in $ViGEm" }
 [void][Reflection.Assembly]::LoadFrom($library.FullName)
-$references = @($library.FullName, 'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Management.dll', 'System.Windows.Forms.dll')
+$references = @($library.FullName, 'System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll')
 if ($library.DirectoryName -match 'netstandard') { $references += [Reflection.Assembly]::Load('netstandard, Version=2.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51').Location }
 Add-Type -Path (Get-ChildItem (Join-Path $PSScriptRoot 'split-drive') -Filter '*.cs' | ForEach-Object { $_.FullName }) -ReferencedAssemblies $references
 if ($Group -contains 'all') { $Group = @('setup', 'skips', 'scopes', 'session', 'start') }

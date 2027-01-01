@@ -41,9 +41,7 @@ class Recorder : IDisposable
     {
         string name = process.ProcessName;
         if (name.Equals("CrysisHeadlessServer", StringComparison.OrdinalIgnoreCase)) return "server";
-        string line = "";
-        using (var search = new System.Management.ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process WHERE ProcessId = " + process.Id))
-            foreach (System.Management.ManagementBaseObject found in search.Get()) line = "" + found["CommandLine"];
+        string line = Win.CommandLine(process);
         Match player = Regex.Match(line, @"-split_player\s+(\d)");
         if (player.Success) return "player " + player.Groups[1].Value;
         return name + (line.IndexOf("-TestData B") >= 0 ? " B" : "");

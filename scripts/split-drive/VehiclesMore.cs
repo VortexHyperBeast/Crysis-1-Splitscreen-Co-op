@@ -407,9 +407,7 @@ public partial class Driver
     }); }
     static bool LauncherOf(Process process, string argument)
     {
-        using (var search = new System.Management.ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process WHERE ProcessId = " + process.Id))
-            foreach (System.Management.ManagementBaseObject found in search.Get()) return ("" + found["CommandLine"]).Contains(argument);
-        return false;
+        return Win.CommandLine(process).Contains(argument);
     }
 }
 }
