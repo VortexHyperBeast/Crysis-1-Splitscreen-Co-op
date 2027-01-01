@@ -356,6 +356,7 @@ public partial class Driver
     // X, and where are they then? "" = beside it on the ground, or in the water.
     string Stands(int p, Thing vehicle, out string where)
     {
+        Log getsOut = ServerNow();
         Use(p);
         Thread.Sleep(3000);
         Log log = ServerNow();
@@ -365,6 +366,9 @@ public partial class Driver
             Number(at.Groups[6].Value) < -1 && Number(at.Groups[5].Value) > 3 ? "is UNDER the ground" : Number(at.Groups[5].Value) > 2 && Number(at.Groups[7].Value) < 0.2 ? "hangs " + at.Groups[5].Value + " m above the floor" : "";
         // On the deck of a boat is a place to stand; on the roof of anything else it is not.
         if (bad == "" && at.Groups[8].Value == "2" && vehicle.Kind != "sea") bad = "stands ON it";
+        // The server's safety net (UpdateGotOut) must not hide why it was needed.
+        Match net = getsOut.First(@"VEHICLE exit: Player" + p + @" is in or under [^\r\n]*");
+        if (bad == "" && net != null) bad = "was IN or UNDER it, only the safety net put them beside it (" + net.Value + ")";
         where = (bad == "" && at.Groups[8].Value == "2" ? "on its deck" : bad == "" ? "fine, " + at.Groups[4].Value + " m from it" + (Number(at.Groups[7].Value) > 0.2 ? ", swims" : "") : bad);
         return bad;
     }
