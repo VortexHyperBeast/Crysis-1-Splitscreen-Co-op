@@ -25,6 +25,6 @@ jobs:
           gh release create v0.8.0 "$RUNNER_TEMP/CrysisSplitScreen-0.8.0.zip" --prerelease \
             --target 0610fc48892a9b0a48abf41c4e5ebdb4c4ac849c \
             --title "Crysis 1 Splitscreen Online Co-op 0.8.0" --notes-file docs/release/RELEASE_NOTES-0.8.0.md
-      - name: New titles for the test builds
+      - name: New titles for the test builds (second run, the first stopped after 8)
         shell: pwsh
         run: ./scripts/rename-releases.ps1 -Apply
