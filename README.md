@@ -1,4 +1,8 @@
 <p align="center">
+  <img src="docs/images/header.png" alt="Crysis: Splitscreen + Online Co-op" width="100%">
+</p>
+
+<p align="center">
   <img src="docs/images/banner.png" alt="Crysis Split-screen Co-op" width="100%">
 </p>
 
