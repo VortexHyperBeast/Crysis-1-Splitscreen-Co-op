@@ -26,6 +26,7 @@ fed by its own pad.
 - `Code/SplitLook.cpp/.h`: SUIT (American/Korean nanosuit, `PlayerN/suit.cfg`), sent with the name, each window changes the model itself (`Wear`); test `split_test suit 2 korean`, driver group `suit`.
 - `Code/SplitTurret.cpp/.h` + `cmake/PatchSplitTurret.cmake`: tank, APC, hovercraft: with two players one drives and looks freely, the lowest other seat has the turret and both guns (owner, 2027-01-01). Worked out every frame on every machine from who sits where; nothing is sent for it but the gunner's aim, as seen from the hull, in the look direction that goes out anyway. We turn the turret ourselves (`WriteAngles`) and own the guns' `IWeaponFiringLocator`; ask `SplitTurret::CurrentWeapon`, not `GetCurrentWeaponId`. Not with a soldier of the game at the wheel. Driver groups `turret`, `turretonline`. Hangs on `CCoopRules::PostUpdate` (its `Update` is the HUD's and never runs on the server). Asian_apc and US_hovercraft are in no chapter of the campaign (vehicle list of all ten): no test.
 - `scripts/syntax-check.sh <files>`: compile errors of our C++ in seconds on Linux (clang + the SDK + Microsoft's headers from NuGet). Run it before every push that builds.
+- `scripts/csharp-check.sh`: the same for the test driver and the launcher (C# 5, warnings as errors for the driver). Run it before every push that changes them.
 - `Code/SplitButtons.h`: the one place that turns a pad button into its name or symbol (BUTTON NAMES: XBOX / PLAYSTATION, `PlayerN/buttons.cfg`). Write hints as `SplitButtons::Hint("{A}  SELECT")`, never the letter itself; the game's own hints go through it in PatchObjectives.cmake (HUDTextEvents).
 - `Code/SplitPads.h` (each player's buttons, no engine types), `Code/SplitControlsPage.h` (page CONTROLS, no engine types), `Code/SplitControls.cpp/.h` (between pad and game: the player's buttons become the game's pad at the end of `SplitXInputGetState`; actions without a pad button are raised directly). Kept in `PlayerN/controls.cfg` (player's place, not the pad). In snippets ask `SplitControls::GamePadDown`, not `PadButtonDown`. Test: `scripts/controls-test.cpp`; driver group `controls`; `docs/controls-check.md`. Pictures: `Mod/Game/Textures/SplitScreen/*.dds`.
 - `cmake/Patch*.cmake` + `cmake/snippets/SplitPad*.inc`: source patches applied to SDK game code at build
@@ -37,6 +38,7 @@ fed by its own pad.
   server `-split_players N` (`-devmode` needed for Lua in commands.txt; the clients need it too then, else "Connection attempt timed out"; launcher adds it since test92).
 
 ## Test routine
+- **The test handheld is off limits since 2027-01-02 10:51Z, until the owner says otherwise.** All planned tests of test200 are done.
 - Test PC: an ROG Ally ("the test handheld") via Remote Control, Steam folder
   `C:\Program Files (x86)\Steam\steamapps\common\Crysis`. AMD GPU 1920x1080, no admin, no git. Its own pad = XInput slot 0.
 - Test with ViGEm virtual pads yourself; don't ask the owner to plug in pads.
@@ -74,7 +76,7 @@ fed by its own pad.
 - Online code 6 digits (their wish). 4 save slots. Buttons and suit are kept per player's place, not per pad. Aztec wears his mask (his body file has it). Car slower than 1.5 m/s: no damage to people beside it.
 
 ## Where details are
-- `docs/state-test173-199.md`: the newest builds, causes and repairs. `docs/state-test133-172.md`: split-screen, Steam start, controls page, online, per build. `docs/HISTORY.md`: up to test135. `CHANGELOG.md`: for players. `docs/online-check.md`, `docs/controls-check.md`: check lists.
+- `docs/state-test173-199.md`: the newest builds, causes and repairs. `docs/state-test133-172.md`: split-screen, Steam start, controls page, online, per build. `docs/HISTORY.md`: up to test135. `CHANGELOG.md`: for players. `docs/online-check.md`, `docs/controls-check.md`: check lists. `docs/bug-hunt/`: what is tested and what is not, faults found by reading (2026-12-31, mostly repaired since).
 - Start from Steam: `Code/Start` = `avifil32.dll` beside the game's exe, starts `CrysisCoopLauncher.exe -FromGame`; SHIFT = normal game.
 - Player 1 = host: when they quit, all quit; a crash or a lost pad is not quitting. Players 2-4 drop in and out.
 - Online: only the launchers talk between PCs (`Code/Launcher/Online.cs`, one UDP port on the host, 64087 first); server and windows stay on 127.0.0.1. Split-screen alone opens no port to other PCs. Launcher and menu talk by files (`lobby.cfg`, `lobby-ask.txt`, `online-notice.txt`).
