@@ -14,6 +14,7 @@ fed by its own pad.
 - Push = build. `.github/workflows/splitscreen.yml` runs on every push (windows-latest, pinned c1-mod-sdk, x64 Release)
   and publishes pre-release `CrysisSplitScreen-<version>-testN` (N = run number) with `CrysisCoop.pdb` in the zip.
 - **Versions (owner, 2027-01-02): test200 is 0.8.0, every later update for players counts up: 0.8.1, 0.8.2 ...** Test builds on the way are `CrysisSplitScreen-0.8.1-testN` (N goes on counting). After a version is out, raise the number in four files: `splitscreen.yml`, `Code/Launcher/AssemblyInfo.cs`, `Code/Launcher/app.manifest`, `Code/Start/start.rc`; the build checks them. 0.8.0's own exe details still say 0.1.0 (the tested files, not built again).
+- The pre-releases up to test200 keep `0.1.0` in tag, link and zip name (links in use); only their titles become 0.8.0, by the owner with `scripts/rename-releases.ps1`.
 - Releases by hand are refused to Claude's sessions (403): the owner clicks them. Text: `docs/release/RELEASE_NOTES-<version>.md`.
 - Use `[skip ci]` in the commit message when no build is wanted. Batch fixes per build.
 - Owner does not build locally. Packaging fails if game files (.pak/.gfx/.swf) would be included.
