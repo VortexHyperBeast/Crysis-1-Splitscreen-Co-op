@@ -36,6 +36,7 @@ param(
     [ValidateSet('setup', 'front', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'starts', 'freshauto', 'back', 'names', 'suit', 'squad', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'engine', 'speed', 'light', 'lightback', 'graphics', 'edge', 'edgeonline', 'tour', 'long', 'endurance', 'enduronline', 'chapters', 'chapters1', 'harbor', 'fresh', 'freshonline', 'between', 'stuck', 'gates', 'comeback', 'rate', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'turret', 'turretonline', 'count', 'onlinefaults', 'chat', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
     [string]$Out,
     [ValidateSet('village', 'rescue', 'harbor', 'tank', 'mine', 'core', 'ice', 'sphere', 'ascension', 'fleet')][string[]]$Levels = @(),
+    [string[]]$Vehicles = @(),   # only these, as Civ_speedboat (the groups that go through one of each class)
     [ValidateRange(1, 4)][int]$Players = 4,
     [ValidateSet('home', 'vpn', 'far')][string]$Connection = 'vpn',
     [ValidateRange(2, 120)][int]$Minutes = 5
@@ -54,6 +55,7 @@ Add-Type -Path (Get-ChildItem (Join-Path $PSScriptRoot 'split-drive') -Filter '*
 if ($Group -contains 'all') { $Group = @('setup', 'skips', 'scopes', 'session', 'start') }
 $driver = New-Object SplitDrive.Driver($Crysis, $Out)
 $driver.Levels = [string[]]$Levels
+$driver.Kinds = [string[]]$Vehicles
 $driver.Count = $Players
 $driver.Minutes = $Minutes
 $driver.Connection = [Array]::IndexOf(@('home', 'vpn', 'far'), $Connection.ToLower())

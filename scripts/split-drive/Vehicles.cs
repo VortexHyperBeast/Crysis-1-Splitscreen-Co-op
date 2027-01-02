@@ -15,6 +15,7 @@ public partial class Driver
 {
     // From split-drive.ps1: only these levels (all if empty), and how many play.
     public string[] Levels = new string[0];
+    public string[] Kinds = new string[0];   // only these classes of vehicles
     public int Count = 4;
 
     class SeatOf { public int Number; public bool Driver, Gunner, Locked; public string Weapons, Label, Passenger; }
@@ -584,7 +585,7 @@ public partial class Driver
             foreach (int p in All) if (now[p].Vehicle != "none") { Use(p); Thread.Sleep(2000); }
             now = Spots();
             if (All.Any(p => now[p].Vehicle != "none")) { Result(at, "LOOK", "the chapter keeps the players in their vehicles: its other vehicles were not tried"); return; }
-            var fresh = Fresh(done, refused, level).ToList();
+            var fresh = Fresh(done, refused, level).Where(v => Kinds.Length == 0 || Kinds.Contains(v.Class, StringComparer.OrdinalIgnoreCase)).ToList();
             foreach (Thing vehicle in fresh)
             {
                 Thing one = vehicle;

@@ -5,6 +5,8 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 ## After test199 (compiled only)
 - Lost connections no longer use up the tries of a player whose game crashes later: both bring the player back by themselves.
 - A player who comes back over a very slow line gets five minutes instead of three, as long as the joining moves on.
+- When the driver gets out of a boat, the boat no longer knocks down somebody who swims beside it (seen on test199).
+- Who is down can no longer get into a vehicle, where nobody could help them.
 - After getting out under a tank's turned barrel nobody is moved aside for nothing.
 
 ## test199 (newest build; tested on one PC, online with two launchers and a made-up connection)

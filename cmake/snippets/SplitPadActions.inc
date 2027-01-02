@@ -1,3 +1,6 @@
+	// Who is down can only wait: USE still opened the vehicle beside them, and they bled out in its seat where nobody could help (test199).
+	if (activationMode == eAAM_OnPress && (actionId == actions.use || actionId == actions.xi_use) && SplitScreen::Enabled() && SplitScreen::Downed().shown)
+		return;
 	// Split-screen pad layout: left stick click = sprint, B = crouch (tap) / prone (hold 0.5 s),
 	// LB = binoculars, no push-to-talk. The action maps keep their bindings; the buttons of the
 	// game's pad tell which one raised an action. That pad is what SplitControls.cpp makes of the

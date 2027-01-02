@@ -123,6 +123,7 @@ public partial class Driver
         {
             string text = "";
             bool good = true;
+            Log hits = ServerNow();
             for (int round = 0; round < 3; ++round)
             {
                 Server("split_test beside " + pads[0] + " " + vehicle.Id + " 0 0.9 " + open[0]); Thread.Sleep(2500);
@@ -141,7 +142,37 @@ public partial class Driver
                 // For 3 s after getting out the server watches where they stand; putting them beside the door again is the test's doing, no player's.
                 Thread.Sleep(2000);
             }
+            // Nobody gets hurt by getting in and out (test199: the speedboat was tossed over whoever swam beside it).
+            foreach (int p in pads.Take(2))
+            {
+                string why = Why(hits, p);
+                if (why == "") continue;
+                good = false;
+                text += "player " + p + " HURT: " + why + "; ";
+                Server("split_test revive " + p);
+                Thread.Sleep(8000);
+            }
             Check(name + "two press X in the same moment", good, text);
+        });
+        if (vehicle.Kind == "land" && pads.Length > 0) Point(name + "X of a player who is down", () =>
+        {
+            int p = pads[0];
+            string beside = "split_test beside " + p + " " + vehicle.Id + " 0 0.9 " + open[0];
+            Server(beside); Thread.Sleep(2500);
+            Log log = ServerNow();
+            Server("split_test down " + p);
+            if (log.Wait("REVIVE down channel=", 5) == null) throw new NotRun("player " + p + " is not down: " + Line(log.Last("REVIVE skipped"), "no word"));
+            Thread.Sleep(1500);
+            Server(beside); Thread.Sleep(3500);   // facing the seat, as at the other checks
+            Use(p);
+            Thread.Sleep(3000);
+            string inside = Spots()[p].Vehicle;
+            bool good;
+            Server("split_test revive " + p);
+            string back = BackAgain(new[] { p }, 60, out good);
+            Thread.Sleep(6000);
+            if (Spots()[p].Vehicle != "none") { Use(p); Thread.Sleep(3000); }
+            Check(name + "X of a player who is down", inside == "none" && good, (inside == "none" ? "stays on the ground" : "GOT INTO " + inside) + "; " + back);
         });
         Point(name + "20 changes of seats", () =>
         {

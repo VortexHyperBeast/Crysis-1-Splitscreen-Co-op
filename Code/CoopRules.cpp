@@ -6066,6 +6066,9 @@ bool CCoopRules::OnCollision(const SGameCollision& event)
         // Just out of it and still in it or under it: UpdateGotOut puts them beside it, and until then it does not crush them.
         const auto out = vehicle ? m_justOut.find(player->GetEntityId()) : m_justOut.end();
         if (out != m_justOut.end() && out->second.vehicle == vehicle->GetEntityId() && vehicle->GetStatus().speed < 6) return false;
+        // A boat that nobody steers: when its driver gets out, the physics push boat and body apart and toss the boat over whoever swims beside
+        // it (test199: 725 damage, down at once). Nobody ran them over.
+        if (vehicle && !vehicle->GetDriver() && Afloat(*vehicle)) return false;
         pe_status_dynamics car, body;
         // vloc = at the moment of contact: a car that has just been stopped by the hit still counts.
         const Vec3* contact = event.pCollision->vloc;

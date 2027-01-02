@@ -222,6 +222,7 @@ void UpdateSeating(float now)
         IVehicleSeat* seat = vehicle ? vehicle->GetSeatById(wish.seat) : nullptr;
         string why;
         if (!actor || actor->GetHealth() <= 0) why = "the player is gone or dead";
+        else if (CCoopRevive::Downed(it->first)) why = "the player is down";
         else if (!seat || vehicle->IsDestroyed()) why = "no such seat";
         else if (wish.step == 0)
         {
