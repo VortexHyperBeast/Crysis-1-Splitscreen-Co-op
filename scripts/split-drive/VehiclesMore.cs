@@ -161,7 +161,7 @@ public partial class Driver
         // The game's own keys: 1 to 5 choose a seat, C goes on to the next. What a pad has for it is in the player's log.
         if (m_online) Point(name + "seat keys 1 to 5", () =>
         {
-            string text = Seat(vehicle, new Dictionary<int, int> { { 1, open[0] } });
+            string text = Put(1, vehicle, open[0]);   // whoever sits there changes places
             if (text != "") throw new NotRun(text);
             int moved = 0;
             foreach (int number in open.Skip(1).Concat(open.Take(1)).Where(n => n <= 5))

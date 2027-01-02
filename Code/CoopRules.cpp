@@ -2185,8 +2185,14 @@ void CCoopRules::UpdateGotOut()
         // barrel were moved on test197. What counts is the vehicle at the body itself, or so low above it that nobody can stand there.
         IPhysicalEntity* hull = entity->GetPhysics();
         const Vec3 feet = player->GetEntity()->GetWorldPos(), chest = feet + Vec3(0, 0, 0.9f);
-        bool close = false;
-        for (const Vec3& way : { Vec3(0, 0, 1), Vec3(0.25f, 0, 0), Vec3(-0.25f, 0, 0), Vec3(0, 0.25f, 0), Vec3(0, -0.25f, 0) })
+        // Above the head (from 1.6 m on) it counts only if there is some of it below the chest too: a tank's barrel does no harm (test197, test198).
+        auto upright = [&](const Vec3& way)
+        {
+            ray_hit hit;
+            return hull && (gEnv->pPhysicalWorld->RayTraceEntity(hull, chest, way, &hit) || gEnv->pPhysicalWorld->RayTraceEntity(hull, chest + way, -way, &hit));
+        };
+        bool close = upright(Vec3(0, 0, 0.7f)) || (upright(Vec3(0, 0, 1)) && upright(Vec3(0, 0, -0.8f)));
+        for (const Vec3& way : { Vec3(0.25f, 0, 0), Vec3(-0.25f, 0, 0), Vec3(0, 0.25f, 0), Vec3(0, -0.25f, 0) })
         {
             ray_hit hit;
             close = close || (hull && (gEnv->pPhysicalWorld->RayTraceEntity(hull, chest, way, &hit) || gEnv->pPhysicalWorld->RayTraceEntity(hull, chest + way, -way, &hit)));
