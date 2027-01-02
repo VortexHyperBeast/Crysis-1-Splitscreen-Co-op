@@ -370,6 +370,7 @@ private:
         // The vehicle and seat they were in, for a player who leaves and joins the running level again.
         EntityId vehicle = 0;
         TVehicleSeatId seat = 0;
+        bool seatLeft = false;   // out of it since the last look, see UpdateAliveInventory
     };
     struct SavePoint
     {

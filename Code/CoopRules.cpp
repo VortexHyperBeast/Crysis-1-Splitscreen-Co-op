@@ -5653,6 +5653,7 @@ void CCoopRules::UpdateAliveInventory()
         CActor* actor = GetActorByChannelId(channel);
         if (!actor || !actor->GetInventory() || actor->GetHealth() <= 0 || actor->GetSpectatorMode() ||
             CCoopRevive::Downed(actor->GetEntityId())) continue;
+        const SavedPlayer before = m_aliveInventory[channel];
         SavedPlayer& saved = m_aliveInventory[channel] = SaveInventory(actor);
         saved.name = actor->GetEntity()->GetName();
         if (IVehicle* vehicle = actor->GetLinkedVehicle())
@@ -5660,7 +5661,16 @@ void CCoopRules::UpdateAliveInventory()
             {
                 saved.vehicle = vehicle->GetEntityId();
                 saved.seat = seat->GetSeatId();
+                continue;
             }
+        // Whoever leaves the game is taken out of the vehicle a moment before they are gone. A look just then forgot the seat they
+        // come back for (test197: the driver of a tank came back 487 m from it). So the seat is kept for one more look.
+        if (before.vehicle && !before.seatLeft)
+        {
+            saved.vehicle = before.vehicle;
+            saved.seat = before.seat;
+            saved.seatLeft = true;
+        }
     }
 }
 
