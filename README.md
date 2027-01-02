@@ -14,12 +14,12 @@
 </p>
 
 <p align="center">
-  <a href="../../releases"><img src="https://img.shields.io/github/v/release/VortexHyperBeast/Crysis-1-Splitscreen-Co-op?include_prereleases&label=download&style=for-the-badge" alt="Download"></a>
+  <a href="../../releases/tag/v0.8.0"><img src="https://img.shields.io/badge/download-v0.8.0%20beta-27f2f8?style=for-the-badge" alt="Download v0.8.0 beta"></a>
   <a href="../../actions"><img src="https://img.shields.io/github/actions/workflow/status/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/splitscreen.yml?style=for-the-badge&label=build" alt="Build"></a>
 </p>
 
-> **Status: test builds, no official release yet.** The newest build is
-> **test200**, on the [Releases](../../releases) page as a pre-release.
+> **Status: version 0.8.0 (beta), a pre-release.** Download it from the
+> [v0.8.0 release](../../releases/tag/v0.8.0); later updates will be 0.8.1 and up.
 > What was really tried:
 > - **Split-screen** with 2, 3 and 4 virtual pads on one PC (a ROG Ally at 1080p),
 >   through all 11 chapters and every vehicle, checked by test scripts.
@@ -74,7 +74,7 @@
 - **Swap pads while playing**: drag them between the views in the pause menu.
 - **Fits your screen**: the views follow the resolution Windows is set to, and
   text and HUD grow with it.
-- **Online co-op (new, test build)**: ONLINE CO-OP in the main menu. The host
+- **Online co-op (new)**: ONLINE CO-OP in the main menu. The host
   opens a lobby with a 6-digit code, friends JOIN from other PCs on the same home
   network or a VPN, and the host picks chapter and difficulty and starts. Up to 4
   players in total, split-screen players can mix in. Only tried with two copies
@@ -103,7 +103,7 @@
 
 ## Install
 
-1. Download `CrysisSplitScreen-public.zip` from the newest build on the [Releases](../../releases) page (currently test200).
+1. Download [`CrysisSplitScreen-0.8.0.zip`](../../releases/download/v0.8.0/CrysisSplitScreen-0.8.0.zip) from the [v0.8.0 release](../../releases/tag/v0.8.0).
 2. Drag everything in it into your Crysis folder, the one that contains `Bin32`
    and `Bin64`. In Steam: right-click Crysis > Manage > Browse local files.
 3. Press **PLAY** in Steam. If Steam asks what to start, pick **Play Crysis**; the
