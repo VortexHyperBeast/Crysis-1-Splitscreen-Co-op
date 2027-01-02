@@ -166,6 +166,16 @@ public partial class Driver
         {
             string text = Put(1, vehicle, open[0]);   // whoever sits there changes places
             if (text != "") throw new NotRun(text);
+            // A key does nothing where somebody sits: in a tank with two seats and in the speedboat all were taken (test199), no key could
+            // do anything. So others get out until one seat that has a key is free.
+            int[] keyed = open.Where(n => n <= 5).ToArray();
+            Func<int[]> others = () => { Spot[] sit = Spots(); return All.Where(p => p != 1 && sit[p].Vehicle == vehicle.Name && keyed.Contains(sit[p].Seat)).ToArray(); };
+            for (int[] aboard = others(); aboard.Length > 0 && aboard.Length > keyed.Length - 2; aboard = others())
+            {
+                Use(aboard[0]);
+                Thread.Sleep(3000);
+                if (others().Length >= aboard.Length) throw new NotRun("player " + aboard[0] + " does not get out, no seat is free");
+            }
             int moved = 0;
             foreach (int number in open.Skip(1).Concat(open.Take(1)).Where(n => n <= 5))
             {
