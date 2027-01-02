@@ -89,6 +89,9 @@ public partial class Driver
         if (vehicle.Kind != "air") SeatAgain(name + "a passenger leaves and comes back while it drives", vehicle, other, seat, false, true);
         SeatAgain(name + "the driver leaves and comes back", vehicle, driver, vehicle.Wheel.Number, false, false);
         SeatAgain(name + "a passenger's window is killed", vehicle, other, seat, true, false);
+        // With a pilot who touches nothing a helicopter slides along at about 3 m/s: after four minutes it was 600 m away, over a
+        // valley, and they got out 95 m above the ground (test199). So back to its place first, with everybody in it.
+        if (vehicle.Kind == "air") { Server("split_test place " + vehicle.Id + " crew"); Thread.Sleep(5000); }
         AllOut(name + "get out", vehicle);
     }
     void VehicleBackGroup() { Together("vehback start", Count, () => VehicleTour("vehback", BackChecks)); }
