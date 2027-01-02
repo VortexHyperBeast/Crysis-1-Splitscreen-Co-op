@@ -23,7 +23,11 @@ foreach ($line in $all) {
     Write-Host "$name  ->  $new"
     ++$count
     if ($Apply) {
-        gh api -X PATCH "$repo/releases/$id" -f "name=$new" --silent
+        foreach ($wait in 5, 20, 60, 0) {   # GitHub sometimes sends an empty answer
+            gh api -X PATCH "$repo/releases/$id" -f "name=$new" --silent
+            if ($LASTEXITCODE -eq 0 -or $wait -eq 0) { break }
+            Start-Sleep -Seconds $wait
+        }
         if ($LASTEXITCODE -ne 0) { throw "GitHub refused $name; $($count - 1) are done. Run it again to go on." }
         Start-Sleep -Milliseconds 800   # GitHub asks for about one change a second
     }
