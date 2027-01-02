@@ -19,7 +19,7 @@ foreach ($line in $all) {
     if ($name -notmatch '^CrysisSplitScreen-0\.1\.0-test(\d+)$') { continue }
     $number = [int]$Matches[1]
     if ($number -gt 200) { continue }
-    $new = if ($number -eq 200) { 'Crysis 1 Splitscreen Online Co-op 0.8.0' } else { "CrysisSplitScreen-0.8.0-test$number" }
+    $new = "CrysisSplitScreen-0.8.0-test$number"
     Write-Host "$name  ->  $new"
     ++$count
     if ($Apply) {
