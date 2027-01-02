@@ -32,19 +32,23 @@
 
 ## Screenshots
 
-<p align="center"><img src="docs/images/menu_setup.jpg" alt="The in-game SPLITSCREEN CO-OP setup screen with three players joined" width="100%"><br><em>The in-game setup screen: pads join with START and are dragged between the views.</em></p>
+<p align="center"><img src="docs/images/4p_jungle.jpg" alt="Four players in the jungle of Contact, one view each" width="100%"><br><em>Four players, one screen: every player has their own view, pad and HUD.</em></p>
 
 | 2 players, top/bottom | 2 players, side by side |
 |---|---|
 | ![2 players top/bottom](docs/images/shot_2p_horizontal.jpg) | ![2 players side by side](docs/images/shot_2p_vertical.jpg) |
 
-| 3 players | 4 players |
+| 3 players | Tank: one drives, one has the turret |
 |---|---|
-| ![3 players](docs/images/shot_3p.jpg) | ![4 players](docs/images/shot_4p.jpg) |
+| ![3 players](docs/images/shot_3p.jpg) | ![Four players with tanks, one drives and one aims the turret](docs/images/tanks.jpg) |
 
-| Pause menu: name, suit, controls | Online lobby with chat |
+| Each player flies their own VTOL | Own weapon setup per player |
 |---|---|
-| ![Pause menu with name, suit and controls](docs/images/pause_menu.jpg) | ![Online lobby with three players and chat](docs/images/lobby.jpg) |
+| ![Four players in their own VTOLs](docs/images/vtol.jpg) | ![Weapon customization in the split views](docs/images/weapon_customization.jpg) |
+
+| Pause menu: name, suit, controls and the player list | Online lobby with chat |
+|---|---|
+| ![Pause menu with player list](docs/images/player_options.jpg) | ![Online lobby with three players and chat](docs/images/lobby.jpg) |
 
 <p align="center"><img src="docs/images/controls.jpg" alt="The per-player CONTROLS page with Xbox and PlayStation pictures" width="100%"><br><em>Every player edits their own controls, with Xbox or PlayStation button names.</em></p>
 
