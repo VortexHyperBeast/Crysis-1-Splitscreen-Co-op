@@ -2181,11 +2181,12 @@ void CCoopRules::UpdateGotOut()
         entity->GetLocalBounds(box);
         const Vec3 at = entity->GetWorldTM().GetInverted().TransformPoint(player->GetEntity()->GetWorldPos());
         if (at.x < box.min.x + 0.15f || at.x > box.max.x - 0.15f || at.y < box.min.y + 0.15f || at.y > box.max.y - 0.15f || at.z > box.max.z - 0.5f || at.z < box.min.z - 2) continue;
-        // A helicopter's box holds the rotor and the wings: what counts is something of the vehicle right at the body.
+        // The box also holds a rotor, wings and a barrel turned to the side: people who stood well beside a helicopter or under a tank's
+        // barrel were moved on test197. What counts is the vehicle at the body itself, or so low above it that nobody can stand there.
         IPhysicalEntity* hull = entity->GetPhysics();
-        const Vec3 feet = player->GetEntity()->GetWorldPos(), chest = feet + Vec3(0, 0, 1);
+        const Vec3 feet = player->GetEntity()->GetWorldPos(), chest = feet + Vec3(0, 0, 0.9f);
         bool close = false;
-        for (const Vec3& way : { Vec3(0, 0, 3), Vec3(1, 0, 0), Vec3(-1, 0, 0), Vec3(0, 1, 0), Vec3(0, -1, 0) })
+        for (const Vec3& way : { Vec3(0, 0, 1), Vec3(0.25f, 0, 0), Vec3(-0.25f, 0, 0), Vec3(0, 0.25f, 0), Vec3(0, -0.25f, 0) })
         {
             ray_hit hit;
             close = close || (hull && (gEnv->pPhysicalWorld->RayTraceEntity(hull, chest, way, &hit) || gEnv->pPhysicalWorld->RayTraceEntity(hull, chest + way, -way, &hit)));
@@ -5652,6 +5653,7 @@ void CCoopRules::UpdateAliveInventory()
         CActor* actor = GetActorByChannelId(channel);
         if (!actor || !actor->GetInventory() || actor->GetHealth() <= 0 || actor->GetSpectatorMode() ||
             CCoopRevive::Downed(actor->GetEntityId())) continue;
+        const SavedPlayer before = m_aliveInventory[channel];
         SavedPlayer& saved = m_aliveInventory[channel] = SaveInventory(actor);
         saved.name = actor->GetEntity()->GetName();
         if (IVehicle* vehicle = actor->GetLinkedVehicle())
@@ -5659,7 +5661,16 @@ void CCoopRules::UpdateAliveInventory()
             {
                 saved.vehicle = vehicle->GetEntityId();
                 saved.seat = seat->GetSeatId();
+                continue;
             }
+        // Whoever leaves the game is taken out of the vehicle a moment before they are gone. A look just then forgot the seat they
+        // come back for (test197: the driver of a tank came back 487 m from it). So the seat is kept for one more look.
+        if (before.vehicle && !before.seatLeft)
+        {
+            saved.vehicle = before.vehicle;
+            saved.seat = before.seat;
+            saved.seatLeft = true;
+        }
     }
 }
 

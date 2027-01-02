@@ -439,6 +439,10 @@ public partial class Driver
                     Server("split_test speed " + driver);
                     Thread.Sleep(1500);
                     text += "; the server: " + Line(speed.Last(@"\[SplitTest\] (?i:speed)"), "nothing about its speed") + "; the driver's window: " + Line(m_player[driver].Last(@"\[SplitTest\] (?i:speed)"), "nothing");
+                    // What is in its way (test197: both tanks of the chapter's start, once each, after their guns had turned).
+                    Thing stuck = Again(vehicle);
+                    Thing beside = Vehicles().Where(v => v.Id != vehicle.Id).OrderBy(v => Moved(stuck, v)).FirstOrDefault();
+                    text += "; it stands " + Text(Moved(vehicle, stuck)) + " m from where the drive began; the nearest vehicle: " + (beside == null ? "none" : beside + ", " + Text(Moved(stuck, beside)) + " m") + (vehicle.Kind == "air" ? "" : "; picture " + Shot("stuck"));
                 }
             }
             after = Spots();

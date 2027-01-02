@@ -51,6 +51,8 @@ public partial class Driver
                 if (bad != "") throw new NotRun(bad);
                 m_pads.LeftStick(Slot(driver), 0.7, 0.6);   // in circles, all the time
             }
+            Log since = ServerNow();   // the line about the seat must be of this time (test197 showed another player's)
+            Spot[] first = Spots();
             try { AwayAndBack(player, killed); }
             finally { if (driving) m_pads.LeftStick(Slot(driver), 0, 0); }
             Thread.Sleep(4000);
@@ -59,7 +61,14 @@ public partial class Driver
             bool same = Same(name, vehicle, () => Thread.Sleep(2000), out windows);
             bool inside = now[player].Vehicle == vehicle.Name;
             string text = "player " + player + " was on seat " + seat + ", is " + (inside ? "on seat " + now[player].Seat : now[player].Vehicle == "none" ? "ON FOOT, " + Text(Way(now[player], now[driver])) + " m from player " + driver : "in " + now[player].Vehicle) +
-                ", holds " + Hands(player) + "; server: " + Line(m_server.Last(@"\[SplitScreen\] rejoin: player \d+ (back in|gets a seat)"), "no line about a seat") + "; " + windows;
+                ", holds " + Hands(player) + "; server: " + Line(since.Last(@"\[SplitScreen\] rejoin: player \d+ (back in|gets a seat)"), "no line about a seat") + "; " + windows;
+            if (!inside)
+            {
+                Thing car = null;
+                try { car = Again(vehicle); } catch (Exception) { }
+                text += "; before they left: " + string.Join(", ", All.Select(p => "player " + p + " " + (first[p].Alive ? first[p].Vehicle == "none" ? "on foot" : "seat " + first[p].Seat : "dead"))) +
+                    "; the vehicle now: " + (car == null ? "GONE" : car.Wreck ? "a wreck" : Text(Moved(vehicle, car)) + " m from where the group put it") + "; hits since then: " + string.Join(", ", All.Select(p => "player " + p + " " + (Why(since, p) == "" ? "none" : Why(since, p))));
+            }
             Check(name, inside && now[player].Alive && same, text);
         });
     }
@@ -126,6 +135,8 @@ public partial class Driver
                 good = good && !clash && !nobody;
                 text += "seats " + (one.Vehicle == vehicle.Name ? one.Seat.ToString() : "none") + " and " + (two.Vehicle == vehicle.Name ? two.Seat.ToString() : "none") + (clash ? " THE SAME" : "") + "; ";
                 foreach (int p in pads.Take(2)) if (now[p].Vehicle != "none") { Use(p); Thread.Sleep(2000); }
+                // For 3 s after getting out the server watches where they stand; putting them beside the door again is the test's doing, no player's.
+                Thread.Sleep(2000);
             }
             Check(name + "two press X in the same moment", good, text);
         });

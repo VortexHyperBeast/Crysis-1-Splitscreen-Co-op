@@ -14,9 +14,8 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 ## A window that stays between two chapters (tested on test194)
 - Once (test187, online, after 70 minutes) both windows of a guest did not follow into the next chapter and stayed like that. The cause is repaired (see above). Should it ever happen again, such a window now closes by itself once nothing has moved on for 10 seconds (the loading never counts) and comes back into the new chapter, with the player's weapons.
 
-## Coming back into a running online game over a slow line (compiled only)
-- It took about 100 seconds at 170 ms and 3 % loss, and on test194 to test196 the check above closed such a window again each time until the player stayed out. A window that was just opened now gets two minutes, and the launcher tries up to ten times.
-- The server now tells a joining window only the settings that differ, not every setting of the engine. That should make joining faster; not measured yet.
+## Coming back into a running online game over a slow line (tested on test197)
+- It takes 80 to 100 seconds at 170 ms and 3 % loss, and on test194 to test196 the check above closed such a window again each time until the player stayed out. A window that was just opened now gets two minutes, and the launcher tries up to ten times.
 
 - Vehicles that the level keeps hidden and brings out somewhere else now stand at the right place for a player who joins later (compiled only).
 
