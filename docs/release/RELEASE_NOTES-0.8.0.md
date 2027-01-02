@@ -1,6 +1,6 @@
 Play the whole Crysis (2007) campaign with 2 to 4 players: on one screen, online, or both mixed.
 
-**Install:** download `CrysisSplitScreen-public.zip` below, drag everything in it into your Crysis folder (the one with `Bin32` and `Bin64`), replace the files and press PLAY in Steam. The first start builds the co-op levels from your own game files. For the normal Crysis, hold SHIFT while you press PLAY.
+**Install:** download the zip below (`CrysisSplitScreen-0.8.0.zip` or `CrysisSplitScreen-public.zip`, the same file), drag everything in it into your Crysis folder (the one with `Bin32` and `Bin64`), replace the files and press PLAY in Steam. The first start builds the co-op levels from your own game files. For the normal Crysis, hold SHIFT while you press PLAY.
 
 **In it**
 - SPLITSCREEN CO-OP: 2 to 4 players on one PC, top/bottom, side by side, 3 views or quarters
