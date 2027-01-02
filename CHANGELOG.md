@@ -3,6 +3,7 @@
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
 ## Next (built into no test build yet, not tested)
+- VTOLs stay at the height where you let go of UP or DOWN on the D-pad, also while flying forward and turning, and come back to it after a hit. Before, they sank by themselves after any damage to the engine, when flying forward with the nose down, and when UP was held near the greatest height. The nose no longer changes the height: only UP and DOWN do.
 - Controllers no longer vibrate all the time while you sit in a vehicle with its engine running. In Onslaught, where everybody starts in a tank, all four did from the first second.
 - Controllers go quiet in the pause menu, in scenes, while down or dead, while a chapter loads, when leaving and after a crash.
 - Trying out VIBRATION on the setup screen's CONTROLS page stops by itself; the controller could go on vibrating.

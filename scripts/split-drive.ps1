@@ -25,6 +25,7 @@
 # turret (tank, APC, hovercraft: one drives and looks around, the other has the turret; needs 2 free controller places; about 5 minutes per vehicle, ends when
 # all three kinds had their turn), turretonline (the same with two launchers, -Connection),
 # rumble (Onslaught: how long each pad vibrates at the start, while driving, firing, in the pause menu, down, at a level change; 5 minutes),
+# hover (a VTOL keeps its height: let go, forward, turning, nose up and down, hit, at the ceiling; 2 controllers, 8 minutes),
 # chat (the text chat with two launchers and in the lobby, docs/chat-check.md),
 # onlinemenu (the ONLINE CO-OP menu by pad: HOST, waiting screen, CONTINUE, code, search, address), normal (the normal game with and without our files), steam (waits until PLAY is pressed in Steam).
 # Results: Crysis\_splittest\drive-<time>\RESULTS.txt, one line per point: PASS, FAIL, LOOK (a picture to look at) or NOT RUN.
@@ -34,7 +35,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Crysis,
     [Parameter(Mandatory = $true)][string]$ViGEm,
-    [ValidateSet('setup', 'front', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'starts', 'freshauto', 'back', 'names', 'suit', 'squad', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'engine', 'speed', 'light', 'lightback', 'graphics', 'edge', 'edgeonline', 'tour', 'long', 'endurance', 'enduronline', 'chapters', 'chapters1', 'harbor', 'fresh', 'freshonline', 'between', 'stuck', 'gates', 'comeback', 'rate', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'turret', 'turretonline', 'rumble', 'count', 'onlinefaults', 'chat', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
+    [ValidateSet('setup', 'front', 'skips', 'scopes', 'rifles', 'pictures', 'session', 'starts', 'freshauto', 'back', 'names', 'suit', 'squad', 'controls', 'buttons', 'quit', 'hang', 'pad', 'faults', 'online', 'onlinemenu', 'sync', 'far', 'farsplit', 'engine', 'speed', 'light', 'lightback', 'graphics', 'edge', 'edgeonline', 'tour', 'long', 'endurance', 'enduronline', 'chapters', 'chapters1', 'harbor', 'fresh', 'freshonline', 'between', 'stuck', 'gates', 'comeback', 'rate', 'vehlist', 'vehicles', 'vehdeath', 'vehback', 'vehonline', 'seats', 'latejoin', 'guns', 'turret', 'turretonline', 'rumble', 'hover', 'count', 'onlinefaults', 'chat', 'start', 'normal', 'steam', 'all')][string[]]$Group = @('all'),
     [string]$Out,
     [ValidateSet('village', 'rescue', 'harbor', 'tank', 'mine', 'core', 'ice', 'sphere', 'ascension', 'fleet')][string[]]$Levels = @(),
     [string[]]$Vehicles = @(),   # only these, as Civ_speedboat (the groups that go through one of each class)

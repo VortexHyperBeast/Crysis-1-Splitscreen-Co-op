@@ -20,7 +20,7 @@ if [ ! -d "$SDK/Code" ]; then
 fi
 mkdir -p "$TOOLS/names" "$TOOLS/gen"
 printf 'set(crysis_sdk_SOURCE_DIR %s)\nset(CMAKE_BINARY_DIR %s)\nset(CMAKE_CURRENT_SOURCE_DIR %s)\n' "$SDK" "$TOOLS/gen" "$R" > "$TOOLS/gen.cmake"
-for patch in Objectives Combat Actor SplitScreen SplitTurret; do echo "include($R/cmake/Patch$patch.cmake)"; done >> "$TOOLS/gen.cmake"
+for patch in Objectives Combat Actor SplitScreen SplitTurret Hover; do echo "include($R/cmake/Patch$patch.cmake)"; done >> "$TOOLS/gen.cmake"
 cmake -P "$TOOLS/gen.cmake"
 check() { (cd "$R"; clang-cl-18 /Zs /std:c++17 /EHsc /W0 -Wno-everything -ferror-limit=0 -fmsc-version=1911 --target=x86_64-pc-windows-msvc -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH \
     -D_CRT_SECURE_NO_WARNINGS -DNDEBUG -I"$TOOLS/names" -ICode -I"$TOOLS/gen/generated" -I"$SDK/Code/CryEngine/CryAction" -I"$SDK/Code/CryEngine/CryCommon" -I"$SDK/Code/Mod" -I"$SDK/Code/Mod/Menus" -I"$SDK/Code/Mod/HUD" \

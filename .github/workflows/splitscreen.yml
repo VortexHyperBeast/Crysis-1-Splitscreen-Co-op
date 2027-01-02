@@ -54,6 +54,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'controls-test does not compile.' }
           & build\controls-test.exe
           if ($LASTEXITCODE -ne 0) { throw 'controls-test failed.' }
+          # The height of a VTOL.
+          cl /nologo /std:c++17 /EHsc /W3 /WX /D_CRT_SECURE_NO_WARNINGS /ICode scripts/hover-test.cpp /Fo:build\ /Fe:build\hover-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'hover-test does not compile.' }
+          & build\hover-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'hover-test failed.' }
           # The chat: what a message may hold, limits, places on the screen, settings page.
           cl /nologo /std:c++17 /EHsc /W3 /WX /D_CRT_SECURE_NO_WARNINGS /ICode scripts/chat-test.cpp /Fo:build\ /Fe:build\chat-test.exe
           if ($LASTEXITCODE -ne 0) { throw 'chat-test does not compile.' }

@@ -293,6 +293,20 @@ void Stands(CActor* player, IVehicle* vehicle)
         player->GetLinkedVehicle() ? 1 : 0, inside ? 1 : 0, own.GetDistance(near_), floor ? at.z - hit.pt.z : 99.0f, at.z - ground, gEnv->p3DEngine->GetWaterLevel(&at) - at.z, Touches(vehicle, at));
 }
 
+// Real hits at the engine, until about a third of it is gone.
+void Hurt(IVehicle* vehicle)
+{
+    IVehicleComponent* engine = vehicle->GetComponent("Engine");
+    if (!engine) engine = vehicle->GetComponent("engine");
+    int hits = 0;
+    if (engine)
+        for (const float damage = max(1.0f, engine->GetMaxDamage() * 0.05f); hits < 20 && engine->GetDamageRatio() < 0.3f && !vehicle->IsDestroyed(); ++hits)
+            vehicle->OnHit(vehicle->GetEntityId(), 0, damage, vehicle->GetEntity()->GetWorldTM().TransformPoint(engine->GetBounds().GetCenter()), 1.0f, "normal", false);
+    IVehicleMovement* movement = vehicle->GetMovement();
+    CryLogAlways("[SplitTest] hurt: id=%u hits=%d engine=%.2f movement=%.2f vehicle=%.2f", unsigned(vehicle->GetEntityId()), hits, engine ? engine->GetDamageRatio() : -1.0f,
+        movement ? movement->GetDamageRatio() : -1.0f, vehicle->GetDamageRatio());
+}
+
 void Wreck(IVehicle* vehicle)
 {
     // A hit counts for the parts it reaches, and a vehicle's own place can lie outside all of them (under the hull).
@@ -410,6 +424,7 @@ bool VehicleCommand(const char* verb, const char* a, const char* b, const char* 
     if (!stricmp(verb, "edge") && *a) { if (CActor* actor = PlayerArg(a)) Edge(actor); return true; }
     if (!stricmp(verb, "vehicles")) { ListVehicles(); return true; }
     if (!stricmp(verb, "place") && *a) { if (IVehicle* vehicle = VehicleArg(a)) PlaceVehicle(vehicle, !stricmp(b, "crew"), !stricmp(b, "spot")); return true; }
+    if (!stricmp(verb, "hurt") && *a) { if (IVehicle* vehicle = VehicleArg(a)) Hurt(vehicle); return true; }
     if (!stricmp(verb, "wreck") && *a) { if (IVehicle* vehicle = VehicleArg(a)) Wreck(vehicle); return true; }
     if (!stricmp(verb, "fired") && *a)
     {
