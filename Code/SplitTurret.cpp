@@ -317,6 +317,15 @@ void StopAtWalls(IVehicle* vehicle, Turret& turret, float yaw, float pitch)
     CryLogAlways("[SplitScreen] TURRET of %s stops at a wall: %.1f of %.1f m free, yaw %.0f", vehicle->GetEntity()->GetName(), wanted, whole, RAD2DEG(yaw));
 }
 
+// Whoever was dropped from the game with a gun in hand is gone before they could let go of it (CItem::StopUse asks them): then
+// nobody could ever use it again, because the game gives a gun only to the next one when it is free.
+void Release(CWeapon* weapon, EntityId owner)
+{
+    if (!owner) return;
+    weapon->StopUse(owner);
+    if (weapon->GetOwnerId() == owner && !ActorOf(owner)) weapon->SetOwnerId(0);
+}
+
 // The guns of the driver's seat go to the gunner. Said again each frame: somebody who sits down at the wheel takes the sights back.
 void Claim(IVehicle* vehicle, Turret& turret, float now)
 {
@@ -329,7 +338,7 @@ void Claim(IVehicle* vehicle, Turret& turret, float now)
         {
             turret.nextClaim = now + 0.5f;
             weapon->StopFire();
-            if (weapon->GetOwnerId()) weapon->StopUse(weapon->GetOwnerId());
+            Release(weapon, weapon->GetOwnerId());
             weapon->StartUse(turret.aims);
         }
         if (weapon->GetFiringLocator() != &g_locator)
@@ -350,7 +359,7 @@ void GiveBack(IVehicle* vehicle, Turret& turret)
         if (!weapon) continue;
         weapon->StopFire();
         if (weapon->GetFiringLocator() == &g_locator) weapon->SetFiringLocator(gun.own);
-        if (weapon->GetOwnerId() == turret.aims) weapon->StopUse(turret.aims);
+        if (weapon->GetOwnerId() == turret.aims) Release(weapon, turret.aims);
         IVehicleSeat* seat = vehicle->GetWeaponParentSeat(gun.id);
         const EntityId sits = seat ? seat->GetPassenger() : 0;
         if (!vehicle->IsDestroyed() && ActorOf(sits) && !weapon->GetOwnerId()) weapon->StartUse(sits);

@@ -1411,7 +1411,8 @@ void UpdateBetween()
     }
     if (s_gone < 0) s_gone = now;
     INetChannel* net = framework->GetClientChannel();
-    if (framework->IsInLevelLoad()) s_loaded = true;
+    // A level loads in one go, and this may not run meanwhile: then the load is known by the long frame that it was.
+    if (framework->IsInLevelLoad() || passed > 3) s_loaded = true;
     if (!net || framework->IsInLevelLoad()) { s_still = 0; return; }
     static float s_look = 0;
     static bool s_serverLoads = false;
