@@ -176,7 +176,38 @@ public partial class Driver
     {
         SyncStart(a, b, guest, "Recovery");
         foreach (Link link in Links) { SetLink(link); ComeBack("comeback, " + link.Name); }
+        SetLink(Links[0]);
+        LostThenCrash(Path.Combine(b, "Player2"));
     }); }
+    // Three lost connections must not use up the tries of the first crash after them (until test199 the player then stayed out: "dropped out
+    // too often"). The connection is not really lost: player 4 leaves in the ordinary way, with the note of a lost connection in
+    // their folder, which is all that the launcher knows of one.
+    void LostThenCrash(string folder)
+    {
+        string name = "comeback after three lost connections and one crash";
+        Point(name, () =>
+        {
+            string took = "";
+            for (int i = 1; i <= 4; ++i)
+            {
+                string what = i < 4 ? "lost connection " + i : "the crash";
+                m_guest.Mark();
+                m_player[4].Need(@"\[SplitTest\] HANDS (?!no player|nothing)(\w+)", 30, "before " + what + " player 4 has nothing in the hands");
+                if (i < 4) { File.WriteAllText(Path.Combine(folder, "rejoin.txt"), "cause 0 connected 1 menu 0\n"); Leave(4); }
+                else Win.Player(4).Kill();
+                var watch = Stopwatch.StartNew();
+                Match gone = m_guest.Wait(@"Player 4 (dropped out[^\r\n]*|left[^\r\n]*)", 60);
+                if (gone == null) throw new NotRun("the guest's launcher did not see " + what);
+                if (gone.Value.Contains("left")) throw new NotRun("the launcher took " + what + " for leaving on purpose: nothing is tested");
+                if (gone.Value.Contains("too often")) throw new Fail("given up at " + what + ": " + gone.Value + "; before it:" + took);
+                m_player[4].Fresh(DateTime.UtcNow);
+                m_player[4].Need(@"\[SplitTest\] HANDS (?!no player|nothing)(\w+)", 180, "player 4 did not come back by themselves after " + what + ": " + Line(m_guest.Last("Player 4[^\\r\\n]*"), "no word"));
+                took += " " + what + " " + (int)watch.Elapsed.TotalSeconds + " s;";
+                Thread.Sleep(12000);
+            }
+            Check(name, true, "back by themselves after" + took);
+        });
+    }
     // Nothing gets through for a while. Then everybody is in the game again, by itself, and all have the same world.
     void Break(int seconds)
     {

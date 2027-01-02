@@ -2,6 +2,11 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## After test199 (compiled only)
+- Lost connections no longer use up the tries of a player whose game crashes later: both bring the player back by themselves.
+- A player who comes back over a very slow line gets five minutes instead of three, as long as the joining moves on.
+- After getting out under a tank's turned barrel nobody is moved aside for nothing.
+
 ## test199 (newest build; tested on one PC, online with two launchers and a made-up connection)
 - Passed: setup 9 of 9, skips 10 of 10, all vehicles of the tank chapter, one drives and one shoots (also online), leaving and coming back into every seat.
 - Known limits:

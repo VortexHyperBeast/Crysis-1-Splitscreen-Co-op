@@ -1440,8 +1440,9 @@ void UpdateBetween()
         limit = 0;
     }
     if (limit > 0 && s_serverLoads) { s_waited = s_still = 0; return; }   // it counts from when the server is in the new chapter
-    // Something moves all the time and still the chapter does not begin: three minutes are too long for any PC.
-    if (s_still < limit && s_waited < 180) return;
+    // Something moves all the time and still the chapter does not begin: three minutes are too long for any PC. A window that was just opened
+    // has more to do, and closing one that gets on means that it begins again from nothing: five minutes.
+    if (s_still < limit && s_waited < (s_played ? 180 : 300)) return;
     s_leaving = true;
     NoteExit("rejoin.txt", g_disconnectCause, true, false);
     CryLogAlways("[SplitScreen] The next chapter does not begin here after %.1f s, stood still for %.1f s %s loading (step %d, connection %d, code %d, objects %d): closing, asking to rejoin", s_waited, s_still, s_loaded ? "after its" : "before its", step[0], step[1], step[2], step[3]);
