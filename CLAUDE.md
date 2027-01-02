@@ -54,7 +54,7 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2027-01-02)
-- **Last build: test200** (0610fc4, build = driver, scans clean): https://github.com/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/releases/tag/CrysisSplitScreen-0.1.0-test200 . Passed there, no FAIL: `seats` with four vehicles of the tank chapter 31, `comeback` 4, `onlinefaults` 4, `between` over the VPN 4, setup 9, skips 10, `vehicles -Levels tank` 62 (safety net never needed), `turret` 34. `vehonline` over the VPN still running. On test199: `turretonline` 37 PASS, `vehback -Levels tank` 45 and 1 FAIL of the test's own, `sync` 25 and 3 FAIL (soldiers, see Known bugs).
+- **Last build: test200** (0610fc4, build = driver, scans clean): https://github.com/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/releases/tag/CrysisSplitScreen-0.1.0-test200 . Passed there, no FAIL: `seats` with four vehicles of the tank chapter 31, `comeback` 4, `onlinefaults` 4, `between` over the VPN 4, setup 9, skips 10, `vehicles -Levels tank` 62 (safety net never needed), `turret` 34. `vehonline` over the VPN, all its chapters: 152 PASS, 1 FAIL (below), no drop-outs. On test199: `turretonline` 37 PASS, `vehback -Levels tank` 45 and 1 FAIL of the test's own, `sync` 25 and 3 FAIL (soldiers, see Known bugs).
 - New in test200 and seen working: lost connections and crashes of a player counted apart; a boat without a driver hurts nobody (`OnCollision`); USE does nothing while down (`SplitPadActions.inc`). Compiled only, no test reaches them: a gun freed whose gunner is gone, a long frame counts as loading between chapters, 5 minutes for a just opened window that gets on.
 - Fallbacks: test199 (8882eca); without the shared turret test188 (178811b).
 - **Release candidate of split-screen alone: test153** (`release-0.1.0-beta` in the project files). The owner publishes; then `docs/release/README-main.md` and `THIRD_PARTY-main.md` go to `main`, after the owner's OK.
@@ -94,6 +94,7 @@ fed by its own pad.
 ## Known bugs (unfixed)
 - Soldiers of the game who stand still can be 2 to 4 m beside their place in a window until they walk: for players who joined later (Barnes, Sykes), or in all windows after a skipped scene (Townhall_Leader). Left: moving them by hand can break their scripted animations.
 - Coming back into a running game over a slow line (170 ms, 3 % lost) takes about 80 s; why is not known. No guesses at the variables again.
+- test200, once: the gunner who got out of the VTOL (rescue, VPN) stood on it instead of beside it; unhurt, nothing beside or above them. Walking off was not tried. Fine in the other VTOL rounds.
 - A helicopter whose pilot touches nothing slides along at about 3 m/s; not compared with the original.
 - Open, not seen since test176: Asian_helicopter's gun silent now and then (`GUN silent` names who refuses), First_Jeep's engine at 1.00 (`CAR ... engine damage set`).
 - Server thinks a bare-handed player holds a pistol; spare ammo can differ server vs client.

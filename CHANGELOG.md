@@ -8,7 +8,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - Lost connections no longer use up the tries of a player whose game crashes later: both bring the player back by themselves.
 - A player who comes back over a very slow line gets five minutes instead of three, as long as the joining moves on (compiled only, no test needed it).
 - After getting out under a tank's turned barrel nobody is moved aside for nothing.
-- Passed: getting in and out and changing seats, coming back, faults online, chapter changes over a made-up VPN, setup 9 of 9, skips 10 of 10, all vehicles of the tank chapter, one drives and one shoots. The long round of all vehicles online was still running when this was written.
+- Passed: getting in and out and changing seats, coming back, faults online, chapter changes over a made-up VPN, setup 9 of 9, skips 10 of 10, all vehicles of the tank chapter, one drives and one shoots. All vehicles of the chapters online over a made-up VPN: 152 points passed, nobody dropped out; once a player who got out of the VTOL stood on it instead of beside it.
 - Known limits:
   - Never tried: two real PCs, a real VPN, Windows' firewall question, a 4K screen, a whole campaign played by people.
   - Coming back into a running online game takes about 20 seconds at home, 50 over a VPN and 80 over a very slow line.
