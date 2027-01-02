@@ -3,6 +3,7 @@ name: Split-screen build
 on:
   push:
     branches: ['**']
+    paths-ignore: ['.github/workflows/release-once.yml']
   workflow_dispatch:
 
 permissions:
