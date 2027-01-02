@@ -2,21 +2,21 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## After test199 (compiled only)
-- Lost connections no longer use up the tries of a player whose game crashes later: both bring the player back by themselves.
-- A player who comes back over a very slow line gets five minutes instead of three, as long as the joining moves on.
-- When the driver gets out of a boat, the boat no longer knocks down somebody who swims beside it (seen on test199).
+## test200 (newest build; tested on one PC, online with two launchers and a made-up connection)
+- When the driver gets out of a boat, the boat no longer knocks down somebody who swims beside it (happened on test199; on test200 nobody was hurt in the same test).
 - Who is down can no longer get into a vehicle, where nobody could help them.
+- Lost connections no longer use up the tries of a player whose game crashes later: both bring the player back by themselves.
+- A player who comes back over a very slow line gets five minutes instead of three, as long as the joining moves on (compiled only, no test needed it).
 - After getting out under a tank's turned barrel nobody is moved aside for nothing.
-
-## test199 (newest build; tested on one PC, online with two launchers and a made-up connection)
-- Passed: setup 9 of 9, skips 10 of 10, all vehicles of the tank chapter, one drives and one shoots (also online), leaving and coming back into every seat.
+- Passed: getting in and out and changing seats, coming back, faults online, chapter changes over a made-up VPN, setup 9 of 9, skips 10 of 10, all vehicles of the tank chapter, one drives and one shoots. The long round of all vehicles online was still running when this was written.
 - Known limits:
   - Never tried: two real PCs, a real VPN, Windows' firewall question, a 4K screen, a whole campaign played by people.
   - Coming back into a running online game takes about 20 seconds at home, 50 over a VPN and 80 over a very slow line.
   - A soldier of the game who stands still can be seen 2 to 4 m beside his place until he walks, mostly by players who joined later.
   - Every chapter keeps about 50 MB more memory in each window; the game starts itself afresh between two chapters when memory runs short. Four players with high textures need about 15 GB free: with 16 GB or less choose medium textures.
-  - Right after getting out under a tank's turned barrel a player can be moved a few metres to the side, without harm.
+
+## test199 (tested on one PC, online with two launchers and a made-up connection)
+- Passed: setup 9 of 9, skips 10 of 10, all vehicles of the tank chapter, one drives and one shoots (also online), leaving and coming back into every seat.
 - In a narrow place the gunner's barrel no longer pushes the tank away: the turret stops in front of walls and other vehicles. In the tunnel where the tank chapter begins, turning the turret could put the tank across the track, where it was stuck.
 - Who leaves the game while sitting in a vehicle always comes back to that seat; now and then it was forgotten.
 - A passenger's gun is no longer seen in their hands by the others during the ride.

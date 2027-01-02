@@ -5,7 +5,7 @@
 Your main PC hosts. Claude plays the other PC on the test handheld. Both must be on in the same home network, without a VPN.
 
 **Before**
-1. Download `CrysisSplitScreen-public.zip` from the [test199 release](https://github.com/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/releases/tag/CrysisSplitScreen-0.1.0-test199).
+1. Download `CrysisSplitScreen-public.zip` from the [test200 release](https://github.com/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/releases/tag/CrysisSplitScreen-0.1.0-test200).
 2. Close Crysis. Drag everything from the zip into your Crysis folder (the one with `Bin32` and `Bin64`) and replace the files.
 3. Turn on one or two controllers.
 
