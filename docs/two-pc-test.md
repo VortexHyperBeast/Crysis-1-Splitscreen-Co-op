@@ -1,11 +1,11 @@
 # Online co-op: the first test with two PCs (about 15 minutes)
 
-<!-- Before sending: put in the newest build that passed on the test handheld; it needs the lobby. -->
+<!-- Names the newest build that passed on the test handheld. -->
 
 Your main PC hosts. Claude plays the other PC on the test handheld. Both must be on in the same home network, without a VPN.
 
 **Before**
-1. Download `CrysisSplitScreen-public.zip` from the [test157 release](https://github.com/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/releases/tag/CrysisSplitScreen-0.1.0-test157).
+1. Download `CrysisSplitScreen-public.zip` from the [test199 release](https://github.com/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/releases/tag/CrysisSplitScreen-0.1.0-test199).
 2. Close Crysis. Drag everything from the zip into your Crysis folder (the one with `Bin32` and `Bin64`) and replace the files.
 3. Turn on one or two controllers.
 

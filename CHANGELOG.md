@@ -2,7 +2,14 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test199 (not tested yet)
+## test199 (newest build; tested on one PC, online with two launchers and a made-up connection)
+- Passed: setup 9 of 9, skips 10 of 10, all vehicles of the tank chapter, one drives and one shoots (also online), leaving and coming back into every seat.
+- Known limits:
+  - Never tried: two real PCs, a real VPN, Windows' firewall question, a 4K screen, a whole campaign played by people.
+  - Coming back into a running online game takes about 20 seconds at home, 50 over a VPN and 80 over a very slow line.
+  - A soldier of the game who stands still can be seen 2 to 4 m beside his place until he walks, mostly by players who joined later.
+  - Every chapter keeps about 50 MB more memory in each window; the game starts itself afresh between two chapters when memory runs short. Four players with high textures need about 15 GB free: with 16 GB or less choose medium textures.
+  - Right after getting out under a tank's turned barrel a player can be moved a few metres to the side, without harm.
 - In a narrow place the gunner's barrel no longer pushes the tank away: the turret stops in front of walls and other vehicles. In the tunnel where the tank chapter begins, turning the turret could put the tank across the track, where it was stuck.
 - Who leaves the game while sitting in a vehicle always comes back to that seat; now and then it was forgotten.
 - A passenger's gun is no longer seen in their hands by the others during the ride.
@@ -22,24 +29,24 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 ## Coming back into a running online game over a slow line (tested on test197)
 - It takes 80 to 100 seconds at 170 ms and 3 % loss, and on test194 to test196 the check above closed such a window again each time until the player stayed out. A window that was just opened now gets two minutes, and the launcher tries up to ten times.
 
-- Vehicles that the level keeps hidden and brings out somewhere else now stand at the right place for a player who joins later (compiled only).
+- Vehicles that the level keeps hidden and brings out somewhere else now stand at the right place for a player who joins later (tested on test197).
 
 ## When the PC runs out of memory (tested on test185 and test187, with a raised limit)
 - The engine keeps about 50 MB more in every window for each chapter. If Windows has less than 1 GB left to give, the next chapter now begins with a fresh start of the whole game: same players, pads and weapons, a longer loading time. Never inside a chapter. `-FreshStart 0` switches it off. Tested on test185 by asking for the restart every time: four players on one PC, and two launchers on one PC.
 - While the windows are closed for it, the screen says "Starting the next chapter" and "Restarting the game to free up memory". Players on other PCs read it too; their windows close at once and no longer stand still first (tested on test188).
 - While the game's windows open, at every start, the dark screen hides the taskbar and the plain black window that the game opens in the middle first (compiled only).
 
-## Getting out of a vehicle (compiled only)
+## Getting out of a vehicle (tested on test188 to test199)
 - Whoever still ends up in or under the vehicle right after getting out is put beside it, and it no longer crushes them.
 - In the other windows, somebody who got out of a car could stand 2 to 7 m beside their real place and jump there after 4 to 5 seconds (test185). The right place is now told at once, so it should take under a second.
 
 ## A gun in the hands at the start of a chapter (compiled only)
 - Whoever ended the last chapter with bare hands or binoculars, but owns a gun, starts the next one with the gun.
 
-## Smoother play (not in the game yet, compiled only)
+## Smoother play (in the builds since test179)
 - A controller that is switched off or has an empty battery is asked for four times a second instead of several times a frame. Windows can be slow to answer for a missing one.
 - Less work every frame on the server and four times a second in every window (looking through all things of a chapter by name).
-- Every player on a PC has player 1's graphics, and the mod no longer lowers anything by itself: the medium textures with four players are gone, and whoever played an earlier test build gets their own level back at the next start. What player 1 changes while they play, antialiasing, vertical sync and brightness too, comes over to the other views within seconds; changes in another player's view don't count (compiled only). Four players with high textures need a lot of memory (about 15 GB free): with 16 GB or less choose medium ones in the menu.
+- Every player on a PC has player 1's graphics, and the mod no longer lowers anything by itself: the medium textures with four players are gone, and whoever played an earlier test build gets their own level back at the next start. What player 1 changes while they play, antialiasing, vertical sync and brightness too, comes over to the other views within seconds; changes in another player's view don't count (tested on test188). Four players with high textures need a lot of memory (about 15 GB free): with 16 GB or less choose medium ones in the menu.
 - test185 to test187 had a row LIGHTER GRAPHICS WITH 4 PLAYERS on the SPLITSCREEN CO-OP page. It is gone again: lowered shadows are only for our own tests. Who had switched it on gets their own shadow level back at the next start.
 - Measured on test179: no clear change in frames a second (with four players the graphics chip is the limit).
 
@@ -53,7 +60,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - Page CHAT in the pause menu of online games: key, corner, opacity, fading out after 6 seconds, with a picture that shows every change. Saved per player.
 - 96 letters a message, 4 messages in 5 seconds. The host says who wrote it; colour codes and control characters are removed.
 
-## Controls for each player (own branch, not in the game yet)
+## Controls for each player (tested on test169 to test171)
 - **CONTROLS page:** on the setup screen and in every player's pause menu, while the others play on. On the left all actions on foot and in vehicles, on the right the controller (Xbox or PlayStation): the chosen action's button lights up, and so do the buttons that are pressed.
 - Choose an action and press the new button. Keep it held to use the button's HOLD: one button can do two things. A button that is in use is named, with SWAP, REPLACE or BOTH.
 - Actions that the pad did not have before: night vision, suit modes, previous weapon, pistol, rifle, explosives, drop weapon, lean, reload only, driver's seat.
@@ -61,7 +68,7 @@ Test builds from test58 on, in plain words. "Tested" means checked on the ROG Al
 - The keyboard player gets the game's own keys on the same page.
 - Saved per player. BACK and START can not be changed, so the menu always opens. The game's hints show the player's own buttons.
 
-## Menu, names and buttons (own branch, not in the game yet)
+## Menu, names and buttons (tested on test169 to test171, where nothing else is said)
 - A list of the players on the right of the pause menu and on the waiting screens: name, on which PC, ping (online), and what is up with them (down, joining, connection lost). See-through; in tall narrow views it stands below the menu.
 - Everybody can give themselves a name (up to 12 letters): NAME in the pause menu, or Y / N / a click on the name on the setup screen. Typed with controller, keyboard or mouse, saved per player, shown on teammate tags, in join and revive messages, the skip vote and the list. Two players with the same name: the later one gets a number.
 - When everybody else rides in a boat or an aircraft, a respawned player gets a free seat there instead of the last save alone.
