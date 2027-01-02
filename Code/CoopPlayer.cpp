@@ -207,7 +207,11 @@ void CCoopPlayer::ApplyNetItem()
     if (inventory->GetCurrentItem() != m_netItem)
     {
         if (!m_netItem)
+        {
             HolsterItem(true);
+            // HolsterItem does nothing while another item is still remembered as put away.
+            if (PersonalItem(*this, inventory->GetCurrentItem())) g_pGame->GetIGameFramework()->GetIItemSystem()->SetActorItem(this, EntityId(0), false);
+        }
         else if (inventory->FindItem(m_netItem) >= 0)
             SelectItem(m_netItem, false);
     }
@@ -395,6 +399,15 @@ void CCoopPlayer::UpdateItemSync(float frameTime)
         return;
     }
     if (gEnv->bServer && SplitScreen::AutoStartPlayers() > 0) UpdateServerHands(*inventory, frameTime);
+    // A passenger whose hands are empty in their own window, and something here has drawn their gun again after
+    // that had arrived: it was seen in their hands for the whole ride (test187, test198).
+    if (!m_netItemPending && !gEnv->bServer && !m_netItem && PersonalItem(*this, inventory->GetCurrentItem()))
+    {
+        m_netItemPending = true;
+        m_netItemLogged = true;
+        m_netItemAge = 0;
+        m_netItemRetry = 0.5f;
+    }
     if (!m_netItemPending)
         return;
     m_netItemAge += frameTime;
