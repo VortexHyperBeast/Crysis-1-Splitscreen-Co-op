@@ -2,7 +2,7 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
-## test200 (newest build; tested on one PC, online with two launchers and a made-up connection)
+## 0.8.0 = test200 (newest build; tested on one PC, online with two launchers and a made-up connection)
 - When the driver gets out of a boat, the boat no longer knocks down somebody who swims beside it (happened on test199; on test200 nobody was hurt in the same test).
 - Who is down can no longer get into a vehicle, where nobody could help them.
 - Lost connections no longer use up the tries of a player whose game crashes later: both bring the player back by themselves.

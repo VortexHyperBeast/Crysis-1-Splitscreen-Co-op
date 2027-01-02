@@ -17,7 +17,9 @@ jobs:
     name: Build and publish test build
     runs-on: windows-latest
     env:
-      SPLIT_VERSION: 0.1.0
+      # The next version for players: test builds are called 0.8.1-testN until it is out. Also in Code/Launcher/AssemblyInfo.cs,
+      # Code/Launcher/app.manifest and Code/Start/start.rc (checked below).
+      SPLIT_VERSION: 0.8.1
       # Of the official c1-launcher v8 zip.
       C1_LAUNCHER_SHA256: 'A61C631B990B46DAC67F47407B7E5906D82FCABFDD8E64478D05BC51D61B08FA'
     steps:
@@ -124,6 +126,10 @@ jobs:
           Copy-Item 'build/start-x64/CrysisCoopLauncher.exe' "$stage/Mods/CrysisCoop/Bin64"
           foreach ($f in 'Bin64/CrysisCoop.dll','Bin64/CrysisCoop.pdb','Bin64/CrysisCoopLevels.exe','Bin64/CrysisCoopLauncher.exe','LICENSE-CryENGINE2-SDK.txt') {
             if (-not (Test-Path "$stage/Mods/CrysisCoop/$f")) { throw "Missing $f" }
+          }
+          foreach ($f in "$stage/Mods/CrysisCoop/Bin64/CrysisCoopLauncher.exe", "$stage/Bin64/avifil32.dll", "$stage/Bin32/avifil32.dll") {
+            $version = (Get-Item $f).VersionInfo.FileVersion
+            if ("$version" -notmatch "^$([regex]::Escape($env:SPLIT_VERSION))(\.0)?$") { throw "$f says version $version, not $env:SPLIT_VERSION." }
           }
           # The levels tool moves every file that it does not know out of Mods\CrysisCoop\Game at the first start.
           $known = @(& "$stage/Mods/CrysisCoop/Bin64/CrysisCoopLevels.exe" --list-mod-files)

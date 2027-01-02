@@ -12,7 +12,9 @@ fed by its own pad.
 - `claude/project-thread-ki7h9z` = everything (split-screen + online), test pre-releases since test154. Work here. `claude/project-thread-dard4x` = split-screen alone up to test153 (release candidate). Older `claude/project-thread-*` branches are no longer updated.
 - `main` = front page only (README, docs/images banner/screenshots, licences) + official releases. Never merge code into main.
 - Push = build. `.github/workflows/splitscreen.yml` runs on every push (windows-latest, pinned c1-mod-sdk, x64 Release)
-  and publishes pre-release `CrysisSplitScreen-0.1.0-testN` (N = run number) with `CrysisCoop.pdb` in the zip.
+  and publishes pre-release `CrysisSplitScreen-<version>-testN` (N = run number) with `CrysisCoop.pdb` in the zip.
+- **Versions (owner, 2027-01-02): test200 is 0.8.0, every later update for players counts up: 0.8.1, 0.8.2 ...** Test builds on the way are `CrysisSplitScreen-0.8.1-testN` (N goes on counting). After a version is out, raise the number in four files: `splitscreen.yml`, `Code/Launcher/AssemblyInfo.cs`, `Code/Launcher/app.manifest`, `Code/Start/start.rc`; the build checks them. 0.8.0's own exe details still say 0.1.0 (the tested files, not built again).
+- Releases by hand are refused to Claude's sessions (403): the owner clicks them. Text: `docs/release/RELEASE_NOTES-<version>.md`.
 - Use `[skip ci]` in the commit message when no build is wanted. Batch fixes per build.
 - Owner does not build locally. Packaging fails if game files (.pak/.gfx/.swf) would be included.
 
@@ -56,7 +58,7 @@ fed by its own pad.
 - Pad layout (default all players): L3 = sprint, B tap = crouch, B hold = prone, LB = binoculars, no push-to-talk.
 
 ## Current state (2027-01-02)
-- **Last build: test200** (0610fc4, build = driver, scans clean): https://github.com/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/releases/tag/CrysisSplitScreen-0.1.0-test200 . Passed there, no FAIL: `seats` with four vehicles of the tank chapter 31, `comeback` 4, `onlinefaults` 4, `between` over the VPN 4, setup 9, skips 10, `vehicles -Levels tank` 62 (safety net never needed), `turret` 34. `vehonline` over the VPN, all its chapters: 152 PASS, 1 FAIL (below), no drop-outs. On test199: `turretonline` 37 PASS, `vehback -Levels tank` 45 and 1 FAIL of the test's own, `sync` 25 and 3 FAIL (soldiers, see Known bugs).
+- **Last build: test200 = version 0.8.0** (0610fc4, build = driver, scans clean): https://github.com/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/releases/tag/CrysisSplitScreen-0.1.0-test200 . Passed there, no FAIL: `seats` with four vehicles of the tank chapter 31, `comeback` 4, `onlinefaults` 4, `between` over the VPN 4, setup 9, skips 10, `vehicles -Levels tank` 62 (safety net never needed), `turret` 34. `vehonline` over the VPN, all its chapters: 152 PASS, 1 FAIL (below), no drop-outs. On test199: `turretonline` 37 PASS, `vehback -Levels tank` 45 and 1 FAIL of the test's own, `sync` 25 and 3 FAIL (soldiers, see Known bugs).
 - New in test200 and seen working: lost connections and crashes of a player counted apart; a boat without a driver hurts nobody (`OnCollision`); USE does nothing while down (`SplitPadActions.inc`). Compiled only, no test reaches them: a gun freed whose gunner is gone, a long frame counts as loading between chapters, 5 minutes for a just opened window that gets on.
 - Fallbacks: test199 (8882eca); without the shared turret test188 (178811b).
 - **Release candidate of split-screen alone: test153** (`release-0.1.0-beta` in the project files). The owner publishes; then `docs/release/README-main.md` and `THIRD_PARTY-main.md` go to `main`, after the owner's OK.
