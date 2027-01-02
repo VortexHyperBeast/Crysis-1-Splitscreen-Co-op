@@ -2,6 +2,11 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## Next (built into no test build yet, not tested)
+- Controllers no longer vibrate all the time while you sit in a vehicle with its engine running. In Onslaught, where everybody starts in a tank, all four did from the first second.
+- Controllers go quiet in the pause menu, in scenes, while down or dead, while a chapter loads, when leaving and after a crash.
+- Trying out VIBRATION on the setup screen's CONTROLS page stops by itself; the controller could go on vibrating.
+
 ## 0.8.0 = test200 (newest build; tested on one PC, online with two launchers and a made-up connection)
 - When the driver gets out of a boat, the boat no longer knocks down somebody who swims beside it (happened on test199; on test200 nobody was hurt in the same test).
 - Who is down can no longer get into a vehicle, where nobody could help them.

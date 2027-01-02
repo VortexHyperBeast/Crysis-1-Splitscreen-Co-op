@@ -15,6 +15,7 @@
 #include "GameCVars.h"
 #include "GameRules.h"
 #include "SplitTest.h"
+#include "CoopRevive.h"
 #include <ISound.h>
 #include <windows.h>
 #include <shlobj.h>
@@ -387,16 +388,42 @@ DWORD WINAPI SplitXInputGetState(DWORD user, void* state)
     return result;
 }
 
+// Vibration. A motor runs until somebody sets it to 0, so the last word is ours: what the game asked for is kept, and the pad
+// gets it only while its player really plays (UpdateMotors). The longest effect of the game lasts a few seconds: the same
+// strength for longer than kMotorsMost is a stop that got lost.
+const DWORD kMotorsMost = 8000;
+WORD g_motorsAsked[2] = {}, g_motorsSent[2] = {};
+DWORD g_motorsSince = 0;
+bool g_motorsSure = false;                 // the pad really has g_motorsSent
+const char* g_motorsQuiet = "start";       // why it has to be still, or null
+
+DWORD SendMotors(bool always)
+{
+    if (g_pad < 0 || !g_setState) return ERROR_DEVICE_NOT_CONNECTED;
+    const bool still = g_motorsQuiet || g_padPaused || GetTickCount() - g_motorsSince > kMotorsMost;
+    const unsigned percent = still ? 0 : SplitControls::Vibration();
+    WORD motors[2] = {WORD(g_motorsAsked[0] * percent / 100), WORD(g_motorsAsked[1] * percent / 100)};
+    const bool same = g_motorsSure && motors[0] == g_motorsSent[0] && motors[1] == g_motorsSent[1];
+    // 0 again is not sent: it would cut off the short try on the CONTROLS page.
+    if (same && (!always || (!motors[0] && !motors[1]))) return ERROR_SUCCESS;
+    const DWORD result = g_setState(DWORD(g_pad), motors);
+    g_motorsSent[0] = motors[0];
+    g_motorsSent[1] = motors[1];
+    g_motorsSure = true;
+    return result;
+}
+
 DWORD WINAPI SplitXInputSetState(DWORD user, void* vibration)
 {
-    if (user != 0 || g_pad < 0 || !g_setState) return ERROR_DEVICE_NOT_CONNECTED;
-    if (const unsigned percent = SplitControls::Vibration(); percent < 100 && vibration)
+    if (user != 0 || g_pad < 0 || !g_setState || !vibration) return ERROR_DEVICE_NOT_CONNECTED;
+    const WORD* motors = static_cast<const WORD*>(vibration);
+    if (motors[0] != g_motorsAsked[0] || motors[1] != g_motorsAsked[1])
     {
-        const WORD* motors = static_cast<const WORD*>(vibration);
-        WORD softer[2] = {WORD(motors[0] * percent / 100), WORD(motors[1] * percent / 100)};
-        return g_setState(DWORD(g_pad), softer);
+        g_motorsAsked[0] = motors[0];
+        g_motorsAsked[1] = motors[1];
+        g_motorsSince = GetTickCount();
     }
-    return g_setState(DWORD(g_pad), vibration);
+    return SendMotors(true);
 }
 
 DWORD WINAPI SplitXInputGetCapabilities(DWORD user, DWORD flags, void* capabilities)
@@ -988,6 +1015,8 @@ void SwitchPad(int pad)
     // It must not go on rumbling for the player it leaves.
     WORD still[2] = {};
     if (g_setState && g_pad >= 0) g_setState(DWORD(g_pad), still);
+    g_motorsAsked[0] = g_motorsAsked[1] = 0;
+    g_motorsSure = false;
     g_pad = pad;
     g_padSwitched = pad >= 0;
     g_padGoneAt = pad < 0 ? GetTickCount() | 1 : 0;
@@ -1277,6 +1306,28 @@ void NoteExit(const char* file, int cause, bool connected, bool toMenu)
     }
 }
 
+// Every frame: is there a reason for the pad to be still? In a scene, while down or dead, while a level loads, without a game.
+void UpdateMotors()
+{
+    IGameFramework* framework = g_pGame ? g_pGame->GetIGameFramework() : nullptr;
+    IActor* local = framework ? framework->GetClientActor() : nullptr;
+    g_motorsQuiet = g_exitNoted || g_leaveChosen ? "leaving" : !framework || framework->IsInLevelLoad() ? "loading" : !local ? "no player" :
+        g_cinemaOn || g_behind ? "scene" : local->GetHealth() <= 0 ? "dead" : CCoopRevive::Downed(local->GetEntityId()) ? "down" : nullptr;
+    SendMotors(false);
+    if (!SplitTest::Enabled()) return;
+    // For the driver's group "rumble": once a second, how long the motors ran and what was asked for.
+    static DWORD s_last = 0, s_logged = 0, s_on = 0;
+    const DWORD now = GetTickCount();
+    if (s_last && (g_motorsSent[0] || g_motorsSent[1])) s_on += now - s_last;
+    s_last = now;
+    if (now - s_logged < 1000) return;
+    if (s_on || g_motorsAsked[0] || g_motorsAsked[1])
+        CryLogAlways("[SplitTest] RUMBLE pad=%d on=%u ms of %u asked=%u,%u sent=%u,%u still=%s", g_pad, unsigned(s_on), unsigned(now - s_logged),
+            g_motorsAsked[0], g_motorsAsked[1], g_motorsSent[0], g_motorsSent[1], g_motorsQuiet ? g_motorsQuiet : g_padPaused ? "pause" : "no");
+    s_logged = now;
+    s_on = 0;
+}
+
 // A split window that lost its game (server gone, connection dropped, "leave game") would sit in
 // its part of the screen showing the main menu, which has nothing to offer there. It closes
 // instead. Unless the player chose to leave, it asks the launcher to bring it back.
@@ -1461,6 +1512,7 @@ void SplitScreen::OnDisconnected(int cause)
 // The window is closing in an orderly way (closed, or quit from the menu): the player chose it.
 void SplitScreen::OnClosing()
 {
+    QuietPad();
     NoteExit("left.txt", g_disconnectCause, true, false);
 }
 
@@ -1584,6 +1636,7 @@ static void UpdateServerAlone()
 
 void SplitScreen::Update()
 {
+    SplitControls::UpdateRumble();
     UpdateServerAlone();
     UpdateProgress();
     UpdateServerLoads();
@@ -1607,6 +1660,7 @@ void SplitScreen::Update()
     UpdateGraphics(now);
     SplitControls::Update();
     UpdateCover(now);
+    UpdateMotors();
     RestBehind();
     if (now >= g_nextWindowCheck)
     {
@@ -1891,6 +1945,14 @@ SplitScreen::EMenuCommand SplitScreen::MenuCommand(const char* command)
 }
 int SplitScreen::Player() { return g_player; }
 int SplitScreen::Pad() { return g_pad; }
+void SplitScreen::QuietPad()
+{
+    if (!g_player) return;
+    g_motorsQuiet = "loading";
+    g_motorsAsked[0] = g_motorsAsked[1] = 0;
+    g_motorsSure = false;
+    SendMotors(true);
+}
 int SplitScreen::AutoStartPlayers() { return g_autoStart; }
 
 void SplitScreen::AspectViewport(int& width, int& height)

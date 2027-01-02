@@ -1463,7 +1463,7 @@ class Launcher
             }
         if (m_clients.Count == 0) { Say("The server closed."); return false; }
         int[] playing = StartOrder(m_clients.Keys);
-        foreach (int player in playing) Kill(m_clients[player], true);
+        foreach (int player in playing) { Kill(m_clients[player], true); Pads.Still(m_padOf[player - 1]); }
         KeepLevels(DataFile("Player1"), 0);
         try
         {
@@ -1501,6 +1501,7 @@ class Launcher
             {
                 if (m_clients[player].HasExited && File.Exists(PlayerFile(player, "left.txt"))) continue;
                 Kill(m_clients[player], true);
+                Pads.Still(m_padOf[player - 1]);
                 m_gone[player] = DateTime.UtcNow;
                 m_returns[player] = 0;
             }
@@ -1556,6 +1557,7 @@ class Launcher
             if (!m_gone.ContainsKey(player))
             {
                 m_gone[player] = now;
+                Pads.Still(m_padOf[player - 1]);
                 if ((now - m_born[player]).TotalMinutes >= 10) m_returns[player] = 0;
                 if (m_returns[player] < ReturnsAllowed) Say("Player " + player + " dropped out (code " + process.ExitCode + "). Bringing them back...");
                 // Never got in, and nobody else has been in for a while either: the server does not answer.
@@ -1620,6 +1622,7 @@ class Launcher
             try { if (!process.HasExited) process.WaitForExit(Math.Max(1, (int)(until - DateTime.UtcNow).TotalMilliseconds)); } catch (Exception) { }
             Kill(process, true);
         }
+        foreach (int player in m_clients.Keys) Pads.Still(m_padOf[player - 1]);
         m_clients.Clear();
     }
 

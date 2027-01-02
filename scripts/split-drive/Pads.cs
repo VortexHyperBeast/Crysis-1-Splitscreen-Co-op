@@ -32,11 +32,30 @@ public class Pads : IDisposable
         if (Most < count) throw new NotRun("needs " + count + " controllers, but only " + Most + " places are free: another controller is on");
         for (int i = 0; i < count; ++i) if (m_pads[i] == null) Plug(i);
     }
+    // What the game makes each pad vibrate with, as a real one would feel it.
+    class Motors { public int Large, Small, Most; public long Since, On; }
+    readonly Motors[] m_motors = { new Motors(), new Motors(), new Motors(), new Motors() };
+    static readonly Stopwatch s_clock = Stopwatch.StartNew();
+    void Felt(int slot, int large, int small)
+    {
+        Motors m = m_motors[slot];
+        lock (m)
+        {
+            long now = s_clock.ElapsedMilliseconds;
+            if (m.Large + m.Small > 0) m.On += now - m.Since;
+            m.Since = now; m.Large = large; m.Small = small; m.Most = Math.Max(m.Most, Math.Max(large, small));
+        }
+    }
+    public void CountMotors(int slot) { Motors m = m_motors[slot]; lock (m) { m.On = 0; m.Since = s_clock.ElapsedMilliseconds; m.Most = Math.Max(m.Large, m.Small); } }
+    public double MotorSeconds(int slot) { Motors m = m_motors[slot]; lock (m) { return (m.On + (m.Large + m.Small > 0 ? s_clock.ElapsedMilliseconds - m.Since : 0)) / 1000.0; } }
+    public int MotorMost(int slot) { Motors m = m_motors[slot]; lock (m) { return m.Most; } }
     public void Plug(int slot)
     {
         bool[] taken = Enumerable.Range(0, 4).Select(i => Win.PadOn(i)).ToArray();
         if (taken.All(t => t)) throw new NotRun("no free place for virtual pad " + (slot + 1) + ": another controller is on");
         m_pads[slot] = m_client.CreateXbox360Controller();
+        Felt(slot, 0, 0);
+        m_pads[slot].FeedbackReceived += (sender, e) => Felt(slot, e.LargeMotor, e.SmallMotor);
         m_pads[slot].Connect();
         var watch = Stopwatch.StartNew();
         while (true)

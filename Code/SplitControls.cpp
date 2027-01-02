@@ -193,9 +193,13 @@ void SplitControls::MapPad(Raw& pad)
     g_game = pad;
 }
 
-void SplitControls::Update()
+void SplitControls::UpdateRumble()
 {
     if (g_rumblePad >= 0 && int(GetTickCount() - g_rumbleUntil) >= 0) Rumble(g_rumblePad, 0);
+}
+
+void SplitControls::Update()
+{
     if (!SplitScreen::Enabled() || !g_pGame || !g_pGameCVars) return;
     CPlayer* player = LocalPlayer();
     g_context = player && player->GetLinkedVehicle() ? Vehicle : Foot;

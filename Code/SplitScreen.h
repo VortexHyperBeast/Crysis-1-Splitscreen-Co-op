@@ -36,6 +36,8 @@ int Profile();
 string DataFolder();
 // The pad this window reads, or -1 for keyboard and mouse only.
 int Pad();
+// The pad stops vibrating now: a level starts to load, the game ends. It may again once the player is back in the game.
+void QuietPad();
 // Server: players the lobby waits for before it starts by itself, or 0. Follows the team once
 // players drop in and out.
 int AutoStartPlayers();

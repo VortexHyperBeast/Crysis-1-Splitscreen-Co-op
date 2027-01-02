@@ -101,6 +101,9 @@ static class Pads
     [DllImport("xinput1_4.dll", EntryPoint = "XInputGetState")] static extern int Get14(int user, byte[] state);
     [DllImport("xinput1_3.dll", EntryPoint = "XInputGetState")] static extern int Get13(int user, byte[] state);
     [DllImport("xinput9_1_0.dll", EntryPoint = "XInputGetState")] static extern int Get91(int user, byte[] state);
+    [DllImport("xinput1_4.dll", EntryPoint = "XInputSetState")] static extern int Set14(int user, byte[] motors);
+    [DllImport("xinput1_3.dll", EntryPoint = "XInputSetState")] static extern int Set13(int user, byte[] motors);
+    [DllImport("xinput9_1_0.dll", EntryPoint = "XInputSetState")] static extern int Set91(int user, byte[] motors);
     static int s_version = -1;
     static readonly int[] s_started = new int[4];
     static readonly long[] s_lastSeen = new long[4];
@@ -112,6 +115,13 @@ static class Pads
     static int Read(int user, byte[] state)
     {
         switch (s_version) { case 0: return Get14(user, state); case 1: return Get13(user, state); default: return Get91(user, state); }
+    }
+    // A window that crashed or was ended cannot stop its pad's vibration any more.
+    public static void Still(int user)
+    {
+        if (user < 0 || user > 3 || !Watching || s_hidden[user]) return;
+        var motors = new byte[4];
+        try { switch (s_version) { case 0: Set14(user, motors); break; case 1: Set13(user, motors); break; default: Set91(user, motors); break; } } catch (Exception) { }
     }
     // For tests with two launchers on one PC: only these pads count here ("2,3"; "" = all, "x" = none).
     static readonly bool[] s_hidden = new bool[4];

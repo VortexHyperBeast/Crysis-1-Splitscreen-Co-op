@@ -36,6 +36,7 @@ const char* FireWord();
 const char* VehicleWord(int function);     // F_VFire ...: the button that this player has it on
 
 unsigned Vibration();                      // percent
+void UpdateRumble();                       // ends the short try, in the main menu too
 void Rumble(int pad, int percent);         // a short try
 
 // Between the page and the game. profile 0: this window's player in the running game, else the setup screen.

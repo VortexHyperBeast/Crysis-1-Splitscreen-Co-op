@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "CoopSceneSounds.h"
+#include "SplitScreen.h"
 #include <AnimKey.h>
 #include <IGameFramework.h>
 #include <IEntitySystem.h>
@@ -107,6 +108,7 @@ void CCoopSceneSounds::StopAll(const char* reason)
 
 void CCoopSceneSounds::OnLoadingStart(ILevelInfo*)
 {
+    SplitScreen::QuietPad();   // nothing of ours runs while it loads
     StopAll("level-change");
     for (const auto& scene : m_scenes)
         if (IAnimSequence* sequence = gEnv->pMovieSystem->FindSequence(scene.first.c_str()))
