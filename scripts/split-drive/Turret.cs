@@ -58,14 +58,14 @@ public partial class Driver
     TurretNow TurretWindow(Thing vehicle, int player) { return TurretOf(m_player[player].FullName, vehicle, "player " + player + "'s window"); }
 
     // Does everybody say the same: who has the turret, who the wheel, whose guns they are, and (at rest) where it points?
-    string TurretAgree(Thing vehicle, int aims, int drives, int owner)
+    string TurretAgree(Thing vehicle, int aims, int drives, int owner, params int[] without)
     {
         string bad = "", a = aims == 0 ? "none" : "Player" + aims, d = drives == 0 ? "none" : "Player" + drives;
         TurretNow server = aims == 0 ? TurretServerAlone(vehicle) : TurretServer(vehicle);
         var all = new List<KeyValuePair<string, TurretNow>>();
         if (server != null) all.Add(new KeyValuePair<string, TurretNow>("the server", server));
         else if (owner > 0) server = TurretWindow(vehicle, owner);
-        foreach (int p in All) if (aims != 0 || p == owner || !m_serverMute) all.Add(new KeyValuePair<string, TurretNow>("window " + p, TurretWindow(vehicle, p)));
+        foreach (int p in All.Except(without)) if (aims != 0 || p == owner || !m_serverMute) all.Add(new KeyValuePair<string, TurretNow>("window " + p, TurretWindow(vehicle, p)));
         foreach (var one in all)
         {
             if (one.Value.Aims != a || one.Value.Drives != d) bad += one.Key + " says " + one.Value.Who + " instead of turret " + a + ", wheel " + d + "; ";
@@ -137,8 +137,20 @@ public partial class Driver
             Server("split_test beside " + two + " " + vehicle.Id + " 2 32");
             Sit(vehicle, one, wheel);
             TurretTry tried = TurretUse(vehicle, one, true, "");
-            string bad = TurretAgree(vehicle, 0, 0, one);
+            // Player 4 stands where the chapter began, 450 m away (test198): judged once they are here too.
+            int[] far = All.Where(p => p != 1 && p != one && p != two).ToArray();
+            string bad = TurretAgree(vehicle, 0, 0, one, far);
             Check(name + "alone the driver has both", TurretWorks(vehicle, tried) && bad == "", MuteNote + tried.Text + "; " + bad);
+            if (far.Length == 0) return;
+            string before = "";
+            foreach (int p in far)
+            {
+                before += "player " + p + " from afar " + Text(Apart(TurretWindow(vehicle, p).Yaw, TurretWindow(vehicle, one).Yaw)) + " degrees off; ";
+                Server("split_test beside " + p + " " + vehicle.Id + " 2 39");
+            }
+            Thread.Sleep(6000);
+            bad = TurretAgree(vehicle, 0, 0, one);
+            Check(name + "whoever comes near sees the turret right", bad == "", before + "then beside it: " + (bad == "" ? "right" : bad));
         });
         Point(name + "the driver only looks around", () =>
         {
