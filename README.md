@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/banner.png" alt="Crysis Split-screen Co-op" width="100%">
+  <img src="docs/images/banner.png" alt="Crysis 1 Splitscreen Online Co-op" width="100%">
 </p>
 
-<h1 align="center">Crysis Split-screen Co-op</h1>
+<h1 align="center">Crysis 1 Splitscreen Online Co-op</h1>
 
 <p align="center">
   <b>Play the whole Crysis (2007) campaign together on one PC.</b><br>
