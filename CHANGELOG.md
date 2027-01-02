@@ -2,6 +2,11 @@
 
 Test builds from test58 on, in plain words. "Tested" means checked on the ROG Ally (2 players, virtual pads) unless noted. "Not tested" means built but not yet run.
 
+## test199 (not tested yet)
+- In a narrow place the gunner's barrel no longer pushes the tank away: the turret stops in front of walls and other vehicles. In the tunnel where the tank chapter begins, turning the turret could put the tank across the track, where it was stuck.
+- Who leaves the game while sitting in a vehicle always comes back to that seat; now and then it was forgotten.
+- A passenger's gun is no longer seen in their hands by the others during the ride.
+
 ## One drives, the other shoots (tested on test194 with the tanks and the APC, on one PC)
 - Tanks, APCs and the hovercraft: with two players in it, the one at the wheel drives and looks around freely, and the first player in another seat has the turret: aims it and fires both of its weapons. A line on the screen says who has what and the buttons.
 - Alone you have both, as before. Getting in or out, changing seats, dying or dropping out hands the turret over at once.

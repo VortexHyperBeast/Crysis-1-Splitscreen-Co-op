@@ -244,6 +244,79 @@ void WriteAngles(IVehicle* vehicle, const Turret& turret)
     }
 }
 
+// The barrel is a solid part of the vehicle: turned into a wall it pushes the whole tank away. In the tunnel where the tank chapter
+// begins, half a turn of the gunner's stick put the hull across the track, where it could not drive any more (test197, test198).
+// The seat action of the game that we stand in for is the driver's. So the turret stops in front of what stands fast and of other vehicles.
+struct Reach
+{
+    Vec3 axis, pivot, barrel;                  // in the vehicle: where the turret turns, the barrel's joint from there and the barrel itself, both at rest
+    float length = 0;
+    IPhysicalEntity* skip[12];
+    int skips = 0;
+    Matrix34 world;
+
+    bool Read(IVehicle* vehicle, const Turret& turret)
+    {
+        IVehiclePart* base = vehicle->GetPart(turret.kind->yaw);
+        IVehiclePart* part = vehicle->GetPart(turret.kind->pitch);
+        IVehicleHelper* muzzle = vehicle->GetHelper("cannonOut");
+        if (!muzzle) muzzle = vehicle->GetHelper("shitenOutPos");
+        if (!base || !part || !muzzle) return false;
+        float yaw = 0, pitch = 0;
+        ReadAngles(vehicle, *turret.kind, yaw, pitch);
+        world = vehicle->GetEntity()->GetWorldTM();
+        const Matrix34 home = world.GetInverted();
+        muzzle->Invalidate();
+        axis = home.TransformPoint(base->GetWorldTM().GetTranslation());
+        const Vec3 joint = home.TransformPoint(part->GetWorldTM().GetTranslation());
+        pivot = Turned(-yaw, 0) * (joint - axis);
+        barrel = Turned(yaw, pitch).GetInverted() * (home.TransformPoint(muzzle->GetWorldTM().GetTranslation()) - joint);
+        length = barrel.GetLength();
+        for (IPhysicalEntity*& entity : skip) entity = nullptr;
+        skips = max(0, vehicle->GetSkipEntities(skip, 12));
+        return length > 0.5f && length < 15;
+    }
+    // How much of the barrel is free there, its two sides looked at.
+    float Free(float yaw, float pitch)
+    {
+        const Quat turn = Turned(yaw, pitch);
+        const Vec3 joint = axis + Turned(yaw, 0) * pivot, way = turn * barrel * ((length + 0.3f) / length), side = turn * Vec3(0.2f, 0, 0);
+        const int flags = ((geom_colltype0 | geom_colltype_vehicle) << rwi_colltype_bit) | rwi_colltype_any | rwi_ignore_noncolliding | 8;
+        float free = length + 0.3f;
+        for (int i = -1; i <= 1; i += 2)
+        {
+            ray_hit ray;
+            const Vec3 from = world.TransformPoint(joint + side * float(i));
+            if (!gEnv->pPhysicalWorld->RayWorldIntersection(from, world.TransformVector(way), ent_terrain | ent_static | ent_rigid | ent_sleeping_rigid, flags, &ray, 1, skip, skips)) continue;
+            // A barrel or a crate gives way.
+            pe_status_dynamics body;
+            if (ray.pCollider && ray.pCollider->GetType() != PE_STATIC && ray.pCollider->GetStatus(&body) && body.mass > 0 && body.mass < 3000) continue;
+            free = min(free, ray.dist);
+        }
+        return free;
+    }
+};
+// Takes back what would turn the barrel into something, or further into it: out of it is always possible.
+void StopAtWalls(IVehicle* vehicle, Turret& turret, float yaw, float pitch)
+{
+    if (turret.yaw.at == yaw && turret.pitch.at == pitch) return;
+    Reach reach;
+    if (!reach.Read(vehicle, turret)) return;
+    const float whole = reach.length + 0.3f, wanted = reach.Free(turret.yaw.at, turret.pitch.at);
+    if (wanted >= whole) return;
+    const float before = reach.Free(yaw, pitch);
+    if (wanted >= before) return;
+    const float turned = reach.Free(turret.yaw.at, pitch), lifted = reach.Free(yaw, turret.pitch.at);
+    const bool keepYaw = turned >= before, keepPitch = !keepYaw && lifted >= before;
+    if (!keepYaw) { turret.yaw.at = yaw; turret.yaw.speed = 0; }
+    if (!keepPitch) { turret.pitch.at = pitch; turret.pitch.speed = 0; }
+    static float s_told = -100;
+    const float now = SplitScreen::Seconds();
+    if (now - s_told < 5 && now >= s_told) return;
+    s_told = now;
+    CryLogAlways("[SplitScreen] TURRET of %s stops at a wall: %.1f of %.1f m free, yaw %.0f", vehicle->GetEntity()->GetName(), wanted, whole, RAD2DEG(yaw));
+}
+
 // The guns of the driver's seat go to the gunner. Said again each frame: somebody who sits down at the wheel takes the sights back.
 void Claim(IVehicle* vehicle, Turret& turret, float now)
 {
@@ -455,8 +528,10 @@ void SplitTurret::Update()
             const float slow = 1 - min(0.9f, 2 * max(0.0f, vehicle->GetDamageRatio() - 0.75f));   // a badly damaged one turns slowly, as in the game
             if (IsMine(aims))
             {
+                const float yawBefore = turret.yaw.at, pitchBefore = turret.pitch.at;
                 turret.yaw.Follow(DEG2RAD(kind->yawSpeed) * slow, 2 * DEG2RAD(kind->yawGain), time, true);
                 turret.pitch.Follow(DEG2RAD(kind->pitchSpeed) * slow, 2 * DEG2RAD(kind->pitchGain), time, false);
+                StopAtWalls(vehicle, turret, yawBefore, pitchBefore);
                 // Twice the game's acceleration, because here the view hangs on it. Lets the stick run ahead of the turret a little only, so that it stops with the stick.
                 const float lead = DEG2RAD(3.3f);
                 turret.yaw.want = Wrap(turret.yaw.at + Within(Wrap(turret.yaw.want - turret.yaw.at), -lead, lead));

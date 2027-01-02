@@ -554,7 +554,17 @@ public partial class Driver
             int[] inside = All.Where(p => now[p].Vehicle == vehicle.Name).ToArray();
             Point(name + "seats", () => { string text; bool same = Same(name + "seats", vehicle, () => Thread.Sleep(3000), out text); Check(name + "seats", same, string.Join(", ", inside.Select(p => "player " + p + " seat " + now[p].Seat)) + "; " + text); });
             foreach (int p in inside.Where(p => !OnKeys(p)))
-                if (vehicle.Seats.Any(s => s.Number == now[p].Seat && s.Weapons != "none" && !(s.Driver && Splits(vehicle) && inside.Length > 1))) { int player = p; Point(name + "gun of player " + p, () => TryGun(name + "gun of player " + player, player)); }
+                if (vehicle.Seats.Any(s => s.Number == now[p].Seat && s.Weapons != "none" && !(s.Driver && Splits(vehicle) && inside.Length > 1))) { 
+                    int player = p;
+                    Point(name + "gun of player " + p, () =>
+                    {
+                        Thing before = Again(vehicle);
+                        TryGun(name + "gun of player " + player, player);
+                        // In the tank chapter's tunnel the barrel pushed the tank across the track (test197, test198).
+                        double way = Moved(before, Again(vehicle));
+                        Check(name + "the gun of player " + player + " leaves the vehicle where it is", way < 1, "moved " + Text(way) + " m, nobody drove; the turret: " + Line(new Log(m_player[player].FullName).Last(@"TURRET of \S+ stops at a wall[^\r\n]*"), "touched nothing") + "; picture " + Shot("gun"));
+                    });
+                }
             int driver = inside.FirstOrDefault(p => vehicle.Wheel != null && now[p].Seat == vehicle.Wheel.Number);
             if (driver > 0) DriveIt(name + "drive", vehicle, driver);
         }
