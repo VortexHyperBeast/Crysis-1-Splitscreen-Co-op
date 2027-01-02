@@ -55,7 +55,7 @@ fed by its own pad.
 
 ## Current state (2027-01-02)
 - **Last build: test199** (8882eca, scans clean): https://github.com/VortexHyperBeast/Crysis-1-Splitscreen-Co-op/releases/tag/CrysisSplitScreen-0.1.0-test199 . Passed there: setup 9, skips 10, `vehicles -Levels tank` 62 PASS, `turret` 34, `turretonline` over the VPN 37 (all without a FAIL), `vehback -Levels tank` 45 PASS and 1 FAIL of the test's own, `sync` 25 PASS and 3 FAIL (soldiers, see Known bugs). On test198, same online code: `comeback` 3, `between` 4, `onlinefaults` 4 PASS. Still running: seats (tank), `vehonline`. Stable fallback without the shared turret: test188 (178811b).
-- After test199, in no build: the safety net ignores a barrel above the head (1a85cd1), compiled only; the rest is the test driver and notes.
+- After test199, in no build: the safety net ignores a barrel above the head (1a85cd1); lost connections and crashes of a player counted apart, a gun freed whose gunner is gone, a long frame counts as loading between chapters (2f4dcf0). Compiled only; after a build run `between`, `comeback`, `turret`. The rest is the test driver and notes.
 - **Release candidate of split-screen alone: test153** (`release-0.1.0-beta` in the project files). The owner publishes; then `docs/release/README-main.md` and `THIRD_PARTY-main.md` go to `main`, after the owner's OK.
 - "Passed" = by the test driver with virtual pads on one PC; online = two launchers there with made-up delay and loss. **Never run: two real PCs, a real VPN, Windows' firewall question, 4K, a full playthrough by people.** Next for the owner: `docs/two-pc-test.md`.
 - Everything else, per build, with causes: `docs/state-test173-199.md` (until 2027-01-02) and `docs/state-test133-172.md`.
